@@ -5,4 +5,10 @@
     <ProjectReference Include="..\..\src\FinancialApp.Infrastructure\FinancialApp.Infrastructure.csproj" />
   </ItemGroup>
 
+  <ItemGroup>
+    <PackageReference Include="Testcontainers.PostgreSql" />
+    <PackageReference Include="Respawn" />
+    <PackageReference Include="Microsoft.AspNetCore.Mvc.Testing" />
+  </ItemGroup>
+
 </Project>

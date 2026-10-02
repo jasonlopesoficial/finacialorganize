@@ -136,10 +136,12 @@ dotnet build                                        # build da solução
 dotnet test                                         # todos os testes (Integration exige Docker)
 dotnet test --project tests/FinancialApp.UnitTests  # só unitários (Microsoft Testing Platform, ver global.json)
 dotnet run --project src/FinancialApp.Web           # app local
-dotnet ef migrations add <Nome> -p src/FinancialApp.Infrastructure -s src/FinancialApp.Web -o Persistence/Migrations
-dotnet ef database update -p src/FinancialApp.Infrastructure -s src/FinancialApp.Web
+dotnet tool restore                                 # instala dotnet-ef (manifesto dotnet-tools.json)
+dotnet ef migrations add <Nome> -p src/FinancialApp.Infrastructure -s src/FinancialApp.Infrastructure -o Persistence/Migrations
+# aplicar: exporte ConnectionStrings__Default (Host=localhost) e rode
+dotnet ef database update -p src/FinancialApp.Infrastructure -s src/FinancialApp.Infrastructure
 ```
-(Os comandos passam a valer após a Fase 0 do plano de implementação.)
+Migrations usam o `DesignTimeDbContextFactory` da Infrastructure (não exigem a Web). A pasta `Persistence/Migrations` é código gerado (fora dos analisadores).
 
 ## 10. Testes obrigatórios
 

@@ -70,3 +70,8 @@ dotnet_diagnostic.CA2007.severity = none            # ConfigureAwait desnecessá
 dotnet_diagnostic.CA1848.severity = suggestion      # LoggerMessage para desempenho
 dotnet_diagnostic.CA2254.severity = warning         # template de log constante
 dotnet_diagnostic.IDE0005.severity = warning        # usings desnecessários
+
+# Migrations do EF Core são código gerado: fora das regras de estilo/analisadores
+[**/Persistence/Migrations/*.cs]
+generated_code = true
+dotnet_analyzer_diagnostic.severity = none
