@@ -24,7 +24,7 @@
 
 ## ▶ Próxima tarefa recomendada
 
-**Fase 0 concluída (2026-10-01).** Fase F3 concluída exceto T-057/T-058 (BLOCKED por D1). Próxima: **Fase F4**. Antes de F1, revisar a seção "Decisões que bloqueiam tarefas".
+**Fases 0 a F3 concluídas (2026-10-02)**, exceto T-057/T-058 (BLOCKED por D1). Próxima: **T-060 — Contas (Fase F4)**.
 
 ## Decisões que bloqueiam tarefas (ver `docs/ANALYSIS.md`)
 
