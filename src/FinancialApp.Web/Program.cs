@@ -3,12 +3,15 @@ using FinancialApp.Application;
 using FinancialApp.Infrastructure;
 using FinancialApp.Infrastructure.Persistence;
 using FinancialApp.Web.Api;
+using FinancialApp.Application.Common.Abstractions;
 using FinancialApp.Web.Components;
+using FinancialApp.Web.Identity;
 using FinancialApp.Web.Jobs;
 using FinancialApp.Web.Observability;
 using FinancialApp.Web.Security;
 using Microsoft.AspNetCore.Localization;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using Syncfusion.Blazor;
 
 var builder = WebApplication.CreateBuilder(args);
@@ -19,6 +22,8 @@ builder.AddSecurity();
 builder.Services.AddApplication();
 builder.Services.AddInfrastructure(builder.Configuration);
 builder.Services.AddApi();
+builder.Services.AddHttpContextAccessor();
+builder.Services.Replace(ServiceDescriptor.Scoped<IRequestContext, HttpRequestContext>());
 builder.AddJobs();
 
 builder.Services.AddRazorComponents()

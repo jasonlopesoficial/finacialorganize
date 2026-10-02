@@ -21,18 +21,59 @@ public interface ITenantContext
     Guid WorkspaceId { get; }
 }
 
-/// <summary>Registro de operações críticas (docs/11-security.md). Nunca incluir dados sensíveis em <see cref="AuditEntry.Metadata"/>.</summary>
+/// <summary>
+/// Dados da requisição de origem (IP, navegador, correlação) para auditoria. Pode vir vazio fora de uma requisição
+/// HTTP (jobs) ou em circuitos interativos do Blazor, onde não há HttpContext.
+/// </summary>
+public interface IRequestContext
+{
+    string? IpAddress { get; }
+
+    string? UserAgent { get; }
+
+    string? CorrelationId { get; }
+}
+
+/// <summary>
+/// Registro de operações críticas (docs/11-security.md, FIN-105). Grava de forma independente da unidade de trabalho
+/// atual: tentativas com falha também ficam registradas. Chame após a operação concluir.
+/// </summary>
 public interface IAuditService
 {
     Task RecordAsync(AuditEntry entry, CancellationToken cancellationToken);
 }
 
-/// <param name="Action">Ação estável, ex.: "auth.login.succeeded", "workspace.member.removed".</param>
+/// <summary>Ações auditadas. Nomes estáveis: são consultados em investigações e relatórios.</summary>
+public static class AuditActions
+{
+    public const string UserRegistered = "auth.user.registered";
+    public const string RegistrationAttemptForExistingEmail = "auth.user.registration-existing-email";
+    public const string EmailConfirmed = "auth.email.confirmed";
+    public const string LoginSucceeded = "auth.login.succeeded";
+    public const string LoginFailed = "auth.login.failed";
+    public const string LockedOut = "auth.login.locked-out";
+    public const string Logout = "auth.logout";
+    public const string PasswordResetRequested = "auth.password.reset-requested";
+    public const string PasswordReset = "auth.password.reset";
+    public const string PasswordChanged = "auth.password.changed";
+    public const string EmailChangeRequested = "auth.email.change-requested";
+    public const string EmailChanged = "auth.email.changed";
+    public const string TwoFactorEnabled = "auth.2fa.enabled";
+    public const string TwoFactorDisabled = "auth.2fa.disabled";
+    public const string RecoveryCodesGenerated = "auth.2fa.recovery-codes-generated";
+    public const string ConsentAccepted = "privacy.consent.accepted";
+}
+
+/// <param name="Action">Ação estável (ver <see cref="AuditActions"/>).</param>
 /// <param name="EntityType">Tipo da entidade afetada, quando houver.</param>
 /// <param name="EntityId">Id da entidade afetada, quando houver.</param>
-/// <param name="Metadata">Dados adicionais não sensíveis.</param>
+/// <param name="Metadata">Dados adicionais não sensíveis (chaves sensíveis são mascaradas mesmo assim).</param>
+/// <param name="Succeeded">Resultado da operação auditada.</param>
+/// <param name="ActorUserId">Ator explícito, quando ainda não há usuário autenticado (ex.: falha de login).</param>
 public sealed record AuditEntry(
     string Action,
     string? EntityType = null,
     Guid? EntityId = null,
-    IReadOnlyDictionary<string, string>? Metadata = null);
+    IReadOnlyDictionary<string, string>? Metadata = null,
+    bool Succeeded = true,
+    Guid? ActorUserId = null);

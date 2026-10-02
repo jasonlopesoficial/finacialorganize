@@ -24,7 +24,7 @@
 
 ## ▶ Próxima tarefa recomendada
 
-**Fase 0 concluída (2026-10-01).** Próxima: **T-030 — `AuditLog` + `IAuditService`** (início da Fase F1 · Identity). Antes de F1, revisar a seção "Decisões que bloqueiam tarefas".
+**Fase 0 concluída (2026-10-01).** Próxima: **T-031 — Identity no `AppDbContext`** (Fase F1). Antes de F1, revisar a seção "Decisões que bloqueiam tarefas".
 
 ## Decisões que bloqueiam tarefas (ver `docs/ANALYSIS.md`)
 
@@ -79,7 +79,7 @@
 
 | ID | Phase | Task | Status | Dependencies | Files | Tests | Notes |
 |---|---|---|---|---|---|---|---|
-| T-030 | F1 | `AuditLog` + `IAuditService` (imutável, sem dados sensíveis) | TODO | T-020 | `Domain/Auditing/*`, `Infrastructure/Auditing/*` | Unit + integração | FIN-105 |
+| T-030 | F1 | `AuditLog` + `IAuditService` (imutável, sem dados sensíveis) | DONE | T-020 | `Domain/Auditing/*`, `Infrastructure/Auditing/*` | Unit + integração | DONE 2026-10-02 · `AuditService` grava em escopo próprio (falhas também ficam registradas), `AuditSanitizer` mascara chaves sensíveis, `IRequestContext` (IP/UA/correlação; nulo em circuito interativo), `AuditActions` com nomes estáveis. Entidade continua em `Infrastructure/Auditing` |
 | T-031 | F1 | `ApplicationUser` + Identity stores no `AppDbContext` (schema `identity`), política de senha (12+, lista de senhas comuns), lockout 5/15 min, e-mail confirmado obrigatório | TODO | T-030 | `Infrastructure/Identity/*`, migration `Identity` | Integração: políticas aplicadas | — |
 | T-032 | F1 | `IEmailSender` + templates (Razor/HTML) pt-BR + adaptador SMTP local | TODO | T-031 | `Application/Abstractions/Email/*`, `Infrastructure/Email/*`, `Infrastructure/Email/Templates/*` | Unit: render de template | D8 adia provedor real |
 | T-033 | F1 | Cadastro (Static SSR) com aceite de termos e `ConsentRecord` | TODO | T-031, T-032 | `Web/Components/Account/Pages/Register.razor`, `Domain/Privacy/ConsentRecord.cs` | Integração: cadastro, e-mail duplicado neutro, consentimento gravado | FIN-001, FIN-091 |

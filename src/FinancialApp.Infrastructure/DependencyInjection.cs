@@ -1,5 +1,6 @@
 using FinancialApp.Application.Common.Abstractions;
 using FinancialApp.Domain.Common;
+using FinancialApp.Infrastructure.Auditing;
 using FinancialApp.Infrastructure.Outbox;
 using FinancialApp.Infrastructure.Persistence;
 using FinancialApp.Infrastructure.Persistence.Interceptors;
@@ -25,6 +26,8 @@ public static class DependencyInjection
         services.AddScoped<TenantContext>();
         services.AddScoped<ITenantContext>(sp => sp.GetRequiredService<TenantContext>());
         services.TryAddScoped<ICurrentUser, SystemCurrentUser>();
+        services.TryAddScoped<IRequestContext, EmptyRequestContext>();
+        services.AddScoped<IAuditService, AuditService>();
 
         services.AddScoped<AuditableAndSoftDeleteInterceptor>();
         services.AddScoped<TenantSaveChangesInterceptor>();
