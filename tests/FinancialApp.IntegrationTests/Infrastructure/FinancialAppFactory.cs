@@ -1,5 +1,8 @@
+using FinancialApp.Application.Common.Abstractions;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 
 namespace FinancialApp.IntegrationTests.Infrastructure;
 
@@ -9,8 +12,11 @@ namespace FinancialApp.IntegrationTests.Infrastructure;
 /// </summary>
 public sealed class FinancialAppFactory(PostgresFixture db, bool enableJobs = false) : WebApplicationFactory<Program>
 {
+    public CapturingEmailSender Emails { get; } = new();
+
     protected override void ConfigureWebHost(IWebHostBuilder builder)
     {
+        builder.ConfigureServices(services => services.Replace(ServiceDescriptor.Singleton<IEmailSender>(Emails)));
         builder.UseEnvironment("Testing");
         builder.UseSetting("ConnectionStrings:Default", db.ConnectionString);
         builder.UseSetting("Jobs:Enabled", enableJobs ? "true" : "false");

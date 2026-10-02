@@ -24,7 +24,7 @@
 
 ## ▶ Próxima tarefa recomendada
 
-**Fase 0 concluída (2026-10-01).** Próxima: **T-032 — E-mail (`IEmailSender`, templates, SMTP local)** (Fase F1). Antes de F1, revisar a seção "Decisões que bloqueiam tarefas".
+**Fase 0 concluída (2026-10-01).** Próxima: **T-033 — Cadastro com aceite de termos e `ConsentRecord`** (Fase F1). Antes de F1, revisar a seção "Decisões que bloqueiam tarefas".
 
 ## Decisões que bloqueiam tarefas (ver `docs/ANALYSIS.md`)
 
@@ -81,7 +81,7 @@
 |---|---|---|---|---|---|---|---|
 | T-030 | F1 | `AuditLog` + `IAuditService` (imutável, sem dados sensíveis) | DONE | T-020 | `Domain/Auditing/*`, `Infrastructure/Auditing/*` | Unit + integração | DONE 2026-10-02 · `AuditService` grava em escopo próprio (falhas também ficam registradas), `AuditSanitizer` mascara chaves sensíveis, `IRequestContext` (IP/UA/correlação; nulo em circuito interativo), `AuditActions` com nomes estáveis. Entidade continua em `Infrastructure/Auditing` |
 | T-031 | F1 | `ApplicationUser` + Identity stores no `AppDbContext` (schema `identity`), política de senha (12+, lista de senhas comuns), lockout 5/15 min, e-mail confirmado obrigatório | DONE | T-030 | `Infrastructure/Identity/*`, migration `Identity` | Integração: políticas aplicadas | DONE 2026-10-02 · `AppDbContext` herda `IdentityDbContext` (sobrecarga completa, Guid + passkeys v3), tabelas em `identity.*`; senha 12+ sem regras de composição, lista NCSC embutida e bloqueio de senha com o e-mail; lockout 5/15 min; tokens: confirmação 24 h (provedor próprio) e reset 1 h; cookie `__Host-` (SameAsRequest só em Development); revalidação 5 min; `ICurrentUser` via HttpContext ou circuito. Doc 11 corrigido (10 → 12 caracteres) |
-| T-032 | F1 | `IEmailSender` + templates (Razor/HTML) pt-BR + adaptador SMTP local | TODO | T-031 | `Application/Abstractions/Email/*`, `Infrastructure/Email/*`, `Infrastructure/Email/Templates/*` | Unit: render de template | D8 adia provedor real |
+| T-032 | F1 | `IEmailSender` + templates (Razor/HTML) pt-BR + adaptador SMTP local | DONE | T-031 | `Application/Abstractions/Email/*`, `Infrastructure/Email/*`, `Infrastructure/Email/Templates/*` | Unit: render de template | DONE 2026-10-02 · `IEmailSender` (Application) + `SmtpEmailSender` (MailKit); template Razor único `ActionEmail` renderizado com `HtmlRenderer` + versão texto; `AccountEmails` (confirmação, aviso de cadastro existente, reset, senha alterada, bloqueio, troca de e-mail). Envio inline, sem persistir tokens em fila. Mailpit no compose (`financialapp-mailpit`, UI :8025). Teste SMTP real com Mailpit temporário. D8 segue pendente para produção |
 | T-033 | F1 | Cadastro (Static SSR) com aceite de termos e `ConsentRecord` | TODO | T-031, T-032 | `Web/Components/Account/Pages/Register.razor`, `Domain/Privacy/ConsentRecord.cs` | Integração: cadastro, e-mail duplicado neutro, consentimento gravado | FIN-001, FIN-091 |
 | T-034 | F1 | Verificação de e-mail + bloqueio de acesso sem confirmação | TODO | T-033 | `Web/Components/Account/Pages/ConfirmEmail.razor` | Integração: token expirado/reutilizado | FIN-002 |
 | T-035 | F1 | Login/logout, lockout, rate limiting por IP, AuditLog de sucesso/falha | TODO | T-034 | `Web/Components/Account/Pages/Login.razor` | Integração: bloqueio após 5 falhas; mensagem genérica | FIN-003 |

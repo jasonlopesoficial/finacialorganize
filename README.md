@@ -52,6 +52,8 @@ Ou tudo em containers (app em http://localhost:8080):
 docker compose up --build
 ```
 
+Caixa de e-mails de desenvolvimento (Mailpit): http://localhost:8025 — sobe com `docker compose up -d mailpit`.
+
 Endereços úteis em Development: `/health/live`, `/health/ready`, `/openapi/v1.json`, `/jobs` (painel do Hangfire, só local).
 
 Testes (Microsoft Testing Platform; integração usa Testcontainers e exige Docker):

@@ -5,6 +5,7 @@ using FinancialApp.Infrastructure.Persistence;
 using FinancialApp.Web.Api;
 using FinancialApp.Application.Common.Abstractions;
 using FinancialApp.Web.Components;
+using FinancialApp.Web.Email;
 using FinancialApp.Web.Identity;
 using FinancialApp.Web.Jobs;
 using FinancialApp.Web.Observability;
@@ -26,6 +27,8 @@ builder.Services.AddHttpContextAccessor();
 builder.Services.Replace(ServiceDescriptor.Scoped<IRequestContext, HttpRequestContext>());
 builder.AddJobs();
 builder.AddAppIdentity();
+builder.Services.AddScoped<EmailRenderer>();
+builder.Services.AddScoped<AccountEmails>();
 
 builder.Services.AddRazorComponents()
     .AddInteractiveServerComponents();

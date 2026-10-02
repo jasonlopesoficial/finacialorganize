@@ -1,6 +1,7 @@
 using FinancialApp.Application.Common.Abstractions;
 using FinancialApp.Domain.Common;
 using FinancialApp.Infrastructure.Auditing;
+using FinancialApp.Infrastructure.Email;
 using FinancialApp.Infrastructure.Identity;
 using FinancialApp.Infrastructure.Outbox;
 using FinancialApp.Infrastructure.Persistence;
@@ -30,6 +31,8 @@ public static class DependencyInjection
         services.TryAddScoped<ICurrentUser, SystemCurrentUser>();
         services.TryAddScoped<IRequestContext, EmptyRequestContext>();
         services.AddScoped<IAuditService, AuditService>();
+        services.AddOptions<EmailOptions>().Bind(configuration.GetSection(EmailOptions.SectionName));
+        services.TryAddScoped<IEmailSender, SmtpEmailSender>();
 
         services.AddScoped<AuditableAndSoftDeleteInterceptor>();
         services.AddScoped<TenantSaveChangesInterceptor>();
