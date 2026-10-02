@@ -24,7 +24,7 @@
 
 ## ▶ Próxima tarefa recomendada
 
-**T-029 — CI GitHub Actions.** Última tarefa da Fase 0.
+**Fase 0 concluída (2026-10-01).** Próxima: **T-030 — `AuditLog` + `IAuditService`** (início da Fase F1 · Identity). Antes de F1, revisar a seção "Decisões que bloqueiam tarefas".
 
 ## Decisões que bloqueiam tarefas (ver `docs/ANALYSIS.md`)
 
@@ -73,7 +73,7 @@
 | T-026 | 0 | Outbox: gravação de eventos de domínio no `SaveChanges`, processador com retentativas, handlers idempotentes | DONE | T-020 | `Infrastructure/Outbox/*` | Integração: evento gravado na mesma transação; reprocessamento não duplica | DONE 2026-10-01 · nome estável por `[DomainEventName]`; interceptor grava eventos na mesma transação; `OutboxProcessor` com `FOR UPDATE SKIP LOCKED`, tenant do evento no escopo, backoff exponencial, `outbox_handler_runs` evita reexecutar handler concluído (entrega pelo menos uma vez). Teste do interceptor com agregado real fica para F2 (primeiro agregado) |
 | T-027 | 0 | Spike + adoção de Hangfire com storage PostgreSQL (compatibilidade com .NET 10), dashboard protegido por `PlatformAdmin`; job de processamento do outbox | DONE | T-026 | `Infrastructure/Jobs/*` | Integração: job agendado executa | DONE 2026-10-01 · Hangfire validado em .NET 10 (D5 resolvida); outbox em `OutboxWorker` (latência de segundos) em vez de job Hangfire — ver atualização no ADR-009; job `outbox-cleanup`; painel só em Development (local). Newtonsoft.Json vulnerável fixado em 13.0.4 |
 | T-028 | 0 | Dockerfile multi-stage (usuário não root) | DONE | T-014 | `src/FinancialApp.Web/Dockerfile`, `.dockerignore` | `docker build` | DONE 2026-10-01 · multi-stage, restore em camada própria, usuário `app` (uid 1654), só temas fluent2 (784 MB → 452 MB). Validado com compose: health live/ready, página pt-BR. `GSS Encryption Mode=Disable` evita erro de Kerberos do Npgsql. Aviso "https port" esperado (TLS no proxy). Futuro: imagem chiseled |
-| T-029 | 0 | CI GitHub Actions: restore, build, unit, integration (Testcontainers), architecture, `dotnet list package --vulnerable`, build da imagem | TODO | T-021, T-022, T-028 | `.github/workflows/ci.yml` | Pipeline verde | FIN-102 |
+| T-029 | 0 | CI GitHub Actions: restore, build, unit, integration (Testcontainers), architecture, `dotnet list package --vulnerable`, build da imagem | DONE | T-021, T-022, T-028 | `.github/workflows/ci.yml` | Pipeline verde | DONE 2026-10-01 · `.github/workflows/ci.yml` (restore com auditoria NuGet, build Release, unit/arquitetura/integração, pacotes vulneráveis incl. transitivos, build da imagem com cache). Validado com actionlint e reproduzido localmente; **ainda não executado no GitHub** (repositório remoto inexistente) |
 
 ## Phase F1 — Identity (EPIC-001 · FIN-001–FIN-007, FIN-091, FIN-105)
 

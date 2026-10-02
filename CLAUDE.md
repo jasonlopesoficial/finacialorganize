@@ -135,7 +135,8 @@ docker compose up -d postgres                       # banco local
 dotnet build                                        # build da solução
 dotnet test                                         # todos os testes (Integration exige Docker)
 dotnet test --project tests/FinancialApp.UnitTests  # só unitários (Microsoft Testing Platform, ver global.json)
-dotnet run --project src/FinancialApp.Web           # app local
+set -a && . ./.env && set +a                        # exporta variáveis (dotnet run não lê .env)
+dotnet run --project src/FinancialApp.Web --no-launch-profile --urls http://localhost:5101   # migra sozinho em Development
 dotnet tool restore                                 # instala dotnet-ef (manifesto dotnet-tools.json)
 dotnet ef migrations add <Nome> -p src/FinancialApp.Infrastructure -s src/FinancialApp.Infrastructure -o Persistence/Migrations
 # aplicar: exporte ConnectionStrings__Default (Host=localhost) e rode

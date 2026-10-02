@@ -32,33 +32,40 @@ Ação → recomendar um plano
 - Chave de licença Syncfusion (ver [ADR-004](docs/adr/ADR-004-syncfusion.md))
 
 ## Como rodar localmente
-> Os passos de aplicação passam a valer após a **Fase 0** do plano de implementação.
+
+Pré-requisitos: .NET SDK 10.0.300+ e Docker.
 
 ```bash
 cp .env.example .env                     # ajuste as variáveis locais (nunca versione o .env)
 docker compose up -d postgres            # sobe apenas o banco
-dotnet build
-dotnet run --project src/FinancialApp.Web
+dotnet tool restore                      # dotnet-ef
+set -a && . ./.env && set +a             # exporta as variáveis (o dotnet run não lê o .env)
+dotnet run --project src/FinancialApp.Web --no-launch-profile --urls http://localhost:5101
 ```
 
-Ou tudo em containers:
+Em `Development` a aplicação aplica as migrations ao subir (`Database:MigrateOnStartup`). Em Staging/Production
+as migrations são um passo separado do deploy.
+
+Ou tudo em containers (app em http://localhost:8080):
 
 ```bash
 docker compose up --build
 ```
 
-Testes:
+Endereços úteis em Development: `/health/live`, `/health/ready`, `/openapi/v1.json`, `/jobs` (painel do Hangfire, só local).
+
+Testes (Microsoft Testing Platform; integração usa Testcontainers e exige Docker):
 
 ```bash
-dotnet test                              # todos (integração exige Docker)
-dotnet test tests/FinancialApp.UnitTests # apenas unitários
+dotnet test                                          # todos
+dotnet test --project tests/FinancialApp.UnitTests   # apenas unitários
 ```
 
 Migrations:
 
 ```bash
-dotnet ef migrations add <Nome> -p src/FinancialApp.Infrastructure -s src/FinancialApp.Web -o Persistence/Migrations
-dotnet ef database update -p src/FinancialApp.Infrastructure -s src/FinancialApp.Web
+dotnet ef migrations add <Nome> -p src/FinancialApp.Infrastructure -s src/FinancialApp.Infrastructure -o Persistence/Migrations
+dotnet ef database update -p src/FinancialApp.Infrastructure -s src/FinancialApp.Infrastructure   # usa ConnectionStrings__Default
 ```
 
 ## Estrutura

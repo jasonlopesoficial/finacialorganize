@@ -1,12 +1,14 @@
 using System.Globalization;
 using FinancialApp.Application;
 using FinancialApp.Infrastructure;
+using FinancialApp.Infrastructure.Persistence;
 using FinancialApp.Web.Api;
 using FinancialApp.Web.Components;
 using FinancialApp.Web.Jobs;
 using FinancialApp.Web.Observability;
 using FinancialApp.Web.Security;
 using Microsoft.AspNetCore.Localization;
+using Microsoft.EntityFrameworkCore;
 using Syncfusion.Blazor;
 
 var builder = WebApplication.CreateBuilder(args);
@@ -24,6 +26,14 @@ builder.Services.AddRazorComponents()
 builder.Services.AddSyncfusionBlazor();
 
 var app = builder.Build();
+
+// Conveniência de desenvolvimento: aplica migrations ao subir. Em Staging/Production as migrations são um passo
+// separado do deploy (docs/24-deployment.md), nunca automático.
+if (app.Configuration.GetValue<bool>("Database:MigrateOnStartup"))
+{
+    await using var scope = app.Services.CreateAsyncScope();
+    await scope.ServiceProvider.GetRequiredService<AppDbContext>().Database.MigrateAsync();
+}
 
 // Licença por variável de ambiente (nunca no repositório). Produção depende da decisão D3 (ADR-004).
 var syncfusionLicense = app.Configuration["SYNCFUSION_LICENSE_KEY"];
@@ -61,7 +71,7 @@ app.MapStaticAssets();
 app.MapRazorComponents<App>()
     .AddInteractiveServerRenderMode();
 
-app.Run();
+await app.RunAsync();
 
 /// <summary>Exposto para testes (WebApplicationFactory e testes de arquitetura).</summary>
 public partial class Program;
