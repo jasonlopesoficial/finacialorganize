@@ -24,7 +24,7 @@
 
 ## ▶ Próxima tarefa recomendada
 
-**T-024 — API base (/api/v1, OpenAPI, ProblemDetails).** Em seguida T-025 → T-026 → T-027 → T-028 → T-029.
+**T-025 — Baseline de segurança.** Em seguida T-026 → T-027 → T-028 → T-029.
 
 ## Decisões que bloqueiam tarefas (ver `docs/ANALYSIS.md`)
 
@@ -68,7 +68,7 @@
 | T-021 | 0 | Infra de testes de integração: fixture Testcontainers PostgreSQL, `WebApplicationFactory` customizada, `Respawn`/reset por teste, builders de dados | DONE | T-020 | `tests/FinancialApp.IntegrationTests/Infrastructure/*` | Teste "banco sobe e migra" | DONE 2026-10-01 · `PostgresFixture` (Testcontainers postgres:17 + Respawn) como AssemblyFixture; WebApplicationFactory entra na T-014 |
 | T-022 | 0 | Testes de arquitetura: dependências entre camadas; proibição de `DateTime.Now/UtcNow`, `float`/`double` em propriedades monetárias, `IgnoreQueryFilters` fora da allowlist, referência ao `DbContext` em `Web/Components` | DONE | T-019 | `tests/FinancialApp.ArchitectureTests/*` | A própria suíte | DONE 2026-10-01 · NetArchTest (camadas) + Mono.Cecil (IL: relógio do sistema, IgnoreQueryFilters) + reflexão (float/double no Domain). Já detectou `DateTime.Now` no template |
 | T-023 | 0 | Observabilidade: OpenTelemetry (traces, métricas, logs, exportador OTLP configurável), middleware de `CorrelationId`, redaction de dados sensíveis, `/health/live` e `/health/ready` (PostgreSQL) | DONE | T-014, T-019 | `src/FinancialApp.Web/Observability/*`, `Program.cs` | Teste: log de requisição sem campos sensíveis; health = Healthy | DONE 2026-10-01 · OTel (traces/métricas/logs; OTLP só com `OTEL_EXPORTER_OTLP_ENDPOINT`), `CorrelationIdMiddleware` (valida formato), `/health/live` e `/health/ready` (DbContext check, só status). Redaction formal (`Microsoft.Extensions.Compliance`) adiada para F1, quando houver dados pessoais em log |
-| T-024 | 0 | API base: Minimal APIs com versionamento `/api/v1`, OpenAPI nativo, ProblemDetails, mapeamento `Result` → HTTP | TODO | T-018, T-014 | `src/FinancialApp.Web/Api/*` | Teste de mapeamento de cada `ErrorType` | ADR-011 (autenticação da API) |
+| T-024 | 0 | API base: Minimal APIs com versionamento `/api/v1`, OpenAPI nativo, ProblemDetails, mapeamento `Result` → HTTP | DONE | T-018, T-014 | `src/FinancialApp.Web/Api/*` | Teste de mapeamento de cada `ErrorType` | DONE 2026-10-01 · grupo fixo `/api/v1` (sem Asp.Versioning, conforme ADR-011), `ResultHttpExtensions` (ProblemDetails com `code` e `correlationId`; `Failure` não expõe detalhe interno), `/openapi/v1.json` fora de Production. Erros em `/api` nunca caem nas páginas do Blazor. UI de documentação (Scalar) segue NEEDS VALIDATION |
 | T-025 | 0 | Baseline de segurança: HTTPS/HSTS, headers (CSP, X-Content-Type-Options, Referrer-Policy, frame-ancestors), antiforgery, Rate Limiter nativo, Data Protection com chaves no banco | TODO | T-020 | `src/FinancialApp.Web/Security/*` | Teste de presença dos headers | `11-security.md` |
 | T-026 | 0 | Outbox: gravação de eventos de domínio no `SaveChanges`, processador com retentativas, handlers idempotentes | TODO | T-020 | `Infrastructure/Outbox/*` | Integração: evento gravado na mesma transação; reprocessamento não duplica | FIN-106 |
 | T-027 | 0 | Spike + adoção de Hangfire com storage PostgreSQL (compatibilidade com .NET 10), dashboard protegido por `PlatformAdmin`; job de processamento do outbox | TODO | T-026 | `Infrastructure/Jobs/*` | Integração: job agendado executa | D5 / ADR-009. Se incompatível, fallback `BackgroundService` |

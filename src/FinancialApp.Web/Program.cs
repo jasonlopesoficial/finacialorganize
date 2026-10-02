@@ -1,6 +1,7 @@
 using System.Globalization;
 using FinancialApp.Application;
 using FinancialApp.Infrastructure;
+using FinancialApp.Web.Api;
 using FinancialApp.Web.Components;
 using FinancialApp.Web.Observability;
 using Microsoft.AspNetCore.Localization;
@@ -12,6 +13,7 @@ builder.AddObservability();
 
 builder.Services.AddApplication();
 builder.Services.AddInfrastructure(builder.Configuration);
+builder.Services.AddApi();
 
 builder.Services.AddRazorComponents()
     .AddInteractiveServerComponents();
@@ -38,16 +40,16 @@ app.UseRequestLocalization(new RequestLocalizationOptions
 
 if (!app.Environment.IsDevelopment())
 {
-    app.UseExceptionHandler("/Error", createScopeForErrors: true);
     app.UseHsts();
 }
 
-app.UseStatusCodePagesWithReExecute("/not-found", createScopeForStatusCodePages: true);
+app.UseErrorHandlingPerArea();
 app.UseHttpsRedirection();
 
 app.UseAntiforgery();
 
 app.MapHealthEndpoints();
+app.MapApi();
 app.MapStaticAssets();
 app.MapRazorComponents<App>()
     .AddInteractiveServerRenderMode();
