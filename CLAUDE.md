@@ -69,7 +69,7 @@ Regras de dependência (verificadas por `ArchitectureTests`):
 Casos de uso: interfaces próprias `ICommandHandler<TCommand, TResult>` / `IQueryHandler<TQuery, TResult>`, registradas por DI. Sem mediator.
 
 ### Result Pattern
-Todo handler retorna `Result` / `Result<T>` com `Error { Code, Message, Type }`, onde `Type ∈ { Validation, NotFound, Conflict, Forbidden, Unauthorized, Failure }`. Exceptions apenas para falhas inesperadas. Mapeamento para HTTP: Validation→400 (ProblemDetails), NotFound→404, Conflict→409, Forbidden→403, Unauthorized→401, Failure→500.
+`Result`, `Result<T>` e `Error` ficam em `FinancialApp.Domain.Common` (shared kernel), para que o domínio também retorne falhas sem exceptions. Todo handler retorna `Result` / `Result<T>` com `Error { Code, Message, Type }`, onde `Type ∈ { Validation, NotFound, Conflict, Forbidden, Unauthorized, Failure }`. Exceptions apenas para falhas inesperadas. Mapeamento para HTTP: Validation→400 (ProblemDetails), NotFound→404, Conflict→409, Forbidden→403, Unauthorized→401, Failure→500.
 
 ## 4. Multitenancy (Workspace = tenant lógico)
 
@@ -134,7 +134,7 @@ Não inventar APIs, recursos do Syncfusion, endpoints do Mercado Pago/Stripe, re
 docker compose up -d postgres                       # banco local
 dotnet build                                        # build da solução
 dotnet test                                         # todos os testes (Integration exige Docker)
-dotnet test tests/FinancialApp.UnitTests            # só unitários
+dotnet test --project tests/FinancialApp.UnitTests  # só unitários (Microsoft Testing Platform, ver global.json)
 dotnet run --project src/FinancialApp.Web           # app local
 dotnet ef migrations add <Nome> -p src/FinancialApp.Infrastructure -s src/FinancialApp.Web -o Persistence/Migrations
 dotnet ef database update -p src/FinancialApp.Infrastructure -s src/FinancialApp.Web
