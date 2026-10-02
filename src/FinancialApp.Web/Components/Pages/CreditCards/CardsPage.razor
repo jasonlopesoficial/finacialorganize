@@ -1,0 +1,305 @@
+@page "/cartoes"
+@using FinancialApp.Application.Accounts
+@using FinancialApp.Application.Common.Messaging
+@using FinancialApp.Application.CreditCards
+@using FinancialApp.Domain.Common
+@using FinancialApp.Domain.CreditCards
+@using FinancialApp.Web.Components.Pages.Accounts
+@using Syncfusion.Blazor.Popups
+@inject IQueryHandler<GetCreditCardsQuery, Result<CreditCardsOverview>> GetCards
+@inject IQueryHandler<GetAccountsQuery, Result<AccountsOverview>> GetAccounts
+@inject ICommandHandler<CreateCreditCardCommand, Result<Guid>> CreateCard
+@inject ICommandHandler<UpdateCreditCardCommand, Result> UpdateCard
+@inject ICommandHandler<ArchiveCreditCardCommand, Result> ArchiveCard
+@inject ICommandHandler<UnarchiveCreditCardCommand, Result> UnarchiveCard
+
+<PageTitle>Cartões · FinancialApp</PageTitle>
+
+<div class="row-between page-heading">
+    <PageHeader Title="Cartões de crédito" Subtitle="Limite, faturas e parcelas" />
+    @if (_overview?.CanManage == true && _overview.Cards.Count > 0)
+    {
+        <button class="btn btn--primary" @onclick="OpenCreate">Novo cartão</button>
+    }
+</div>
+
+@if (_message is not null)
+{
+    <div class="status-message @(_message.IsError ? "status-message--error" : "status-message--success")" role="@(_message.IsError ? "alert" : "status")">
+        <strong>@(_message.IsError ? "Atenção:" : "Pronto:")</strong> @_message.Text
+    </div>
+}
+
+@if (_overview is null)
+{
+    <LoadingSkeleton Label="Carregando cartões…" />
+}
+else if (_overview.Cards.Count == 0 && !_showArchived)
+{
+    <EmptyState Title="Nenhum cartão cadastrado" Description="Cadastre seus cartões com limite e dias de fechamento e vencimento. As compras caem na fatura certa e as parcelas aparecem nos meses seguintes.">
+        <Action>
+            @if (_overview.CanManage)
+            {
+                <button class="btn btn--primary" @onclick="OpenCreate">Cadastrar cartão</button>
+            }
+        </Action>
+    </EmptyState>
+}
+else
+{
+    <div class="checkbox-field">
+        <input type="checkbox" id="show-archived" checked="@_showArchived" @onchange="ToggleArchivedAsync" />
+        <label for="show-archived">Mostrar arquivados</label>
+    </div>
+
+    <div class="card-grid">
+        @foreach (var card in _overview.Cards)
+        {
+            <section class="card credit-card @(card.Status == CreditCardStatus.Archived ? "is-archived" : null)" aria-labelledby="@($"card-{card.Id}")">
+                <div class="row-between">
+                    <h2 id="@($"card-{card.Id}")">
+                        <span class="account-dot" style="background-color: @card.Color" aria-hidden="true"></span>
+                        @card.Name
+                    </h2>
+                    <span class="tag">@CardTexts.BrandName(card.Brand)@(card.Last4 is null ? null : $" •••• {card.Last4}")</span>
+                </div>
+
+                <div class="usage" role="group" aria-label="Uso do limite">
+                    <div class="usage__bar" aria-hidden="true">
+                        <span class="usage__fill @(card.UsagePercent >= 90 ? "usage__fill--alert" : null)" style="width: @(Math.Min(card.UsagePercent, 100))%"></span>
+                    </div>
+                    <p>
+                        <strong><MoneyText Value="card.Available" /></strong> disponíveis de <MoneyText Value="card.CreditLimit" />
+                        · @card.UsagePercent% usado
+                    </p>
+                </div>
+
+                <dl class="summary-list">
+                    <dt>Fatura atual (@CardTexts.ShortMonth(card.CurrentInvoice.ReferenceMonth))</dt>
+                    <dd>
+                        <MoneyText Value="card.CurrentInvoice.Remaining" />
+                        <span class="status-badge status-badge--@CardTexts.StatusClass(card.CurrentInvoice)">@CardTexts.StatusText(card.CurrentInvoice)</span>
+                    </dd>
+                    <dt>Fecha / vence</dt>
+                    <dd>@card.CurrentInvoice.ClosingDate.ToString("dd/MM") / @card.CurrentInvoice.DueDate.ToString("dd/MM")</dd>
+                </dl>
+
+                <div class="row-actions">
+                    <a class="btn btn--small" href="@($"cartoes/{card.Id}")">Ver faturas</a>
+                    @if (card.Status == CreditCardStatus.Active)
+                    {
+                        @if (_overview.CanWrite)
+                        {
+                            <a class="btn btn--small" href="@($"lancamentos?compra={card.Id}")">Nova compra</a>
+                        }
+                        @if (_overview.CanManage)
+                        {
+                            <button class="btn btn--small" @onclick="() => OpenEdit(card)">Editar</button>
+                            <button class="btn btn--small" @onclick="() => RunAsync(ArchiveCard.Handle(new ArchiveCreditCardCommand(card.Id), CancellationToken.None), ArchivedText(card))">Arquivar</button>
+                        }
+                    }
+                    else if (_overview.CanManage)
+                    {
+                        <button class="btn btn--small" @onclick="() => RunAsync(UnarchiveCard.Handle(new UnarchiveCreditCardCommand(card.Id), CancellationToken.None), ReactivatedText(card))">Reativar</button>
+                    }
+                </div>
+            </section>
+        }
+    </div>
+}
+
+<SfDialog Width="min(520px, 94vw)" IsModal="true" ShowCloseIcon="true" CloseOnEscape="true" @bind-Visible="_formOpen">
+    <DialogTemplates>
+        <Header>@(_form.EditingId is null ? "Novo cartão" : "Editar cartão")</Header>
+        <Content>
+            <EditForm Model="_form" OnValidSubmit="SaveAsync" class="form-stack" FormName="card-form">
+                @if (_formError is not null)
+                {
+                    <div class="status-message status-message--error" role="alert">@_formError</div>
+                }
+                <div class="form-field">
+                    <label for="card-name">Apelido</label>
+                    <InputText id="card-name" @bind-Value="_form.Name" maxlength="60" placeholder="Ex.: Visa Itaú" />
+                </div>
+                <div class="form-grid">
+                    <div class="form-field">
+                        <label for="card-brand">Bandeira</label>
+                        <InputSelect id="card-brand" @bind-Value="_form.Brand">
+                            @foreach (var brand in Enum.GetValues<CardBrand>())
+                            {
+                                <option value="@brand">@CardTexts.BrandName(brand)</option>
+                            }
+                        </InputSelect>
+                    </div>
+                    <div class="form-field">
+                        <label for="card-limit">Limite</label>
+                        <InputText id="card-limit" @bind-Value="_form.Limit" inputmode="decimal" placeholder="0,00" />
+                    </div>
+                </div>
+                <div class="form-grid">
+                    <div class="form-field">
+                        <label for="card-closing">Dia de fechamento</label>
+                        <InputNumber id="card-closing" @bind-Value="_form.ClosingDay" min="1" max="31" />
+                    </div>
+                    <div class="form-field">
+                        <label for="card-due">Dia de vencimento</label>
+                        <InputNumber id="card-due" @bind-Value="_form.DueDay" min="1" max="31" />
+                    </div>
+                </div>
+                <p class="field-hint">Compras no dia do fechamento vão para a fatura seguinte. Em meses sem o dia (ex.: 31), vale o último dia do mês.</p>
+                <div class="form-grid">
+                    <div class="form-field">
+                        <label for="card-account">Conta que paga a fatura</label>
+                        <InputSelect id="card-account" @bind-Value="_form.PaymentAccountId">
+                            <option value="">Escolher na hora</option>
+                            @foreach (var account in _accounts)
+                            {
+                                <option value="@account.Id">@account.Name</option>
+                            }
+                        </InputSelect>
+                    </div>
+                    <div class="form-field">
+                        <label for="card-last4">Últimos 4 dígitos (opcional)</label>
+                        <InputText id="card-last4" @bind-Value="_form.Last4" maxlength="4" inputmode="numeric" autocomplete="off" />
+                    </div>
+                </div>
+                <p class="field-hint">Só para você reconhecer o cartão. Nunca digite o número completo nem o código de segurança.</p>
+                <fieldset class="color-picker">
+                    <legend>Cor</legend>
+                    @foreach (var (hex, name) in AccountTexts.Colors)
+                    {
+                        <label class="color-swatch" style="background-color: @hex" title="@name">
+                            <input type="radio" name="card-color" value="@hex" checked="@(_form.Color == hex)" @onchange="() => _form.Color = hex" />
+                            <span class="visually-hidden">@name</span>
+                        </label>
+                    }
+                </fieldset>
+                <div class="row-actions">
+                    <button type="submit" class="btn btn--primary" disabled="@_busy">Salvar</button>
+                    <button type="button" class="btn" @onclick="() => _formOpen = false">Cancelar</button>
+                </div>
+            </EditForm>
+        </Content>
+    </DialogTemplates>
+</SfDialog>
+
+@code {
+    private CreditCardsOverview? _overview;
+    private IReadOnlyList<AccountView> _accounts = [];
+    private StatusMessageContent? _message;
+    private bool _showArchived;
+    private bool _busy;
+    private bool _formOpen;
+    private string? _formError;
+    private CardFormModel _form = new();
+
+    protected override async Task OnInitializedAsync()
+    {
+        var accounts = await GetAccounts.Handle(new GetAccountsQuery(), CancellationToken.None);
+        _accounts = accounts.IsSuccess ? accounts.Value.Accounts : [];
+        await LoadAsync();
+    }
+
+    private async Task LoadAsync()
+    {
+        var result = await GetCards.Handle(new GetCreditCardsQuery(_showArchived), CancellationToken.None);
+        if (result.IsSuccess)
+        {
+            _overview = result.Value;
+        }
+        else
+        {
+            _message = StatusMessageContent.Error(result.Error.Message);
+        }
+    }
+
+    private async Task ToggleArchivedAsync(Microsoft.AspNetCore.Components.ChangeEventArgs e)
+    {
+        _showArchived = e.Value is true;
+        await LoadAsync();
+    }
+
+    private void OpenCreate()
+    {
+        _form = new CardFormModel();
+        _formError = null;
+        _formOpen = true;
+    }
+
+    private void OpenEdit(CreditCardView card)
+    {
+        _form = new CardFormModel
+        {
+            EditingId = card.Id,
+            Name = card.Name,
+            Brand = card.Brand,
+            Limit = MoneyFormatter.ToInput(card.CreditLimit),
+            ClosingDay = card.ClosingDay,
+            DueDay = card.DueDay,
+            PaymentAccountId = card.PaymentAccountId?.ToString() ?? string.Empty,
+            Last4 = card.Last4,
+            Color = card.Color,
+        };
+        _formError = null;
+        _formOpen = true;
+    }
+
+    private async Task SaveAsync()
+    {
+        if (!MoneyFormatter.TryParse(_form.Limit, out var limit) || limit < 0m)
+        {
+            _formError = "Limite inválido. Use o formato 8.000,00.";
+            return;
+        }
+
+        Guid? account = Guid.TryParse(_form.PaymentAccountId, out var id) ? id : null;
+        _busy = true;
+        var result = _form.EditingId is { } editing
+            ? await UpdateCard.Handle(new UpdateCreditCardCommand(editing, _form.Name, _form.Brand, limit, _form.ClosingDay, _form.DueDay, account, _form.Last4, _form.Color), CancellationToken.None)
+            : (Result)await CreateCard.Handle(new CreateCreditCardCommand(_form.Name, _form.Brand, limit, _form.ClosingDay, _form.DueDay, account, _form.Last4, _form.Color), CancellationToken.None);
+        _busy = false;
+        if (result.IsFailure)
+        {
+            _formError = result.Error is ValidationError validation ? string.Join(" ", validation.Errors.Select(e => e.Message)) : result.Error.Message;
+            return;
+        }
+
+        _formOpen = false;
+        _message = StatusMessageContent.Success(_form.EditingId is null ? $"Cartão \"{_form.Name.Trim()}\" cadastrado." : "Cartão atualizado. Novos dias valem para faturas ainda não criadas.");
+        await LoadAsync();
+    }
+
+    private static string ArchivedText(CreditCardView card) => $"Cartão \"{card.Name}\" arquivado.";
+
+    private static string ReactivatedText(CreditCardView card) => $"Cartão \"{card.Name}\" reativado.";
+
+    private async Task RunAsync(Task<Result> action, string success)
+    {
+        _busy = true;
+        var result = await action;
+        _busy = false;
+        _message = result.IsSuccess ? StatusMessageContent.Success(success) : StatusMessageContent.Error(result.Error.Message);
+        await LoadAsync();
+    }
+
+    private sealed class CardFormModel
+    {
+        public Guid? EditingId { get; set; }
+
+        public string Name { get; set; } = string.Empty;
+
+        public CardBrand Brand { get; set; } = CardBrand.Visa;
+
+        public string Limit { get; set; } = string.Empty;
+
+        public int ClosingDay { get; set; } = 1;
+
+        public int DueDay { get; set; } = 10;
+
+        public string PaymentAccountId { get; set; } = string.Empty;
+
+        public string? Last4 { get; set; }
+
+        public string Color { get; set; } = "#475569";
+    }
+}

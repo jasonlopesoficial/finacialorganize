@@ -1,0 +1,260 @@
+@page "/cartoes/{CardId:guid}"
+@using FinancialApp.Application.Accounts
+@using FinancialApp.Application.Common.Messaging
+@using FinancialApp.Application.CreditCards
+@using FinancialApp.Application.Transactions
+@using FinancialApp.Domain.Common
+@using FinancialApp.Domain.CreditCards
+@using FinancialApp.Domain.Transactions
+@using Syncfusion.Blazor.Popups
+@inject IQueryHandler<GetCardInvoicesQuery, Result<CardInvoicesView>> GetInvoices
+@inject IQueryHandler<GetTransactionsQuery, Result<TransactionPage>> GetTransactions
+@inject IQueryHandler<GetAccountsQuery, Result<AccountsOverview>> GetAccounts
+@inject ICommandHandler<PayInvoiceCommand, Result<Guid>> PayInvoice
+
+<PageTitle>@(_view?.Card.Name ?? "Cartão") · FinancialApp</PageTitle>
+
+<p><a href="cartoes">‹ Cartões</a></p>
+
+@if (_message is not null)
+{
+    <div class="status-message @(_message.IsError ? "status-message--error" : "status-message--success")" role="@(_message.IsError ? "alert" : "status")">
+        <strong>@(_message.IsError ? "Atenção:" : "Pronto:")</strong> @_message.Text
+    </div>
+}
+
+@if (_view is null)
+{
+    <LoadingSkeleton Label="Carregando faturas…" />
+}
+else
+{
+    <div class="row-between page-heading">
+        <PageHeader Title="@_view.Card.Name" Subtitle="@($"Fecha dia {_view.Card.ClosingDay} · vence dia {_view.Card.DueDay} · {MoneyFormatter.Format(_view.Card.Available)} disponíveis de {MoneyFormatter.Format(_view.Card.CreditLimit)}")" />
+        <a class="btn btn--primary" href="@($"lancamentos?compra={CardId}")">Nova compra</a>
+    </div>
+
+    <nav class="invoice-strip" aria-label="Faturas">
+        @foreach (var invoice in _view.Invoices)
+        {
+            <button class="invoice-chip @(invoice.ReferenceMonth == _selected?.ReferenceMonth ? "invoice-chip--selected" : null)"
+                    aria-pressed="@(invoice.ReferenceMonth == _selected?.ReferenceMonth ? "true" : "false")"
+                    @onclick="() => SelectAsync(invoice)">
+                <span class="invoice-chip__month">@CardTexts.ShortMonth(invoice.ReferenceMonth)@(invoice.IsCurrent ? " · atual" : null)</span>
+                <MoneyText Value="invoice.Total" />
+                <span class="status-badge status-badge--@CardTexts.StatusClass(invoice)">@CardTexts.StatusText(invoice)</span>
+            </button>
+        }
+    </nav>
+
+    @if (_selected is { } selected)
+    {
+        <section class="card" aria-labelledby="invoice-title">
+            <div class="row-between">
+                <h2 id="invoice-title">Fatura de @CardTexts.LongMonth(selected.ReferenceMonth)</h2>
+                @if (_canPay && selected.Remaining > 0m)
+                {
+                    <button class="btn btn--primary" @onclick="OpenPay">Pagar fatura</button>
+                }
+            </div>
+            <dl class="summary-list">
+                <dt>Período</dt>
+                <dd>@selected.PeriodStart.ToString("dd/MM") a @selected.ClosingDate.AddDays(-1).ToString("dd/MM") · fecha @selected.ClosingDate.ToString("dd/MM/yyyy")</dd>
+                <dt>Vencimento</dt>
+                <dd>@selected.DueDate.ToString("dd/MM/yyyy")</dd>
+                @if (selected.CarriedOver != 0m)
+                {
+                    <dt>@(selected.CarriedOver > 0m ? "Saldo anterior não pago" : "Crédito da fatura anterior")</dt>
+                    <dd><MoneyText Value="selected.CarriedOver" /></dd>
+                }
+                <dt>Compras e parcelas</dt>
+                <dd><MoneyText Value="selected.Purchases" /></dd>
+                <dt>Total</dt>
+                <dd><strong><MoneyText Value="selected.Total" /></strong></dd>
+                <dt>Pago</dt>
+                <dd><MoneyText Value="selected.Payments" /></dd>
+                <dt>Falta pagar</dt>
+                <dd><strong><MoneyText Value="Math.Max(selected.Remaining, 0m)" /></strong>@(selected.Remaining < 0m ? $" (crédito de {MoneyFormatter.Format(-selected.Remaining)} para a próxima)" : null)</dd>
+            </dl>
+            @if (selected.Status == InvoiceStatus.PartiallyPaid)
+            {
+                <p class="field-hint">O que ficar em aberto depois do vencimento passa para a próxima fatura. Juros e IOF do rotativo não são calculados automaticamente: registre-os como despesa no cartão, em "Dívidas › Juros e encargos".</p>
+            }
+        </section>
+
+        <section class="card table-scroll" aria-label="Itens da fatura">
+            @if (_items.Count == 0)
+            {
+                <p>Nenhum lançamento nesta fatura.</p>
+            }
+            else
+            {
+                <table class="data-table">
+                    <thead>
+                        <tr><th scope="col">Data</th><th scope="col">Descrição</th><th scope="col">Categoria</th><th scope="col" class="numeric">Valor</th></tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var item in _items)
+                        {
+                            <tr @key="item.Id" class="@(item.Status == TransactionStatus.Canceled ? "is-archived" : null)">
+                                <td class="nowrap">@item.Date.ToString("dd/MM")</td>
+                                <td>
+                                    @item.Description
+                                    @if (item.InstallmentNumber is { } number)
+                                    {
+                                        <span class="installment">(@number/@item.InstallmentCount)</span>
+                                    }
+                                </td>
+                                <td>@(item.Type == TransactionType.CardPayment ? $"Pago com {item.AccountName}" : item.CategoryParentName is null ? item.CategoryName : $"{item.CategoryParentName} › {item.CategoryName}")</td>
+                                <td class="numeric"><MoneyText Value="item.Type == TransactionType.CardPayment ? -item.Amount : item.Amount" /></td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            }
+        </section>
+    }
+}
+
+<SfDialog Width="min(440px, 94vw)" IsModal="true" ShowCloseIcon="true" CloseOnEscape="true" @bind-Visible="_payOpen">
+    <DialogTemplates>
+        <Header>Pagar fatura</Header>
+        <Content>
+            <form class="form-stack" @onsubmit="PayAsync" @onsubmit:preventDefault>
+                @if (_formError is not null)
+                {
+                    <div class="status-message status-message--error" role="alert">@_formError</div>
+                }
+                <div class="form-field">
+                    <label for="pay-account">Pagar com</label>
+                    <select id="pay-account" @bind="_payAccount">
+                        @foreach (var account in _accounts)
+                        {
+                            <option value="@account.Id">@account.Name</option>
+                        }
+                    </select>
+                </div>
+                <div class="form-field">
+                    <label for="pay-amount">Valor</label>
+                    <input id="pay-amount" @bind="_payAmount" inputmode="decimal" />
+                    <span class="field-hint">Pode pagar uma parte; o restante continua na fatura.</span>
+                </div>
+                <div class="form-field">
+                    <label for="pay-date">Data do pagamento</label>
+                    <input id="pay-date" type="date" @bind="_payDate" />
+                </div>
+                <p class="field-hint">O pagamento sai da conta, mas não conta como despesa: as compras já foram contadas quando aconteceram.</p>
+                <div class="row-actions">
+                    <button type="submit" class="btn btn--primary" disabled="@_busy">Pagar</button>
+                    <button type="button" class="btn" @onclick="() => _payOpen = false">Cancelar</button>
+                </div>
+            </form>
+        </Content>
+    </DialogTemplates>
+</SfDialog>
+
+@code {
+    [Parameter]
+    public Guid CardId { get; set; }
+
+    private CardInvoicesView? _view;
+    private InvoiceView? _selected;
+    private IReadOnlyList<TransactionListItem> _items = [];
+    private IReadOnlyList<AccountView> _accounts = [];
+    private StatusMessageContent? _message;
+    private bool _canPay;
+    private bool _busy;
+    private bool _payOpen;
+    private string? _formError;
+    private string _payAccount = string.Empty;
+    private string _payAmount = string.Empty;
+    private DateOnly _payDate;
+    private DateOnly _today;
+
+    protected override async Task OnInitializedAsync()
+    {
+        var accounts = await GetAccounts.Handle(new GetAccountsQuery(), CancellationToken.None);
+        if (accounts.IsSuccess)
+        {
+            _accounts = accounts.Value.Accounts;
+            _today = accounts.Value.Today;
+        }
+
+        await LoadAsync(null);
+    }
+
+    private async Task LoadAsync(DateOnly? keepMonth)
+    {
+        var result = await GetInvoices.Handle(new GetCardInvoicesQuery(CardId), CancellationToken.None);
+        if (result.IsFailure)
+        {
+            _message = StatusMessageContent.Error(result.Error.Message);
+            return;
+        }
+
+        _view = result.Value;
+        var selected = _view.Invoices.FirstOrDefault(i => i.ReferenceMonth == keepMonth)
+            ?? _view.Invoices.FirstOrDefault(i => i.IsOverdue)
+            ?? _view.Invoices.FirstOrDefault(i => i.IsCurrent)
+            ?? _view.Invoices.FirstOrDefault();
+        await SelectAsync(selected);
+    }
+
+    private async Task SelectAsync(InvoiceView? invoice)
+    {
+        _selected = invoice;
+        _items = [];
+        if (invoice?.InvoiceId is { } id)
+        {
+            var page = await GetTransactions.Handle(new GetTransactionsQuery(InvoiceId: id, CreditCardId: CardId, PageSize: 200), CancellationToken.None);
+            if (page.IsSuccess)
+            {
+                _items = page.Value.Items;
+                _canPay = page.Value.CanCreate;
+            }
+        }
+        else
+        {
+            var page = await GetTransactions.Handle(new GetTransactionsQuery(PageSize: 1), CancellationToken.None);
+            _canPay = page.IsSuccess && page.Value.CanCreate;
+        }
+    }
+
+    private void OpenPay()
+    {
+        _payAccount = (_view!.Card.PaymentAccountId ?? _accounts.FirstOrDefault()?.Id)?.ToString() ?? string.Empty;
+        _payAmount = MoneyFormatter.ToInput(Math.Max(_selected!.Remaining, 0m));
+        _payDate = _today;
+        _formError = null;
+        _payOpen = true;
+    }
+
+    private async Task PayAsync()
+    {
+        if (!MoneyFormatter.TryParse(_payAmount, out var amount) || amount <= 0m)
+        {
+            _formError = "Valor inválido. Use o formato 1.200,00.";
+            return;
+        }
+
+        if (!Guid.TryParse(_payAccount, out var accountId))
+        {
+            _formError = "Escolha a conta.";
+            return;
+        }
+
+        var month = _selected!.ReferenceMonth;
+        _busy = true;
+        var result = await PayInvoice.Handle(new PayInvoiceCommand(CardId, month, accountId, amount, _payDate), CancellationToken.None);
+        _busy = false;
+        if (result.IsFailure)
+        {
+            _formError = result.Error is ValidationError validation ? string.Join(" ", validation.Errors.Select(e => e.Message)) : result.Error.Message;
+            return;
+        }
+
+        _payOpen = false;
+        _message = StatusMessageContent.Success($"Pagamento de {MoneyFormatter.Format(amount)} registrado na fatura de {CardTexts.LongMonth(month).ToLowerInvariant()}.");
+        await LoadAsync(month);
+    }
+}

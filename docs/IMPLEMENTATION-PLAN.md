@@ -24,7 +24,7 @@
 
 ## ▶ Próxima tarefa recomendada
 
-**Fases 0 a F3 concluídas (2026-10-02)**, exceto T-057/T-058 (BLOCKED por D1). Fases F4 a F6 entregues. Próxima: **T-080 — InstallmentEngine e cartões de crédito (Fase F7)**.
+**Fases 0 a F3 concluídas (2026-10-02)**, exceto T-057/T-058 (BLOCKED por D1). Fases F4 a F7 entregues. Próxima: **T-085 — Recorrências (Fase F8)**.
 
 ## Decisões que bloqueiam tarefas (ver `docs/ANALYSIS.md`)
 
@@ -152,11 +152,11 @@
 
 | ID | Phase | Task | Status | Dependencies | Files | Tests | Notes |
 |---|---|---|---|---|---|---|---|
-| T-080 | F7 | `InstallmentEngine` puro (divisão, centavos na 1ª parcela, datas por fechamento/vencimento, último dia do mês) | TODO | T-017 | `Domain/Engines/Installments/*` | Unit com fixtures (R$ 100 em 3x; notebook 10x) | Engine determinístico |
-| T-081 | F7 | Domain: `CreditCard`, `CreditCardInvoice` (estados), `InstallmentPlan`; regra de atribuição de fatura | TODO | T-080, T-070 | `Domain/CreditCards/*` | Unit: compra antes/depois do fechamento | — |
-| T-082 | F7 | Application + Infra: compra à vista/parcelada, faturas sob demanda, migration | TODO | T-081 | `Application/CreditCards/*`, `Infrastructure/Persistence/Configurations/CreditCard*.cs` | Integração + isolamento | FIN-037–FIN-039 |
-| T-083 | F7 | Pagamento de fatura (`CardPayment`, total/parcial) sem dupla contagem; limite disponível | TODO | T-082 | `Application/CreditCards/PayInvoice/*` | Integração: despesas do mês inalteradas após pagamento | FIN-041, FIN-042 |
-| T-084 | F7 | UI de cartões e faturas (atual + 12 próximas) + API | TODO | T-083 | `Web/Components/Pages/CreditCards/*`, `Web/Api/V1/CardsEndpoints.cs` | bUnit + integração | FIN-040 |
+| T-080 | F7 | `InstallmentEngine` puro (divisão, centavos na 1ª parcela, datas por fechamento/vencimento, último dia do mês) | DONE | T-017 | `Domain/Engines/Installments/*` | Unit com fixtures (R$ 100 em 3x; notebook 10x) | DONE 2026-10-02 · `InstallmentEngine` + `InvoiceCycleCalculator` puros, com `EngineVersion` e trilha de explicação; contrato comum dos engines criado (`Domain/Engines/EngineContracts.cs`). Testes com todos os exemplos de BR-BILL-006, FIN-038/039 e BR-INST-003. **Correção:** `Money.Split` arredondava a parcela-base; agora trunca, como manda BR-INST-002 (100 em 7x = 14,32 + 6 × 14,28) |
+| T-081 | F7 | Domain: `CreditCard`, `CreditCardInvoice` (estados), `InstallmentPlan`; regra de atribuição de fatura | DONE | T-080, T-070 | `Domain/CreditCards/*` | Unit: compra antes/depois do fechamento | DONE 2026-10-02 · `CreditCard` (só apelido, bandeira e 4 últimos dígitos), `CreditCardInvoice` (só datas do ciclo) e `InstallmentPlan`. Situação, total, pago e saldo transportado das faturas são **calculados** dos lançamentos (sem cache que possa divergir); "Prevista" para faturas futuras. Fatura com vencimento caindo no fechamento (ex.: fecha 28, vence 30 em fevereiro) vai para o mês seguinte |
+| T-082 | F7 | Application + Infra: compra à vista/parcelada, faturas sob demanda, migration | DONE | T-081 | `Application/CreditCards/*`, `Infrastructure/Persistence/Configurations/CreditCard*.cs` | Integração + isolamento | DONE 2026-10-02 · FIN-037..039. Compra à vista ou em 2–24x; faturas criadas sob demanda; parcela de compra parcelada só muda descrição/categoria (BR-INST-008); excluir/cancelar uma parcela vale para a compra inteira (estorno de parcelas já faturadas fica com Refund, FIN-043). **Decisão:** competência de compra à vista = data da compra (CLAUDE.md §5 e FIN-038 prevalecem sobre BR-TXN-008); parcelas no mês da fatura (BR-INST-005). Lista de lançamentos passou a filtrar por competência |
+| T-083 | F7 | Pagamento de fatura (`CardPayment`, total/parcial) sem dupla contagem; limite disponível | DONE | T-082 | `Application/CreditCards/PayInvoice/*` | Integração: despesas do mês inalteradas após pagamento | DONE 2026-10-02 · FIN-041/042. `CardPayment` sai da conta e não é despesa; parcial deixa saldo que transporta só depois do vencimento (BR-BILL-011); excedente vira crédito. Limite = compras e parcelas futuras − pagamentos. Juros do rotativo não são calculados (BR-BILL-011). Sugestão de registrar rotativo como dívida fica para a Fase F12 |
+| T-084 | F7 | UI de cartões e faturas (atual + 12 próximas) + API | DONE | T-083 | `Web/Components/Pages/CreditCards/*`, `Web/Api/V1/CardsEndpoints.cs` | bUnit + integração | DONE 2026-10-02 · FIN-040. `/cartoes` (limite com barra e percentual em texto, fatura atual) e `/cartoes/{id}` (faturas anteriores com movimento, atual e 12 próximas; composição, itens e pagamento). Compra no cartão integrada ao "Novo lançamento" (prévia das parcelas). API `/credit-cards`, `/purchases`, `/invoices/{yyyy-MM}/payments`. bUnit não feito (Syncfusion); integração + validação no contêiner |
 
 ## Phase F8 — Recurring (EPIC-009 · FIN-049–FIN-052)
 

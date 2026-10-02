@@ -20,6 +20,10 @@
 @inject ICommandHandler<UnpayTransactionCommand, Result> UnpayTransaction
 @inject ICommandHandler<CancelTransactionCommand, Result> CancelTransaction
 @inject ICommandHandler<DeleteTransactionCommand, Result> DeleteTransaction
+@inject IQueryHandler<FinancialApp.Application.CreditCards.GetCreditCardsQuery, Result<FinancialApp.Application.CreditCards.CreditCardsOverview>> GetCards
+@inject ICommandHandler<FinancialApp.Application.CreditCards.CreateCardPurchaseCommand, Result<Guid>> CreateCardPurchase
+@inject ICommandHandler<FinancialApp.Application.CreditCards.UpdateCardPurchaseCommand, Result> UpdateCardPurchase
+@inject NavigationManager Navigation
 
 <PageTitle>Lançamentos · FinancialApp</PageTitle>
 
@@ -147,6 +151,10 @@ else
                             <td class="nowrap">@item.Date.ToString("dd/MM")</td>
                             <td>
                                 @item.Description
+                                @if (item.InstallmentNumber is { } number)
+                                {
+                                    <span class="installment">(@number/@item.InstallmentCount)</span>
+                                }
                                 @foreach (var tag in item.Tags)
                                 {
                                     <span class="tag">#@tag</span>
@@ -167,18 +175,27 @@ else
                                     @(item.CategoryParentName is null ? item.CategoryName : $"{item.CategoryParentName} › {item.CategoryName}")
                                 }
                             </td>
-                            <td>@item.AccountName</td>
+                            <td>
+                                @if (item.CreditCardName is { } cardName && item.Type != TransactionType.CardPayment)
+                                {
+                                    @cardName <span class="tag">cartão</span>
+                                }
+                                else
+                                {
+                                    @item.AccountName
+                                }
+                            </td>
                             <td class="numeric"><MoneyText Value="item.SignedAmount" ShowTone="@(item.Type != TransactionType.Transfer)" ShowPlusSign="@(item.SignedAmount > 0)" /></td>
                             <td><span class="status-badge status-badge--@StatusClass(item)">@StatusText(item)</span></td>
                             <td class="data-table__actions">
                                 @if (item.CanModify && item.Status != TransactionStatus.Canceled)
                                 {
                                     <span class="row-actions">
-                                        @if (item.Status == TransactionStatus.Pending)
+                                        @if (item.Status == TransactionStatus.Pending && item.CreditCardId is null)
                                         {
                                             <button class="btn btn--small" @onclick="() => PayAsync(item)" aria-label="@($"Marcar {item.Description} como pago")">@(item.SignedAmount > 0 ? "Receber" : "Pagar")</button>
                                         }
-                                        @if (item.Source != TransactionSource.System)
+                                        @if (item.Source != TransactionSource.System && item.Type != TransactionType.CardPayment)
                                         {
                                             <button class="btn btn--small" @onclick="() => OpenEdit(item)" aria-label="@($"Editar {item.Description}")">Editar</button>
                                         }
@@ -229,14 +246,14 @@ else
                 <div class="form-grid">
                     <div class="form-field">
                         <label for="txn-amount">Valor</label>
-                        <InputText id="txn-amount" @bind-Value="_form.Amount" inputmode="decimal" placeholder="0,00" />
+                        <input id="txn-amount" @bind="_form.Amount" @bind:event="oninput" inputmode="decimal" placeholder="0,00" />
                     </div>
                     <div class="form-field">
                         <label for="txn-date">@(_form.Paid ? "Data" : "Vencimento")</label>
                         <InputDate id="txn-date" @bind-Value="_form.Date" />
                     </div>
                 </div>
-                @if (_form.EditingId is null)
+                @if (_form.EditingId is null && !_form.IsCard)
                 {
                     <div class="checkbox-field">
                         <InputCheckbox id="txn-paid" @bind-Value="_form.Paid" />
@@ -264,9 +281,22 @@ else
                 {
                     <div class="form-grid">
                         <div class="form-field">
-                            <label for="txn-account">Conta</label>
-                            <InputSelect id="txn-account" @bind-Value="_form.AccountId">
-                                @AccountOptions()
+                            <label for="txn-account">@(_form.Kind == FormKind.Expense ? "Pago com" : "Conta")</label>
+                            <InputSelect id="txn-account" @bind-Value="_form.AccountId" disabled="@(_form.EditingId is not null && _form.IsCard)">
+                                @if (_form.Kind == FormKind.Expense && _cards.Count > 0)
+                                {
+                                    <optgroup label="Contas">@AccountOptions()</optgroup>
+                                    <optgroup label="Cartões de crédito">
+                                        @foreach (var card in _cards)
+                                        {
+                                            <option value="@($"card:{card.Id}")">@card.Name</option>
+                                        }
+                                    </optgroup>
+                                }
+                                else
+                                {
+                                    @AccountOptions()
+                                }
                             </InputSelect>
                         </div>
                         <div class="form-field">
@@ -277,6 +307,23 @@ else
                             </InputSelect>
                         </div>
                     </div>
+                    @if (_form.IsCard && _form.EditingId is null)
+                    {
+                        <div class="form-field">
+                            <label for="txn-installments">Parcelas</label>
+                            <InputSelect id="txn-installments" @bind-Value="_form.Installments">
+                                @for (var n = 1; n <= 24; n++)
+                                {
+                                    <option value="@n">@(n == 1 ? "À vista" : $"{n}x")</option>
+                                }
+                            </InputSelect>
+                            <span class="field-hint">@InstallmentPreview</span>
+                        </div>
+                    }
+                    else if (_form.IsCard && _form.IsInstallment)
+                    {
+                        <p class="field-hint">Parcela de compra parcelada: valor e data vêm da compra. Para mudar, exclua a compra e lance de novo.</p>
+                    }
                     <details class="more-fields" open="@_form.HasExtras">
                         <summary>Mais detalhes (competência, etiquetas, observações)</summary>
                         <div class="form-stack">
@@ -313,9 +360,13 @@ else
             @if (_pending is { } item)
             {
                 <div class="form-stack">
-                    @if (item.Status == TransactionStatus.Paid)
+                    @if (item.Status == TransactionStatus.Paid && item.CreditCardId is null)
                     {
                         <button class="btn" @onclick="() => UnpayAsync(item)">Desfazer pagamento</button>
+                    }
+                    @if (item.InstallmentNumber is not null)
+                    {
+                        <p class="field-hint">Cancelar ou excluir uma parcela vale para a compra inteira (todas as parcelas).</p>
                     }
                     <button class="btn" @onclick="() => CancelAsync(item)">Cancelar lançamento</button>
                     <button class="btn btn--danger" @onclick="() => DeleteAsync(item)">Excluir</button>
@@ -349,6 +400,12 @@ else
     [SupplyParameterFromQuery(Name = "conta")]
     public Guid? AccountFromQuery { get; set; }
 
+    /// <summary>Abre o formulário de nova compra já com o cartão escolhido (vindo da página do cartão).</summary>
+    [SupplyParameterFromQuery(Name = "compra")]
+    public Guid? PurchaseCardFromQuery { get; set; }
+
+    private IReadOnlyList<FinancialApp.Application.CreditCards.CreditCardView> _cards = [];
+
     private TransactionPage? _page;
     private IReadOnlyList<AccountView> _accounts = [];
     private CategoriesOverview? _categories;
@@ -379,7 +436,7 @@ else
 
     private string TotalsHint => PendingView
         ? $"Pendentes até o fim de {_month.ToString("MMMM", PtBr)}, inclusive atrasados. Transferências e ajustes de saldo não contam como receita nem despesa."
-        : "Pelo dia do pagamento ou vencimento, sem transferências, cancelados nem ajustes de saldo.";
+        : "Pelo mês de competência (parcelas no mês da fatura), sem transferências, pagamentos de fatura, cancelados nem ajustes de saldo.";
 
     private string EmptyDescription => PendingView ? "Nada pendente até o fim deste mês." : "Nenhum lançamento neste mês com os filtros escolhidos.";
 
@@ -401,7 +458,15 @@ else
 
         var categories = await GetCategories.Handle(new GetCategoriesQuery(), CancellationToken.None);
         _categories = categories.IsSuccess ? categories.Value : null;
+        var cards = await GetCards.Handle(new FinancialApp.Application.CreditCards.GetCreditCardsQuery(), CancellationToken.None);
+        _cards = cards.IsSuccess ? cards.Value.Cards : [];
         await LoadAsync();
+
+        if (PurchaseCardFromQuery is { } cardId && _cards.Any(c => c.Id == cardId))
+        {
+            OpenCreate();
+            _form.AccountId = $"card:{cardId}";
+        }
     }
 
     private async Task LoadAsync()
@@ -462,7 +527,10 @@ else
             Amount = MoneyFormatter.ToInput(item.Amount),
             Date = item.Date,
             Paid = item.Status == TransactionStatus.Paid,
-            AccountId = (item.SignedAmount < 0 || item.Type != TransactionType.Transfer ? item.AccountId : _accounts.FirstOrDefault(a => a.Name == item.CounterpartAccountName)?.Id)?.ToString() ?? string.Empty,
+            AccountId = item.CreditCardId is { } cardId
+                ? $"card:{cardId}"
+                : (item.SignedAmount < 0 || item.Type != TransactionType.Transfer ? item.AccountId : _accounts.FirstOrDefault(a => a.Name == item.CounterpartAccountName)?.Id)?.ToString() ?? string.Empty,
+            IsInstallment = item.InstallmentNumber is not null,
             ToAccountId = (item.Type == TransactionType.Transfer
                 ? item.SignedAmount < 0 ? _accounts.FirstOrDefault(a => a.Name == item.CounterpartAccountName)?.Id : item.AccountId
                 : null)?.ToString() ?? string.Empty,
@@ -479,6 +547,10 @@ else
     {
         _form.Kind = kind;
         _form.CategoryId = string.Empty;
+        if (kind != FormKind.Expense && _form.CardId is not null)
+        {
+            _form.AccountId = _accounts.FirstOrDefault()?.Id.ToString() ?? string.Empty;
+        }
     }
 
     private async Task SaveAsync()
@@ -489,6 +561,13 @@ else
             return;
         }
 
+        var tags = (_form.Tags ?? string.Empty).Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        if (_form.Kind == FormKind.Expense && _form.CardId is { } purchaseCard)
+        {
+            await SaveCardPurchaseAsync(purchaseCard, amount, tags);
+            return;
+        }
+
         var accountId = ParseGuid(_form.AccountId);
         if (accountId is null)
         {
@@ -496,7 +575,6 @@ else
             return;
         }
 
-        var tags = (_form.Tags ?? string.Empty).Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
         _busy = true;
         Result result;
         if (_form.Kind == FormKind.Transfer)
@@ -554,6 +632,51 @@ else
         ActionAsync(
             DeleteTransaction.Handle(new DeleteTransactionCommand(item.Id), CancellationToken.None),
             item.Type == TransactionType.Transfer ? "Transferência excluída (as duas contas)." : "Lançamento excluído.");
+
+    private async Task SaveCardPurchaseAsync(Guid cardId, decimal amount, string[] tags)
+    {
+        var categoryId = ParseGuid(_form.CategoryId);
+        if (categoryId is null)
+        {
+            _formError = "Escolha a categoria.";
+            return;
+        }
+
+        _busy = true;
+        var result = _form.EditingId is { } id
+            ? await UpdateCardPurchase.Handle(new FinancialApp.Application.CreditCards.UpdateCardPurchaseCommand(id, _form.Description, amount, _form.Date, categoryId.Value, tags, _form.Notes), CancellationToken.None)
+            : (Result)await CreateCardPurchase.Handle(new FinancialApp.Application.CreditCards.CreateCardPurchaseCommand(cardId, _form.Description, amount, _form.Date, categoryId.Value, _form.Installments, tags, _form.Notes), CancellationToken.None);
+        _busy = false;
+        if (result.IsFailure)
+        {
+            _formError = ErrorText(result.Error);
+            return;
+        }
+
+        _formOpen = false;
+        var card = _cards.FirstOrDefault(c => c.Id == cardId)?.Name;
+        _message = StatusMessageContent.Success(_form.EditingId is not null
+            ? "Compra atualizada."
+            : _form.Installments > 1 ? $"Compra parcelada em {_form.Installments}x no {card}. Cada parcela aparece no mês da sua fatura." : $"Compra registrada no {card}.");
+        await LoadAsync();
+    }
+
+    /// <summary>Prévia do parcelamento (mesma regra do InstallmentEngine: centavos na 1ª parcela).</summary>
+    private string InstallmentPreview
+    {
+        get
+        {
+            if (_form.Installments <= 1 || !MoneyFormatter.TryParse(_form.Amount, out var amount) || amount <= 0m)
+            {
+                return "Compras no cartão entram na fatura pelo dia da compra.";
+            }
+
+            var parts = Money.Of(amount).Split(_form.Installments);
+            return parts[0] == parts[^1]
+                ? $"{_form.Installments}x de {MoneyFormatter.Format(parts[^1].Amount)}"
+                : $"1ª de {MoneyFormatter.Format(parts[0].Amount)} e {_form.Installments - 1}x de {MoneyFormatter.Format(parts[^1].Amount)}";
+        }
+    }
 
     private async Task ActionAsync(Task<Result> action, string success)
     {
@@ -614,6 +737,7 @@ else
     private string StatusText(TransactionListItem item) => item switch
     {
         { Status: TransactionStatus.Canceled } => "Cancelado",
+        { CreditCardId: not null, Type: TransactionType.Expense } => "Na fatura",
         { Status: TransactionStatus.Paid } => item.SignedAmount > 0 && item.Type != TransactionType.Transfer ? "Recebido" : "Pago",
         { IsOverdue: true } => $"Atrasado {(_page!.Today.DayNumber - item.Date.DayNumber)}d",
         _ => "Pendente",
@@ -622,6 +746,7 @@ else
     private static string StatusClass(TransactionListItem item) => item switch
     {
         { Status: TransactionStatus.Canceled } => "muted",
+        { CreditCardId: not null, Type: TransactionType.Expense } => "muted",
         { Status: TransactionStatus.Paid } => "ok",
         { IsOverdue: true } => "alert",
         _ => "pending",
@@ -658,6 +783,14 @@ else
         public string? Tags { get; set; }
 
         public string? Notes { get; set; }
+
+        public int Installments { get; set; } = 1;
+
+        public bool IsInstallment { get; set; }
+
+        public Guid? CardId => AccountId.StartsWith("card:", StringComparison.Ordinal) && Guid.TryParse(AccountId[5..], out var id) ? id : null;
+
+        public bool IsCard => Kind == FormKind.Expense && CardId is not null;
 
         public bool HasExtras => CompetenceDate is not null || !string.IsNullOrWhiteSpace(Tags) || !string.IsNullOrWhiteSpace(Notes);
     }
