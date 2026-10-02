@@ -1,12 +1,17 @@
 # Ambiente local de desenvolvimento.
-# Uso: cp .env.example .env && docker compose up -d postgres
-# O serviço "app" depende do Dockerfile criado na Fase 0 do plano de implementação.
+# Uso: cp .env.example .env && docker compose up -d          (banco + aplicação)
+#      docker compose up -d postgres                          (só o banco, para rodar a app com dotnet run)
+#
+# Todos os recursos ficam agrupados no projeto "financialapp" (Docker Desktop mostra o grupo) e usam o prefixo
+# financialapp- nos nomes de contêiner, rede e volume. Os bancos temporários dos testes de integração aparecem
+# em um grupo separado, "financialapp-tests".
 
 name: financialapp
 
 services:
   postgres:
     image: postgres:17
+    container_name: financialapp-db
     restart: unless-stopped
     environment:
       POSTGRES_DB: ${POSTGRES_DB:-financialapp}
@@ -16,6 +21,8 @@ services:
       - "${POSTGRES_PORT:-5432}:5432"
     volumes:
       - postgres-data:/var/lib/postgresql/data
+    networks:
+      - financialapp
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
       interval: 5s
@@ -26,6 +33,8 @@ services:
     build:
       context: .
       dockerfile: src/FinancialApp.Web/Dockerfile
+    image: financialapp-app
+    container_name: financialapp-app
     restart: unless-stopped
     depends_on:
       postgres:
@@ -34,13 +43,20 @@ services:
       ASPNETCORE_ENVIRONMENT: ${ASPNETCORE_ENVIRONMENT:-Development}
       ASPNETCORE_HTTP_PORTS: "8080"
       # Dentro do compose o banco é o serviço "postgres"; montado a partir das mesmas variáveis do serviço postgres.
-      ConnectionStrings__Default: Host=postgres;Port=5432;Database=${POSTGRES_DB:-financialapp};Username=${POSTGRES_USER:-financialapp};Password=${POSTGRES_PASSWORD};GSS Encryption Mode=Disable
+      ConnectionStrings__Default: "Host=postgres;Port=5432;Database=${POSTGRES_DB:-financialapp};Username=${POSTGRES_USER:-financialapp};Password=${POSTGRES_PASSWORD};GSS Encryption Mode=Disable"
       SYNCFUSION_LICENSE_KEY: ${SYNCFUSION_LICENSE_KEY:-}
       Payments__Provider: ${Payments__Provider:-Fake}
       Email__Provider: ${Email__Provider:-Smtp}
       OTEL_SERVICE_NAME: ${OTEL_SERVICE_NAME:-financialapp-web}
     ports:
       - "${APP_PORT:-8080}:8080"
+    networks:
+      - financialapp
+
+networks:
+  financialapp:
+    name: financialapp-network
 
 volumes:
   postgres-data:
+    name: financialapp-postgres-data

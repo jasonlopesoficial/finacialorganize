@@ -17,7 +17,10 @@ namespace FinancialApp.IntegrationTests.Infrastructure;
 /// </summary>
 public sealed class PostgresFixture : IAsyncLifetime
 {
+    // Rótulo de projeto do Compose: o Docker Desktop agrupa os contêineres de teste em "financialapp-tests".
     private readonly PostgreSqlContainer _container = new PostgreSqlBuilder("postgres:17")
+        .WithName($"financialapp-tests-db-{Guid.NewGuid():N}"[..32])
+        .WithLabel("com.docker.compose.project", "financialapp-tests")
         .WithDatabase("financialapp_tests")
         .Build();
 
