@@ -133,7 +133,10 @@ public sealed class TransactionSupport(IAppDbContext db, ITenantContext tenant, 
         return ids;
     }
 
-    /// <summary>Pernas de uma transferência (ou o próprio lançamento, se não for transferência).</summary>
+    /// <summary>
+    /// Lançamentos que mudam juntos: as duas pontas de uma transferência ou todas as parcelas de uma compra
+    /// parcelada (cancelar/excluir a compra inteira); senão, o próprio lançamento.
+    /// </summary>
     public async Task<IReadOnlyList<Transaction>> LoadWithPartnerAsync(Guid transactionId, CancellationToken cancellationToken)
     {
         var transaction = await db.Set<Transaction>().Include(t => t.Tags).SingleOrDefaultAsync(t => t.Id == transactionId, cancellationToken);
@@ -142,12 +145,17 @@ public sealed class TransactionSupport(IAppDbContext db, ITenantContext tenant, 
             return [];
         }
 
-        if (transaction.TransferGroupId is not { } group)
+        if (transaction.TransferGroupId is { } group)
         {
-            return [transaction];
+            return await db.Set<Transaction>().Include(t => t.Tags).Where(t => t.TransferGroupId == group).OrderBy(t => t.TransferDirection).ToListAsync(cancellationToken);
         }
 
-        return await db.Set<Transaction>().Include(t => t.Tags).Where(t => t.TransferGroupId == group).OrderBy(t => t.TransferDirection).ToListAsync(cancellationToken);
+        if (transaction.InstallmentPlanId is { } plan)
+        {
+            return await db.Set<Transaction>().Include(t => t.Tags).Where(t => t.InstallmentPlanId == plan).OrderBy(t => t.InstallmentNumber).ToListAsync(cancellationToken);
+        }
+
+        return [transaction];
     }
 
     /// <summary>Concorrência otimista (xmin): outra pessoa alterou no meio do caminho.</summary>

@@ -52,7 +52,11 @@ public sealed record TransactionListItem(
     IReadOnlyList<string> Tags,
     string? Notes,
     TransactionSource Source,
-    bool CanModify);
+    bool CanModify,
+    Guid? CreditCardId = null,
+    string? CreditCardName = null,
+    int? InstallmentNumber = null,
+    int? InstallmentCount = null);
 
 /// <param name="Income">Receitas do recorte (sem transferências, canceladas e ajustes de saldo).</param>
 /// <param name="Expense">Despesas do recorte (sem transferências, canceladas e ajustes de saldo).</param>
@@ -67,7 +71,11 @@ public sealed record TransactionPage(
     DateOnly Today,
     bool CanCreate);
 
-/// <summary>Lista paginada no servidor. Período pela data de caixa (<c>Date</c>); busca sem acento nem maiúsculas.</summary>
+/// <summary>
+/// Lista paginada no servidor. Período pela <b>competência</b> (BR-TXN-007: parcela de novembro aparece em
+/// novembro, salário de setembro recebido em outubro aparece em setembro). "A pagar"/"A receber" e "Atrasadas"
+/// usam o vencimento. Busca sem acento nem maiúsculas.
+/// </summary>
 [RequiresPermission(Permission.WorkspaceView)]
 public sealed record GetTransactionsQuery(
     DateOnly? From = null,
@@ -79,7 +87,9 @@ public sealed record GetTransactionsQuery(
     Guid? TagId = null,
     string? Search = null,
     int Page = 1,
-    int PageSize = 50) : IQuery<Result<TransactionPage>>;
+    int PageSize = 50,
+    Guid? CreditCardId = null,
+    Guid? InvoiceId = null) : IQuery<Result<TransactionPage>>;
 
 [RequiresPermission(Permission.WorkspaceView)]
 public sealed record GetTransactionQuery(Guid TransactionId) : IQuery<Result<TransactionListItem>>;
@@ -148,14 +158,25 @@ public sealed class TransactionQueryHandlers(IAppDbContext db, TransactionSuppor
     private async Task<IQueryable<Transaction>> FilterAsync(GetTransactionsQuery query, DateOnly today, CancellationToken cancellationToken)
     {
         var q = db.Set<Transaction>().AsQueryable();
+        var byDueDate = query.View is TransactionView.ToPay or TransactionView.ToReceive;
         if (query.From is { } from)
         {
-            q = q.Where(t => t.Date >= from);
+            q = byDueDate ? q.Where(t => t.Date >= from) : q.Where(t => t.CompetenceDate >= from);
         }
 
         if (query.To is { } to)
         {
-            q = q.Where(t => t.Date <= to);
+            q = byDueDate ? q.Where(t => t.Date <= to) : q.Where(t => t.CompetenceDate <= to);
+        }
+
+        if (query.CreditCardId is { } cardId)
+        {
+            q = q.Where(t => t.CreditCardId == cardId);
+        }
+
+        if (query.InvoiceId is { } invoiceId)
+        {
+            q = q.Where(t => t.CreditCardInvoiceId == invoiceId);
         }
 
         q = query.View switch
@@ -217,6 +238,13 @@ public sealed class TransactionQueryHandlers(IAppDbContext db, TransactionSuppor
                 .Select(t => new { t.Id, t.TransferGroupId, t.AccountId })
                 .ToListAsync(cancellationToken);
         var myMemberId = await support.MyMemberIdAsync(cancellationToken);
+        var cards = rows.Any(r => r.CreditCardId is not null)
+            ? await db.Set<FinancialApp.Domain.CreditCards.CreditCard>().AsNoTracking().ToDictionaryAsync(c => c.Id, c => c.Name, cancellationToken)
+            : [];
+        var planIds = rows.Where(r => r.InstallmentPlanId is not null).Select(r => r.InstallmentPlanId!.Value).Distinct().ToList();
+        var plans = planIds.Count == 0
+            ? []
+            : await db.Set<FinancialApp.Domain.CreditCards.InstallmentPlan>().AsNoTracking().Where(p => planIds.Contains(p.Id)).ToDictionaryAsync(p => p.Id, p => p.InstallmentCount, cancellationToken);
 
         return [.. rows.Select(t =>
         {
@@ -245,7 +273,11 @@ public sealed class TransactionQueryHandlers(IAppDbContext db, TransactionSuppor
                 [.. t.Tags.Select(l => tags.GetValueOrDefault(l.TagId)).OfType<string>().Order()],
                 t.Notes,
                 t.Source,
-                support.CanModify(t.CreatedByUserId, t.ResponsibleMemberId, myMemberId));
+                support.CanModify(t.CreatedByUserId, t.ResponsibleMemberId, myMemberId),
+                t.CreditCardId,
+                t.CreditCardId is { } cid2 ? cards.GetValueOrDefault(cid2) : null,
+                t.InstallmentNumber,
+                t.InstallmentPlanId is { } pid2 ? plans.GetValueOrDefault(pid2) : null);
         })];
     }
 }

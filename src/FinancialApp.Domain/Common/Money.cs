@@ -42,14 +42,15 @@ public sealed record Money : IComparable<Money>
 
     /// <summary>
     /// Divide o valor em <paramref name="parts"/> parcelas que somam exatamente o total arredondado.
-    /// Regra BR-INST: parcela-base = total ÷ n arredondado; a diferença de centavos fica na <b>primeira</b> parcela.
-    /// Ex.: 100,00 em 7x → 14,26 + 6 × 14,29.
+    /// Regra BR-INST-002: parcela-base = total ÷ n <b>truncado</b> em 2 casas; a diferença de centavos fica na
+    /// <b>primeira</b> parcela, que nunca é menor que as demais. Ex.: 100,00 em 3x → 33,34 + 2 × 33,33;
+    /// 100,00 em 7x → 14,32 + 6 × 14,28.
     /// </summary>
     public IReadOnlyList<Money> Split(int parts)
     {
         Guard.InRange(parts, 1, 1000);
         var total = Round().Amount;
-        var regular = Math.Round(total / parts, MinorUnits, MidpointRounding.AwayFromZero);
+        var regular = Math.Truncate(total / parts * 100m) / 100m;
         var first = total - (regular * (parts - 1));
 
         var result = new Money[parts];

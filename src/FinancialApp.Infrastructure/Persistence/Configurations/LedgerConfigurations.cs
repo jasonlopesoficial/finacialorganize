@@ -97,12 +97,16 @@ internal sealed class TransactionConfiguration : IEntityTypeConfiguration<Financ
             t.HasCheckConstraint("ck_transactions_currency", "currency = 'BRL'");
             t.HasCheckConstraint("ck_transactions_description", "char_length(description) >= 1");
 
-            // BR-TXN-003 (parte em conta; cartão entra na Fase F7).
+            // BR-TXN-003: de onde sai o dinheiro, por tipo.
             t.HasCheckConstraint(
                 "ck_transactions_shape",
-                "(type IN ('Income','Expense','Refund') AND account_id IS NOT NULL AND transfer_group_id IS NULL AND transfer_direction IS NULL) OR " +
-                "(type = 'Transfer' AND account_id IS NOT NULL AND category_id IS NULL AND transfer_group_id IS NOT NULL AND transfer_direction IN ('Out','In')) OR " +
-                "(type = 'CardPayment')");
+                "(type = 'Income' AND account_id IS NOT NULL AND credit_card_id IS NULL AND transfer_group_id IS NULL) OR " +
+                "(type IN ('Expense','Refund') AND ((account_id IS NOT NULL) <> (credit_card_id IS NOT NULL)) AND transfer_group_id IS NULL) OR " +
+                "(type = 'Transfer' AND account_id IS NOT NULL AND credit_card_id IS NULL AND category_id IS NULL AND transfer_group_id IS NOT NULL AND transfer_direction IN ('Out','In')) OR " +
+                "(type = 'CardPayment' AND account_id IS NOT NULL AND credit_card_id IS NOT NULL AND credit_card_invoice_id IS NOT NULL AND category_id IS NULL)");
+            t.HasCheckConstraint("ck_transactions_card_has_invoice", "credit_card_id IS NULL OR credit_card_invoice_id IS NOT NULL");
+            t.HasCheckConstraint("ck_transactions_installment_pair", "(installment_plan_id IS NULL) = (installment_number IS NULL)");
+            t.HasCheckConstraint("ck_transactions_installment_number", "installment_number IS NULL OR installment_number >= 1");
         });
         builder.HasKey(x => x.Id);
         builder.HasAlternateKey(x => new { x.WorkspaceId, x.Id });
@@ -134,6 +138,20 @@ internal sealed class TransactionConfiguration : IEntityTypeConfiguration<Financ
             .HasPrincipalKey(m => new { m.WorkspaceId, m.Id })
             .OnDelete(DeleteBehavior.Restrict);
 
+        builder.HasOne<FinancialApp.Domain.CreditCards.CreditCard>().WithMany()
+            .HasForeignKey(x => new { x.WorkspaceId, x.CreditCardId })
+            .HasPrincipalKey(c => new { c.WorkspaceId, c.Id })
+            .OnDelete(DeleteBehavior.Restrict);
+        builder.HasOne<FinancialApp.Domain.CreditCards.CreditCardInvoice>().WithMany()
+            .HasForeignKey(x => new { x.WorkspaceId, x.CreditCardInvoiceId })
+            .HasPrincipalKey(i => new { i.WorkspaceId, i.Id })
+            .OnDelete(DeleteBehavior.Restrict);
+        builder.HasOne<FinancialApp.Domain.CreditCards.InstallmentPlan>().WithMany()
+            .HasForeignKey(x => new { x.WorkspaceId, x.InstallmentPlanId })
+            .HasPrincipalKey(p => new { p.WorkspaceId, p.Id })
+            .OnDelete(DeleteBehavior.Restrict);
+        builder.Property(x => x.InstallmentNumber).HasColumnType("smallint");
+
         builder.HasMany(x => x.Tags).WithOne()
             .HasForeignKey(l => new { l.WorkspaceId, l.TransactionId })
             .HasPrincipalKey(x => new { x.WorkspaceId, x.Id })
@@ -146,6 +164,9 @@ internal sealed class TransactionConfiguration : IEntityTypeConfiguration<Financ
         builder.HasIndex(x => new { x.WorkspaceId, x.CompetenceDate, x.CategoryId }).HasFilter("NOT is_deleted AND status <> 'Canceled'").HasDatabaseName("ix_transactions_competence");
         builder.HasIndex(x => new { x.WorkspaceId, x.Date }).HasFilter("status = 'Pending' AND NOT is_deleted").HasDatabaseName("ix_transactions_pending");
         builder.HasIndex(x => new { x.WorkspaceId, x.TransferGroupId }).HasFilter("transfer_group_id IS NOT NULL").HasDatabaseName("ix_transactions_transfer_group");
+        builder.HasIndex(x => new { x.WorkspaceId, x.CreditCardInvoiceId }).HasFilter("NOT is_deleted").HasDatabaseName("ix_transactions_invoice");
+        builder.HasIndex(x => new { x.WorkspaceId, x.CreditCardId }).HasFilter("NOT is_deleted AND status <> 'Canceled'").HasDatabaseName("ix_transactions_card_limit");
+        builder.HasIndex(x => new { x.InstallmentPlanId, x.InstallmentNumber }).IsUnique().HasFilter("installment_plan_id IS NOT NULL AND NOT is_deleted").HasDatabaseName("ux_transactions_installment");
     }
 }
 

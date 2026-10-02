@@ -281,10 +281,18 @@ public sealed class TransactionCommandHandlers(
     public Task<Result> Handle(CancelTransactionCommand command, CancellationToken cancellationToken) =>
         ChangeAsync(command.TransactionId, t => t.Cancel(), "ledger.transaction.canceled", cancellationToken);
 
-    public Task<Result> Handle(DeleteTransactionCommand command, CancellationToken cancellationToken)
+    public async Task<Result> Handle(DeleteTransactionCommand command, CancellationToken cancellationToken)
     {
         var now = clock.GetUtcNow();
-        return ChangeAsync(
+
+        // Compra parcelada: o plano sai junto com as parcelas.
+        var planId = await db.Set<Transaction>().Where(t => t.Id == command.TransactionId).Select(t => t.InstallmentPlanId).SingleOrDefaultAsync(cancellationToken);
+        if (planId is { } id && await db.Set<FinancialApp.Domain.CreditCards.InstallmentPlan>().SingleOrDefaultAsync(p => p.Id == id, cancellationToken) is { } plan)
+        {
+            plan.MarkDeleted(now);
+        }
+
+        return await ChangeAsync(
             command.TransactionId,
             t =>
             {

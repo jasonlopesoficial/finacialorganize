@@ -83,6 +83,16 @@ public sealed class Transaction : AggregateRoot, IWorkspaceOwned, IAuditable, IS
 
     public Guid? TransferGroupId { get; private set; }
 
+    /// <summary>Compra ou pagamento de fatura: cartão e fatura a que pertence (BR-TXN-003).</summary>
+    public Guid? CreditCardId { get; private set; }
+
+    public Guid? CreditCardInvoiceId { get; private set; }
+
+    /// <summary>Parcela k de uma compra parcelada (BR-TXN-018).</summary>
+    public Guid? InstallmentPlanId { get; private set; }
+
+    public int? InstallmentNumber { get; private set; }
+
     public TransferDirection? TransferDirection { get; private set; }
 
     /// <summary>Membro a quem a movimentação pertence (BR-TXN-014); relatórios por membro usam este campo.</summary>
@@ -107,6 +117,9 @@ public sealed class Transaction : AggregateRoot, IWorkspaceOwned, IAuditable, IS
     public DateTimeOffset? DeletedAt { get; private set; }
 
     public bool IsTransfer => Type == TransactionType.Transfer;
+
+    /// <summary>Lançamento no cartão (compra): sem efeito em conta; o caixa sai no pagamento da fatura.</summary>
+    public bool IsCardPurchase => CreditCardId is not null && Type == TransactionType.Expense;
 
     /// <summary>BR-TXN-004: pendente com vencimento antes de hoje (no fuso do workspace).</summary>
     public bool IsOverdue(DateOnly today) => Status == TransactionStatus.Pending && Date < today;
@@ -213,6 +226,103 @@ public sealed class Transaction : AggregateRoot, IWorkspaceOwned, IAuditable, IS
     }
 
     public const string DefaultTransferDescription = "Transferência";
+    public const string DefaultCardPaymentDescription = "Pagamento de fatura";
+
+    /// <summary>
+    /// Compra no cartão (FIN-038/039). Paga por definição (BR-TXN-005): o compromisso de caixa é a fatura.
+    /// Competência: à vista = data da compra (CLAUDE.md §5); parcela = mês de referência da sua fatura (BR-INST-005).
+    /// </summary>
+    public static Result<Transaction> CreateCardPurchase(
+        Guid workspaceId,
+        Guid creditCardId,
+        Guid invoiceId,
+        string description,
+        decimal amount,
+        DateOnly purchaseDate,
+        DateOnly competenceDate,
+        Guid categoryId,
+        Guid? responsibleMemberId,
+        string? notes,
+        Guid? installmentPlanId = null,
+        int? installmentNumber = null)
+    {
+        var transaction = new Transaction
+        {
+            WorkspaceId = Guard.NotEmpty(workspaceId),
+            Type = TransactionType.Expense,
+            Status = TransactionStatus.Paid,
+            Source = installmentPlanId is null ? TransactionSource.Manual : TransactionSource.Installment,
+            CreditCardId = Guard.NotEmpty(creditCardId),
+            CreditCardInvoiceId = Guard.NotEmpty(invoiceId),
+            CategoryId = Guard.NotEmpty(categoryId),
+            InstallmentPlanId = installmentPlanId,
+            InstallmentNumber = installmentNumber,
+            ResponsibleMemberId = responsibleMemberId,
+        };
+        var applied = transaction.ApplyCommon(description, amount, purchaseDate, competenceDate, notes);
+        return applied.IsFailure ? applied.Error : transaction;
+    }
+
+    /// <summary>
+    /// Pagamento de fatura (BR-BILL-009): sai da conta e abate o saldo da fatura. Não é despesa: a despesa foi
+    /// reconhecida na compra (sem dupla contagem).
+    /// </summary>
+    public static Result<Transaction> CreateCardPayment(
+        Guid workspaceId,
+        Guid accountId,
+        Guid creditCardId,
+        Guid invoiceId,
+        decimal amount,
+        DateOnly date,
+        Guid? responsibleMemberId)
+    {
+        var transaction = new Transaction
+        {
+            WorkspaceId = Guard.NotEmpty(workspaceId),
+            Type = TransactionType.CardPayment,
+            Status = TransactionStatus.Paid,
+            Source = TransactionSource.Manual,
+            AccountId = Guard.NotEmpty(accountId),
+            CreditCardId = Guard.NotEmpty(creditCardId),
+            CreditCardInvoiceId = Guard.NotEmpty(invoiceId),
+            ResponsibleMemberId = responsibleMemberId,
+        };
+        var applied = transaction.ApplyCommon(DefaultCardPaymentDescription, amount, date, null, null);
+        return applied.IsFailure ? applied.Error : transaction;
+    }
+
+    /// <summary>
+    /// Edição de compra no cartão. Mudar data pode mudar a fatura (o caso de uso informa a nova). Parcela de compra
+    /// parcelada só muda descrição, categoria e observações (BR-INST-008: valor e data são do plano).
+    /// </summary>
+    public Result<IReadOnlyList<FieldChange>> UpdateCardPurchase(string description, decimal amount, DateOnly purchaseDate, DateOnly competenceDate, Guid invoiceId, Guid categoryId, string? notes)
+    {
+        if (!IsCardPurchase)
+        {
+            return TransactionErrors.NotACardPurchase;
+        }
+
+        if (Status == TransactionStatus.Canceled)
+        {
+            return TransactionErrors.Canceled;
+        }
+
+        if (InstallmentPlanId is not null && (amount != Amount.Amount || purchaseDate != Date))
+        {
+            return TransactionErrors.InstallmentFixed;
+        }
+
+        var before = Snapshot();
+        var applied = ApplyCommon(description, amount, purchaseDate, competenceDate, notes);
+        if (applied.IsFailure)
+        {
+            return applied.Error;
+        }
+
+        CategoryId = Guard.NotEmpty(categoryId);
+        CreditCardInvoiceId = Guard.NotEmpty(invoiceId);
+        return ChangesSince(before);
+    }
 
     /// <summary>
     /// Edição de receita/despesa. Devolve as mudanças relevantes quando a transação já está paga (valor, data,
@@ -236,6 +346,11 @@ public sealed class Transaction : AggregateRoot, IWorkspaceOwned, IAuditable, IS
         if (Source == TransactionSource.System)
         {
             return TransactionErrors.SystemGenerated;
+        }
+
+        if (CreditCardId is not null)
+        {
+            return TransactionErrors.UseCardOperation;
         }
 
         if (Status == TransactionStatus.Canceled)
@@ -283,6 +398,11 @@ public sealed class Transaction : AggregateRoot, IWorkspaceOwned, IAuditable, IS
     /// <summary>Pendente → paga em <paramref name="paidDate"/>; o vencimento original fica em <see cref="DueDate"/>.</summary>
     public Result Pay(DateOnly paidDate)
     {
+        if (CreditCardId is not null)
+        {
+            return TransactionErrors.CardHasNoPaymentStatus;
+        }
+
         if (Status != TransactionStatus.Pending)
         {
             return Status == TransactionStatus.Paid ? TransactionErrors.AlreadyPaid : TransactionErrors.Canceled;
@@ -297,6 +417,11 @@ public sealed class Transaction : AggregateRoot, IWorkspaceOwned, IAuditable, IS
     /// <summary>Paga → pendente, voltando ao vencimento original.</summary>
     public Result Unpay()
     {
+        if (CreditCardId is not null)
+        {
+            return TransactionErrors.CardHasNoPaymentStatus;
+        }
+
         if (Status != TransactionStatus.Paid)
         {
             return TransactionErrors.NotPaid;
@@ -488,6 +613,10 @@ public static class TransactionErrors
     public static readonly Error Canceled = Error.Conflict("Transaction.Canceled", "O lançamento está cancelado.");
     public static readonly Error UseTransferOperation = Error.Conflict("Transaction.IsTransfer", "Transferências são alteradas pela operação de transferência (as duas pontas juntas).");
     public static readonly Error SystemGenerated = Error.Conflict("Transaction.SystemGenerated", "Ajustes automáticos não são editados: exclua e faça um novo ajuste de saldo.");
+    public static readonly Error NotACardPurchase = Error.Conflict("Transaction.NotACardPurchase", "O lançamento não é uma compra no cartão.");
+    public static readonly Error UseCardOperation = Error.Conflict("Transaction.IsCard", "Compras e pagamentos de fatura são alterados pela página do cartão.");
+    public static readonly Error CardHasNoPaymentStatus = Error.Conflict("Transaction.CardHasNoPaymentStatus", "Compras no cartão não são pagas uma a uma: pague a fatura.");
+    public static readonly Error InstallmentFixed = Error.Conflict("Transaction.InstallmentFixed", "Valor e data de parcela vêm da compra parcelada. Para mudar, exclua a compra e lance de novo.");
     public static readonly Error NotATransfer = Error.Conflict("Transaction.NotATransfer", "O lançamento não é uma transferência.");
     public static readonly Error NotOwner = Error.Forbidden("Transaction.NotOwner", "Como membro, você só altera lançamentos que registrou ou pelos quais é responsável.");
     public static readonly Error ConcurrentChange = Error.Conflict("Transaction.ConcurrentChange", "Este lançamento foi alterado por outra pessoa. Recarregue e tente de novo.");

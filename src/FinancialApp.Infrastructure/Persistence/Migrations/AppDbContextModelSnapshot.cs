@@ -597,6 +597,352 @@ namespace FinancialApp.Infrastructure.Persistence.Migrations
                         });
                 });
 
+            modelBuilder.Entity("FinancialApp.Domain.CreditCards.CreditCard", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<string>("Brand")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("brand");
+
+                    b.Property<short>("ClosingDay")
+                        .HasColumnType("smallint")
+                        .HasColumnName("closing_day");
+
+                    b.Property<bool>("ClosingDayPurchaseGoesToNextInvoice")
+                        .HasColumnType("boolean")
+                        .HasColumnName("closing_day_purchase_goes_to_next_invoice");
+
+                    b.Property<string>("Color")
+                        .IsRequired()
+                        .HasMaxLength(7)
+                        .HasColumnType("character(7)")
+                        .HasColumnName("color")
+                        .IsFixedLength();
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<Guid?>("CreatedByUserId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("created_by_user_id");
+
+                    b.Property<DateTimeOffset?>("DeletedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("deleted_at");
+
+                    b.Property<short>("DueDay")
+                        .HasColumnType("smallint")
+                        .HasColumnName("due_day");
+
+                    b.Property<bool>("IsDeleted")
+                        .HasColumnType("boolean")
+                        .HasColumnName("is_deleted");
+
+                    b.Property<string>("Last4")
+                        .HasMaxLength(4)
+                        .HasColumnType("character(4)")
+                        .HasColumnName("last4")
+                        .IsFixedLength();
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(60)
+                        .HasColumnType("character varying(60)")
+                        .HasColumnName("name");
+
+                    b.Property<Guid?>("PaymentAccountId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("payment_account_id");
+
+                    b.Property<uint>("RowVersion")
+                        .IsConcurrencyToken()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("xid")
+                        .HasColumnName("xmin");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("status");
+
+                    b.Property<DateTimeOffset?>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at");
+
+                    b.Property<Guid?>("UpdatedByUserId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("updated_by_user_id");
+
+                    b.Property<Guid>("WorkspaceId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("workspace_id");
+
+                    b.ComplexProperty(typeof(Dictionary<string, object>), "CreditLimit", "FinancialApp.Domain.CreditCards.CreditCard.CreditLimit#Money", b1 =>
+                        {
+                            b1.IsRequired();
+
+                            b1.Property<decimal>("Amount")
+                                .HasPrecision(19, 4)
+                                .HasColumnType("numeric(19,4)")
+                                .HasColumnName("credit_limit");
+
+                            b1.Property<string>("Currency")
+                                .IsRequired()
+                                .HasMaxLength(3)
+                                .HasColumnType("character(3)")
+                                .HasColumnName("currency")
+                                .IsFixedLength();
+                        });
+
+                    b.HasKey("Id")
+                        .HasName("pk_credit_cards");
+
+                    b.HasAlternateKey("WorkspaceId", "Id")
+                        .HasName("ak_credit_cards_workspace_id_id");
+
+                    b.HasIndex("WorkspaceId")
+                        .HasDatabaseName("ix_credit_cards_workspace_id");
+
+                    b.HasIndex("WorkspaceId", "PaymentAccountId")
+                        .HasDatabaseName("ix_credit_cards_workspace_id_payment_account_id");
+
+                    b.ToTable("credit_cards", "cards", t =>
+                        {
+                            t.HasCheckConstraint("ck_credit_cards_brand", "brand IN ('Visa','Mastercard','Elo','Amex','Hipercard','Other')");
+
+                            t.HasCheckConstraint("ck_credit_cards_color", "color ~ '^#[0-9A-F]{6}$'");
+
+                            t.HasCheckConstraint("ck_credit_cards_days", "closing_day BETWEEN 1 AND 31 AND due_day BETWEEN 1 AND 31");
+
+                            t.HasCheckConstraint("ck_credit_cards_last4", "last4 IS NULL OR last4 ~ '^[0-9]{4}$'");
+
+                            t.HasCheckConstraint("ck_credit_cards_limit", "credit_limit >= 0");
+
+                            t.HasCheckConstraint("ck_credit_cards_status", "status IN ('Active','Archived')");
+                        });
+                });
+
+            modelBuilder.Entity("FinancialApp.Domain.CreditCards.CreditCardInvoice", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<DateOnly>("ClosingDate")
+                        .HasColumnType("date")
+                        .HasColumnName("closing_date");
+
+                    b.Property<Guid>("CreditCardId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("credit_card_id");
+
+                    b.Property<DateOnly>("DueDate")
+                        .HasColumnType("date")
+                        .HasColumnName("due_date");
+
+                    b.Property<DateOnly>("PeriodStart")
+                        .HasColumnType("date")
+                        .HasColumnName("period_start");
+
+                    b.Property<DateOnly>("ReferenceMonth")
+                        .HasColumnType("date")
+                        .HasColumnName("reference_month");
+
+                    b.Property<uint>("RowVersion")
+                        .IsConcurrencyToken()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("xid")
+                        .HasColumnName("xmin");
+
+                    b.Property<Guid>("WorkspaceId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("workspace_id");
+
+                    b.HasKey("Id")
+                        .HasName("pk_credit_card_invoices");
+
+                    b.HasAlternateKey("WorkspaceId", "Id")
+                        .HasName("ak_credit_card_invoices_workspace_id_id");
+
+                    b.HasIndex("WorkspaceId")
+                        .HasDatabaseName("ix_credit_card_invoices_workspace_id");
+
+                    b.HasIndex("CreditCardId", "ClosingDate")
+                        .HasDatabaseName("ix_credit_card_invoices_credit_card_id_closing_date");
+
+                    b.HasIndex("WorkspaceId", "CreditCardId", "ReferenceMonth")
+                        .IsUnique()
+                        .HasDatabaseName("ix_credit_card_invoices_workspace_id_credit_card_id_reference_");
+
+                    b.ToTable("credit_card_invoices", "cards", t =>
+                        {
+                            t.HasCheckConstraint("ck_credit_card_invoices_closing_after_start", "closing_date > period_start");
+
+                            t.HasCheckConstraint("ck_credit_card_invoices_due_after_closing", "due_date > closing_date");
+
+                            t.HasCheckConstraint("ck_credit_card_invoices_reference_month", "extract(day from reference_month) = 1");
+                        });
+                });
+
+            modelBuilder.Entity("FinancialApp.Domain.CreditCards.InstallmentPlan", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<Guid>("CategoryId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("category_id");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<Guid?>("CreatedByUserId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("created_by_user_id");
+
+                    b.Property<Guid?>("CreditCardId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("credit_card_id");
+
+                    b.Property<DateTimeOffset?>("DeletedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("deleted_at");
+
+                    b.Property<string>("Description")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("description");
+
+                    b.Property<string>("EngineVersion")
+                        .IsRequired()
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)")
+                        .HasColumnName("engine_version");
+
+                    b.Property<short>("InstallmentCount")
+                        .HasColumnType("smallint")
+                        .HasColumnName("installment_count");
+
+                    b.Property<bool>("IsDeleted")
+                        .HasColumnType("boolean")
+                        .HasColumnName("is_deleted");
+
+                    b.Property<DateOnly>("PurchaseDate")
+                        .HasColumnType("date")
+                        .HasColumnName("purchase_date");
+
+                    b.Property<uint>("RowVersion")
+                        .IsConcurrencyToken()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("xid")
+                        .HasColumnName("xmin");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("status");
+
+                    b.Property<DateTimeOffset?>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at");
+
+                    b.Property<Guid?>("UpdatedByUserId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("updated_by_user_id");
+
+                    b.Property<Guid>("WorkspaceId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("workspace_id");
+
+                    b.ComplexProperty(typeof(Dictionary<string, object>), "FirstInstallmentAmount", "FinancialApp.Domain.CreditCards.InstallmentPlan.FirstInstallmentAmount#Money", b1 =>
+                        {
+                            b1.IsRequired();
+
+                            b1.Property<decimal>("Amount")
+                                .HasPrecision(19, 4)
+                                .HasColumnType("numeric(19,4)")
+                                .HasColumnName("first_installment_amount");
+
+                            b1.Property<string>("Currency")
+                                .IsRequired()
+                                .HasMaxLength(3)
+                                .HasColumnType("character(3)")
+                                .HasColumnName("first_installment_currency")
+                                .IsFixedLength();
+                        });
+
+                    b.ComplexProperty(typeof(Dictionary<string, object>), "InstallmentAmount", "FinancialApp.Domain.CreditCards.InstallmentPlan.InstallmentAmount#Money", b1 =>
+                        {
+                            b1.IsRequired();
+
+                            b1.Property<decimal>("Amount")
+                                .HasPrecision(19, 4)
+                                .HasColumnType("numeric(19,4)")
+                                .HasColumnName("installment_amount");
+
+                            b1.Property<string>("Currency")
+                                .IsRequired()
+                                .HasMaxLength(3)
+                                .HasColumnType("character(3)")
+                                .HasColumnName("installment_currency")
+                                .IsFixedLength();
+                        });
+
+                    b.ComplexProperty(typeof(Dictionary<string, object>), "TotalAmount", "FinancialApp.Domain.CreditCards.InstallmentPlan.TotalAmount#Money", b1 =>
+                        {
+                            b1.IsRequired();
+
+                            b1.Property<decimal>("Amount")
+                                .HasPrecision(19, 4)
+                                .HasColumnType("numeric(19,4)")
+                                .HasColumnName("total_amount");
+
+                            b1.Property<string>("Currency")
+                                .IsRequired()
+                                .HasMaxLength(3)
+                                .HasColumnType("character(3)")
+                                .HasColumnName("currency")
+                                .IsFixedLength();
+                        });
+
+                    b.HasKey("Id")
+                        .HasName("pk_installment_plans");
+
+                    b.HasAlternateKey("WorkspaceId", "Id")
+                        .HasName("ak_installment_plans_workspace_id_id");
+
+                    b.HasIndex("WorkspaceId")
+                        .HasDatabaseName("ix_installment_plans_workspace_id");
+
+                    b.HasIndex("WorkspaceId", "CategoryId")
+                        .HasDatabaseName("ix_installment_plans_workspace_id_category_id");
+
+                    b.HasIndex("WorkspaceId", "CreditCardId")
+                        .HasDatabaseName("ix_installment_plans_workspace_id_credit_card_id");
+
+                    b.ToTable("installment_plans", "cards", t =>
+                        {
+                            t.HasCheckConstraint("ck_installment_plans_count", "installment_count BETWEEN 2 AND 72");
+
+                            t.HasCheckConstraint("ck_installment_plans_status", "status IN ('Active','Canceled')");
+
+                            t.HasCheckConstraint("ck_installment_plans_sum", "first_installment_amount + installment_amount * (installment_count - 1) = total_amount");
+
+                            t.HasCheckConstraint("ck_installment_plans_total", "total_amount > 0");
+                        });
+                });
+
             modelBuilder.Entity("FinancialApp.Domain.Privacy.ConsentRecord", b =>
                 {
                     b.Property<Guid>("Id")
@@ -722,6 +1068,14 @@ namespace FinancialApp.Infrastructure.Persistence.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("created_by_user_id");
 
+                    b.Property<Guid?>("CreditCardId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("credit_card_id");
+
+                    b.Property<Guid?>("CreditCardInvoiceId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("credit_card_invoice_id");
+
                     b.Property<DateOnly>("Date")
                         .HasColumnType("date")
                         .HasColumnName("date");
@@ -745,6 +1099,14 @@ namespace FinancialApp.Infrastructure.Persistence.Migrations
                     b.Property<DateOnly?>("DueDate")
                         .HasColumnType("date")
                         .HasColumnName("due_date");
+
+                    b.Property<short?>("InstallmentNumber")
+                        .HasColumnType("smallint")
+                        .HasColumnName("installment_number");
+
+                    b.Property<Guid?>("InstallmentPlanId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("installment_plan_id");
 
                     b.Property<bool>("IsDeleted")
                         .HasColumnType("boolean")
@@ -830,12 +1192,28 @@ namespace FinancialApp.Infrastructure.Persistence.Migrations
                     b.HasIndex("WorkspaceId")
                         .HasDatabaseName("ix_transactions_workspace_id");
 
+                    b.HasIndex("InstallmentPlanId", "InstallmentNumber")
+                        .IsUnique()
+                        .HasDatabaseName("ux_transactions_installment")
+                        .HasFilter("installment_plan_id IS NOT NULL AND NOT is_deleted");
+
                     b.HasIndex("WorkspaceId", "CategoryId")
                         .HasDatabaseName("ix_transactions_workspace_id_category_id");
+
+                    b.HasIndex("WorkspaceId", "CreditCardId")
+                        .HasDatabaseName("ix_transactions_card_limit")
+                        .HasFilter("NOT is_deleted AND status <> 'Canceled'");
+
+                    b.HasIndex("WorkspaceId", "CreditCardInvoiceId")
+                        .HasDatabaseName("ix_transactions_invoice")
+                        .HasFilter("NOT is_deleted");
 
                     b.HasIndex("WorkspaceId", "Date")
                         .HasDatabaseName("ix_transactions_pending")
                         .HasFilter("status = 'Pending' AND NOT is_deleted");
+
+                    b.HasIndex("WorkspaceId", "InstallmentPlanId")
+                        .HasDatabaseName("ix_transactions_workspace_id_installment_plan_id");
 
                     b.HasIndex("WorkspaceId", "ResponsibleMemberId")
                         .HasDatabaseName("ix_transactions_workspace_id_responsible_member_id");
@@ -856,11 +1234,17 @@ namespace FinancialApp.Infrastructure.Persistence.Migrations
                         {
                             t.HasCheckConstraint("ck_transactions_amount_positive", "amount > 0");
 
+                            t.HasCheckConstraint("ck_transactions_card_has_invoice", "credit_card_id IS NULL OR credit_card_invoice_id IS NOT NULL");
+
                             t.HasCheckConstraint("ck_transactions_currency", "currency = 'BRL'");
 
                             t.HasCheckConstraint("ck_transactions_description", "char_length(description) >= 1");
 
-                            t.HasCheckConstraint("ck_transactions_shape", "(type IN ('Income','Expense','Refund') AND account_id IS NOT NULL AND transfer_group_id IS NULL AND transfer_direction IS NULL) OR (type = 'Transfer' AND account_id IS NOT NULL AND category_id IS NULL AND transfer_group_id IS NOT NULL AND transfer_direction IN ('Out','In')) OR (type = 'CardPayment')");
+                            t.HasCheckConstraint("ck_transactions_installment_number", "installment_number IS NULL OR installment_number >= 1");
+
+                            t.HasCheckConstraint("ck_transactions_installment_pair", "(installment_plan_id IS NULL) = (installment_number IS NULL)");
+
+                            t.HasCheckConstraint("ck_transactions_shape", "(type = 'Income' AND account_id IS NOT NULL AND credit_card_id IS NULL AND transfer_group_id IS NULL) OR (type IN ('Expense','Refund') AND ((account_id IS NOT NULL) <> (credit_card_id IS NOT NULL)) AND transfer_group_id IS NULL) OR (type = 'Transfer' AND account_id IS NOT NULL AND credit_card_id IS NULL AND category_id IS NULL AND transfer_group_id IS NOT NULL AND transfer_direction IN ('Out','In')) OR (type = 'CardPayment' AND account_id IS NOT NULL AND credit_card_id IS NOT NULL AND credit_card_invoice_id IS NOT NULL AND category_id IS NULL)");
 
                             t.HasCheckConstraint("ck_transactions_source", "source IN ('Manual','Recurring','Installment','Import','OpenFinance','System')");
 
@@ -1789,6 +2173,52 @@ namespace FinancialApp.Infrastructure.Persistence.Migrations
                         .HasConstraintName("fk_categories_categories_workspace_id_parent_id");
                 });
 
+            modelBuilder.Entity("FinancialApp.Domain.CreditCards.CreditCard", b =>
+                {
+                    b.HasOne("FinancialApp.Domain.Workspaces.Workspace", null)
+                        .WithMany()
+                        .HasForeignKey("WorkspaceId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_credit_cards_workspace_workspace_id");
+
+                    b.HasOne("FinancialApp.Domain.Accounts.Account", null)
+                        .WithMany()
+                        .HasForeignKey("WorkspaceId", "PaymentAccountId")
+                        .HasPrincipalKey("WorkspaceId", "Id")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("fk_credit_cards_accounts_workspace_id_payment_account_id");
+                });
+
+            modelBuilder.Entity("FinancialApp.Domain.CreditCards.CreditCardInvoice", b =>
+                {
+                    b.HasOne("FinancialApp.Domain.CreditCards.CreditCard", null)
+                        .WithMany()
+                        .HasForeignKey("WorkspaceId", "CreditCardId")
+                        .HasPrincipalKey("WorkspaceId", "Id")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_credit_card_invoices_credit_cards_workspace_id_credit_card_");
+                });
+
+            modelBuilder.Entity("FinancialApp.Domain.CreditCards.InstallmentPlan", b =>
+                {
+                    b.HasOne("FinancialApp.Domain.Categories.Category", null)
+                        .WithMany()
+                        .HasForeignKey("WorkspaceId", "CategoryId")
+                        .HasPrincipalKey("WorkspaceId", "Id")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_installment_plans_categories_workspace_id_category_id");
+
+                    b.HasOne("FinancialApp.Domain.CreditCards.CreditCard", null)
+                        .WithMany()
+                        .HasForeignKey("WorkspaceId", "CreditCardId")
+                        .HasPrincipalKey("WorkspaceId", "Id")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("fk_installment_plans_credit_cards_workspace_id_credit_card_id");
+                });
+
             modelBuilder.Entity("FinancialApp.Domain.Privacy.ConsentRecord", b =>
                 {
                     b.HasOne("FinancialApp.Infrastructure.Identity.ApplicationUser", null)
@@ -1831,6 +2261,27 @@ namespace FinancialApp.Infrastructure.Persistence.Migrations
                         .HasPrincipalKey("WorkspaceId", "Id")
                         .OnDelete(DeleteBehavior.Restrict)
                         .HasConstraintName("fk_transactions_categories_workspace_id_category_id");
+
+                    b.HasOne("FinancialApp.Domain.CreditCards.CreditCard", null)
+                        .WithMany()
+                        .HasForeignKey("WorkspaceId", "CreditCardId")
+                        .HasPrincipalKey("WorkspaceId", "Id")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("fk_transactions_credit_cards_workspace_id_credit_card_id");
+
+                    b.HasOne("FinancialApp.Domain.CreditCards.CreditCardInvoice", null)
+                        .WithMany()
+                        .HasForeignKey("WorkspaceId", "CreditCardInvoiceId")
+                        .HasPrincipalKey("WorkspaceId", "Id")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("fk_transactions_credit_card_invoices_workspace_id_credit_card_");
+
+                    b.HasOne("FinancialApp.Domain.CreditCards.InstallmentPlan", null)
+                        .WithMany()
+                        .HasForeignKey("WorkspaceId", "InstallmentPlanId")
+                        .HasPrincipalKey("WorkspaceId", "Id")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("fk_transactions_installment_plans_workspace_id_installment_pla");
 
                     b.HasOne("FinancialApp.Domain.Workspaces.WorkspaceMember", null)
                         .WithMany()

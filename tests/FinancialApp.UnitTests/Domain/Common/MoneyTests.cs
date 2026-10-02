@@ -57,9 +57,17 @@ public sealed class MoneyTests
     {
         var parts = Money.Of(100m).Split(7);
 
-        parts[0].Amount.ShouldBe(14.26m);
-        parts.Skip(1).ShouldAllBe(p => p.Amount == 14.29m);
+        parts[0].Amount.ShouldBe(14.32m, "BR-INST-002: base truncada, resto na primeira");
+        parts.Skip(1).ShouldAllBe(p => p.Amount == 14.28m);
         parts.Sum(p => p.Amount).ShouldBe(100m);
+    }
+
+    [Fact]
+    public void Split_follows_br_inst_003_examples()
+    {
+        Money.Of(1000m).Split(3).Select(p => p.Amount).ShouldBe([333.34m, 333.33m, 333.33m]);
+        Money.Of(100m).Split(3).Select(p => p.Amount).ShouldBe([33.34m, 33.33m, 33.33m]);
+        Money.Of(200m).Split(3).Select(p => p.Amount).ShouldBe([66.68m, 66.66m, 66.66m]);
     }
 
     [Theory]
