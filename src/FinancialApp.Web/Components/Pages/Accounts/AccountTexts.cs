@@ -7,7 +7,17 @@ public static class AccountTexts
 {
     public static readonly IReadOnlyList<AccountType> Types = Enum.GetValues<AccountType>();
 
-    public static readonly IReadOnlyList<string> Colors = ["#1F6F5C", "#2563EB", "#7C3AED", "#DB2777", "#EA580C", "#CA8A04", "#475569"];
+    /// <summary>Paleta da conta com nome legível (leitores de tela não leem código hexadecimal).</summary>
+    public static readonly IReadOnlyList<(string Hex, string Name)> Colors =
+    [
+        ("#1F6F5C", "Verde"),
+        ("#2563EB", "Azul"),
+        ("#7C3AED", "Roxo"),
+        ("#DB2777", "Rosa"),
+        ("#EA580C", "Laranja"),
+        ("#CA8A04", "Amarelo"),
+        ("#475569", "Cinza"),
+    ];
 
     public static string TypeName(AccountType type) => type switch
     {

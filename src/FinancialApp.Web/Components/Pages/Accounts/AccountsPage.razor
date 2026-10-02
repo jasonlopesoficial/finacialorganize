@@ -158,11 +158,11 @@ else
                 </div>
                 <fieldset class="color-picker">
                     <legend>Cor</legend>
-                    @foreach (var color in AccountTexts.Colors)
+                    @foreach (var (hex, name) in AccountTexts.Colors)
                     {
-                        <label class="color-swatch" style="background-color: @color">
-                            <input type="radio" name="account-color" value="@color" checked="@(_form.Color == color)" @onchange="() => _form.Color = color" />
-                            <span class="visually-hidden">Cor @color</span>
+                        <label class="color-swatch" style="background-color: @hex" title="@name">
+                            <input type="radio" name="account-color" value="@hex" checked="@(_form.Color == hex)" @onchange="() => _form.Color = hex" />
+                            <span class="visually-hidden">@name</span>
                         </label>
                     }
                 </fieldset>

@@ -94,7 +94,8 @@ a { color: var(--color-primary); }
 }
 
 /* Sem depender do atributo type: InputText do Blazor não o emite por padrão. */
-.form-field input:not([type="checkbox"]):not([type="radio"]) {
+.form-field input:not([type="checkbox"]):not([type="radio"]),
+.form-field select {
   font: inherit;
   padding: var(--space-3);
   border: 1px solid var(--color-border);
@@ -103,7 +104,8 @@ a { color: var(--color-primary); }
   color: var(--color-text);
 }
 
-.form-field input:focus-visible {
+.form-field input:focus-visible,
+.form-field select:focus-visible {
   border-color: var(--color-focus);
 }
 
