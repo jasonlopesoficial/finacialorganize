@@ -62,6 +62,19 @@ public sealed class ForbiddenUsageTests
         violations.ShouldBeEmpty("Valores financeiros usam decimal. Violações: " + string.Join("; ", violations));
     }
 
+    [Fact]
+    public void Every_domain_event_has_a_stable_name()
+    {
+        var unnamed = Assemblies.Production
+            .SelectMany(a => a.GetTypes())
+            .Where(t => t is { IsAbstract: false, IsInterface: false } && typeof(FinancialApp.Domain.Common.IDomainEvent).IsAssignableFrom(t))
+            .Where(t => t.GetCustomAttribute<FinancialApp.Domain.Common.DomainEventNameAttribute>() is null)
+            .Select(t => t.FullName)
+            .ToList();
+
+        unnamed.ShouldBeEmpty("Eventos gravados no outbox precisam de [DomainEventName]. Sem nome: " + string.Join("; ", unnamed));
+    }
+
     private static List<string> FindCalls(IEnumerable<Assembly> assemblies, Func<MethodReference, bool> predicate)
     {
         var violations = new List<string>();

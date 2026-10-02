@@ -110,6 +110,27 @@ namespace FinancialApp.Infrastructure.Persistence.Migrations
                         });
                 });
 
+            modelBuilder.Entity("FinancialApp.Infrastructure.Outbox.OutboxHandlerRun", b =>
+                {
+                    b.Property<Guid>("MessageId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("message_id");
+
+                    b.Property<string>("Handler")
+                        .HasMaxLength(300)
+                        .HasColumnType("character varying(300)")
+                        .HasColumnName("handler");
+
+                    b.Property<DateTimeOffset>("CompletedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("completed_at");
+
+                    b.HasKey("MessageId", "Handler")
+                        .HasName("pk_outbox_handler_runs");
+
+                    b.ToTable("outbox_handler_runs", "infra");
+                });
+
             modelBuilder.Entity("FinancialApp.Infrastructure.Outbox.OutboxMessage", b =>
                 {
                     b.Property<Guid>("Id")
@@ -191,6 +212,16 @@ namespace FinancialApp.Infrastructure.Persistence.Migrations
                         .HasName("pk_data_protection_keys");
 
                     b.ToTable("data_protection_keys", "infra");
+                });
+
+            modelBuilder.Entity("FinancialApp.Infrastructure.Outbox.OutboxHandlerRun", b =>
+                {
+                    b.HasOne("FinancialApp.Infrastructure.Outbox.OutboxMessage", null)
+                        .WithMany()
+                        .HasForeignKey("MessageId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_outbox_handler_runs_outbox_messages_message_id");
                 });
 #pragma warning restore 612, 618
         }

@@ -15,6 +15,24 @@ public static class DependencyInjection
         services.AddValidatorsFromAssembly(assembly, ServiceLifetime.Scoped, includeInternalTypes: true);
         services.AddHandlers(assembly, typeof(ICommandHandler<,>), typeof(ValidationCommandHandlerDecorator<,>));
         services.AddHandlers(assembly, typeof(IQueryHandler<,>), typeof(ValidationQueryHandlerDecorator<,>));
+        services.AddDomainEventHandlers(assembly);
+
+        return services;
+    }
+
+    /// <summary>Handlers de eventos de domínio (processados pelo outbox). Vários handlers por evento são permitidos.</summary>
+    public static IServiceCollection AddDomainEventHandlers(this IServiceCollection services, Assembly assembly)
+    {
+        var registrations = assembly.GetTypes()
+            .Where(t => t is { IsAbstract: false, IsInterface: false, IsGenericTypeDefinition: false })
+            .SelectMany(t => t.GetInterfaces()
+                .Where(i => i.IsGenericType && i.GetGenericTypeDefinition() == typeof(IDomainEventHandler<>))
+                .Select(i => (Implementation: t, Service: i)));
+
+        foreach (var (implementation, service) in registrations)
+        {
+            services.AddScoped(service, implementation);
+        }
 
         return services;
     }

@@ -1,4 +1,6 @@
 using FinancialApp.Application.Common.Abstractions;
+using FinancialApp.Domain.Common;
+using FinancialApp.Infrastructure.Outbox;
 using FinancialApp.Infrastructure.Persistence;
 using FinancialApp.Infrastructure.Persistence.Interceptors;
 using FinancialApp.Infrastructure.Tenancy;
@@ -27,11 +29,17 @@ public static class DependencyInjection
         services.AddScoped<AuditableAndSoftDeleteInterceptor>();
         services.AddScoped<TenantSaveChangesInterceptor>();
 
+        services.TryAddSingleton(_ => new DomainEventTypeRegistry([typeof(Entity).Assembly]));
+        services.AddScoped<DomainEventsToOutboxInterceptor>();
+        services.AddScoped<OutboxProcessor>();
+        services.AddOptions<OutboxOptions>().Bind(configuration.GetSection(OutboxOptions.SectionName));
+
         services.AddDbContext<AppDbContext>((sp, options) => options.ConfigureAppDbContext(connectionString)
             // Ordem importa: exclusão lógica converte Deleted → Modified antes da verificação de tenant.
             .AddInterceptors(
                 sp.GetRequiredService<AuditableAndSoftDeleteInterceptor>(),
-                sp.GetRequiredService<TenantSaveChangesInterceptor>()));
+                sp.GetRequiredService<TenantSaveChangesInterceptor>(),
+                sp.GetRequiredService<DomainEventsToOutboxInterceptor>()));
 
         return services;
     }
