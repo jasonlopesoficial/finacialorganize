@@ -133,7 +133,7 @@ Implementação:
 
 ## 9. Headers de segurança e CSP
 
-Middleware próprio (ou `NetEscapades.AspNetCore.SecurityHeaders` — **NEEDS DECISION**):
+Middleware próprio (`SecurityHeadersMiddleware`) — **DECIDIDO** na T-025: sem dependência extra; CSP com nonce por requisição para o import map do Blazor.
 
 ```
 Strict-Transport-Security: max-age=31536000; includeSubDomains   (preload após estabilizar domínio)
@@ -144,7 +144,7 @@ Permissions-Policy: camera=(), microphone=(), geolocation=(), payment=(self)
 Cross-Origin-Opener-Policy: same-origin
 Content-Security-Policy:
   default-src 'self';
-  script-src 'self' https://sdk.mercadopago.com;       (domínios do SDK do gateway — NEEDS VALIDATION)
+  script-src 'self' 'nonce-{por requisição}' https://sdk.mercadopago.com;   (nonce: import map do Blazor; domínios do gateway — NEEDS VALIDATION)
   style-src 'self' 'unsafe-inline';                     (Syncfusion injeta estilos inline — NEEDS VALIDATION)
   img-src 'self' data: blob:;
   font-src 'self';

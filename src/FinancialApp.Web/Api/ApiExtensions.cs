@@ -1,4 +1,5 @@
 using FinancialApp.Web.Observability;
+using FinancialApp.Web.Security;
 
 namespace FinancialApp.Web.Api;
 
@@ -32,7 +33,13 @@ public static class ApiExtensions
             app.MapOpenApi("/openapi/{documentName}.json");
         }
 
-        var v1 = app.MapGroup(V1).WithTags("v1");
+        var v1 = app.MapGroup(V1).RequireRateLimiting(RateLimitPolicies.ApiDefault);
+
+        // Metadados públicos da API (sem dados de usuário): permite ao cliente verificar a versão suportada.
+        v1.MapGet("/meta", () => TypedResults.Ok(new ApiMeta("v1")))
+            .WithName("GetApiMeta")
+            .WithTags("Meta");
+
         return v1;
     }
 
@@ -61,3 +68,5 @@ public static class ApiExtensions
         return app;
     }
 }
+
+public sealed record ApiMeta(string Version);

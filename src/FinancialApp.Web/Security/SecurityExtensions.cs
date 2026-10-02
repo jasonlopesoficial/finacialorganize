@@ -1,0 +1,118 @@
+using System.Globalization;
+using System.Threading.RateLimiting;
+using FinancialApp.Infrastructure.Persistence;
+using Microsoft.AspNetCore.DataProtection;
+
+namespace FinancialApp.Web.Security;
+
+/// <summary>Políticas de rate limiting (docs/11-security.md §10). Os nomes são usados nos endpoints.</summary>
+public static class RateLimitPolicies
+{
+    public const string ApiDefault = "api-default";
+    public const string AuthLogin = "auth-login";
+    public const string AuthRegister = "auth-register";
+    public const string AuthRecovery = "auth-recovery";
+    public const string Webhooks = "webhooks";
+}
+
+public static class SecurityExtensions
+{
+    public const string ApplicationName = "FinancialApp";
+
+    public static WebApplicationBuilder AddSecurity(this WebApplicationBuilder builder)
+    {
+        builder.Services.Configure<SecurityHeadersOptions>(builder.Configuration.GetSection(SecurityHeadersOptions.SectionName));
+
+        builder.Services.AddHsts(o =>
+        {
+            o.MaxAge = TimeSpan.FromDays(365);
+            o.IncludeSubDomains = true;
+        });
+
+        // Chaves no PostgreSQL: sobrevivem a deploys e são compartilhadas entre instâncias.
+        // Criptografia das chaves em repouso (certificado/KMS) depende da nuvem (D7) — NEEDS VALIDATION.
+        builder.Services.AddDataProtection()
+            .SetApplicationName(ApplicationName)
+            .PersistKeysToDbContext<AppDbContext>();
+
+        builder.Services.AddRateLimiter(options =>
+        {
+            options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
+            options.OnRejected = async (context, cancellationToken) =>
+            {
+                if (context.Lease.TryGetMetadata(MetadataName.RetryAfter, out var retryAfter))
+                {
+                    context.HttpContext.Response.Headers.RetryAfter =
+                        ((int)retryAfter.TotalSeconds).ToString(CultureInfo.InvariantCulture);
+                }
+
+                var problemDetails = context.HttpContext.RequestServices.GetRequiredService<IProblemDetailsService>();
+                await problemDetails.TryWriteAsync(new ProblemDetailsContext
+                {
+                    HttpContext = context.HttpContext,
+                    ProblemDetails =
+                    {
+                        Status = StatusCodes.Status429TooManyRequests,
+                        Title = "Muitas requisições",
+                        Detail = "Aguarde alguns instantes antes de tentar novamente.",
+                    },
+                });
+            };
+
+            options.AddPolicy(RateLimitPolicies.ApiDefault, ctx => RateLimitPartition.GetTokenBucketLimiter(
+                PartitionKey(ctx),
+                _ => new TokenBucketRateLimiterOptions
+                {
+                    TokenLimit = 120,
+                    TokensPerPeriod = 120,
+                    ReplenishmentPeriod = TimeSpan.FromMinutes(1),
+                    QueueLimit = 0,
+                }));
+
+            options.AddPolicy(RateLimitPolicies.AuthLogin, ctx => RateLimitPartition.GetSlidingWindowLimiter(
+                IpKey(ctx),
+                _ => new SlidingWindowRateLimiterOptions
+                {
+                    PermitLimit = 10,
+                    Window = TimeSpan.FromMinutes(1),
+                    SegmentsPerWindow = 6,
+                    QueueLimit = 0,
+                }));
+
+            options.AddPolicy(RateLimitPolicies.AuthRegister, ctx => RateLimitPartition.GetFixedWindowLimiter(
+                IpKey(ctx),
+                _ => new FixedWindowRateLimiterOptions { PermitLimit = 5, Window = TimeSpan.FromHours(1), QueueLimit = 0 }));
+
+            options.AddPolicy(RateLimitPolicies.AuthRecovery, ctx => RateLimitPartition.GetFixedWindowLimiter(
+                IpKey(ctx),
+                _ => new FixedWindowRateLimiterOptions { PermitLimit = 3, Window = TimeSpan.FromHours(1), QueueLimit = 0 }));
+
+            options.AddPolicy(RateLimitPolicies.Webhooks, ctx => RateLimitPartition.GetTokenBucketLimiter(
+                IpKey(ctx),
+                _ => new TokenBucketRateLimiterOptions
+                {
+                    TokenLimit = 300,
+                    TokensPerPeriod = 300,
+                    ReplenishmentPeriod = TimeSpan.FromMinutes(1),
+                    QueueLimit = 0,
+                }));
+        });
+
+        return builder;
+    }
+
+    public static WebApplication UseSecurityHeaders(this WebApplication app)
+    {
+        app.UseMiddleware<SecurityHeadersMiddleware>();
+        return app;
+    }
+
+    /// <summary>Usuário autenticado quando houver (Fase F1); senão, IP. Atrás de proxy exige ForwardedHeaders (deploy).</summary>
+    private static string PartitionKey(HttpContext context) =>
+        context.User.Identity?.IsAuthenticated == true
+            ? "user:" + context.User.Identity.Name
+            : IpKey(context);
+
+    private static string IpKey(HttpContext context) =>
+        "ip:" + (context.Connection.RemoteIpAddress?.ToString() ?? "unknown");
+}
