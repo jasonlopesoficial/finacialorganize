@@ -81,12 +81,7 @@
 
     private async Task RegisterUserAsync()
     {
-        var links = new RegistrationLinks(
-            (userId, code) => NavigationManager.GetUriWithQueryParameters(
-                NavigationManager.ToAbsoluteUri("Account/ConfirmEmail").AbsoluteUri,
-                new Dictionary<string, object?> { ["userId"] = userId, ["code"] = code }),
-            NavigationManager.ToAbsoluteUri("Account/Login").AbsoluteUri,
-            NavigationManager.ToAbsoluteUri("Account/ForgotPassword").AbsoluteUri);
+        var links = AccountLinks.For(NavigationManager);
 
         var outcome = await Registration.RegisterAsync(
             new RegistrationRequest(Input.FullName, Input.Email, Input.Password), links, CancellationToken.None);

@@ -1,0 +1,64 @@
+@page "/Account/ResendEmailConfirmation"
+@using FinancialApp.Web.Identity
+@using FinancialApp.Web.Security
+@using Microsoft.AspNetCore.RateLimiting
+@attribute [EnableRateLimiting(RateLimitPolicies.AuthRecovery)]
+@inject UserManager<ApplicationUser> UserManager
+@inject RegistrationService Registration
+@inject NavigationManager NavigationManager
+
+<PageTitle>Reenviar confirmação · FinancialApp</PageTitle>
+
+<h1>Reenviar confirmação</h1>
+
+@if (_sent)
+{
+    <StatusMessage Message="StatusMessageContent.Success(SentMessage)" />
+    <div class="account-links">
+        <a href="Account/Login">Voltar para o login</a>
+    </div>
+}
+else
+{
+    <p class="page-intro">Informe o e-mail do cadastro. Se houver uma conta aguardando confirmação, enviaremos um novo link.</p>
+
+    <EditForm Model="Input" method="post" OnValidSubmit="ResendAsync" FormName="resend-confirmation" class="form-stack" novalidate>
+        <DataAnnotationsValidator />
+        <div class="form-field">
+            <label for="email">E-mail</label>
+            <InputText id="email" type="email" @bind-Value="Input.Email" autocomplete="username" aria-required="true" />
+            <ValidationMessage For="() => Input.Email" />
+        </div>
+        <button type="submit" class="btn btn--primary btn--block">Enviar novo link</button>
+    </EditForm>
+}
+
+@code {
+    // Mesma mensagem com ou sem conta: não revela quais e-mails estão cadastrados.
+    private const string SentMessage = "Se houver uma conta aguardando confirmação para este e-mail, um novo link foi enviado.";
+
+    private bool _sent;
+
+    [SupplyParameterFromForm]
+    private InputModel Input { get; set; } = default!;
+
+    protected override void OnInitialized() => Input ??= new();
+
+    private async Task ResendAsync()
+    {
+        var user = await UserManager.FindByEmailAsync(Input.Email.Trim());
+        if (user is not null && !user.EmailConfirmed)
+        {
+            await Registration.SendConfirmationAsync(user, AccountLinks.For(NavigationManager), CancellationToken.None);
+        }
+
+        _sent = true;
+    }
+
+    private sealed class InputModel
+    {
+        [Required(ErrorMessage = "Informe seu e-mail.")]
+        [EmailAddress(ErrorMessage = "Informe um e-mail válido.")]
+        public string Email { get; set; } = string.Empty;
+    }
+}

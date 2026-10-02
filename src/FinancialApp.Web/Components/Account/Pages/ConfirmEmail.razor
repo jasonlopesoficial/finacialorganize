@@ -1,0 +1,92 @@
+@page "/Account/ConfirmEmail"
+@using System.Text
+@using FinancialApp.Application.Common.Abstractions
+@using Microsoft.AspNetCore.WebUtilities
+@inject UserManager<ApplicationUser> UserManager
+@inject IAuditService Audit
+@inject IdentityRedirectManager RedirectManager
+
+<PageTitle>Confirmação de e-mail · FinancialApp</PageTitle>
+
+@switch (_result)
+{
+    case ConfirmationResult.Confirmed:
+        <h1>E-mail confirmado</h1>
+        <p>Tudo certo! Sua conta está ativa. Entre para configurar seu espaço financeiro.</p>
+        <a class="btn btn--primary btn--block" href="Account/Login">Entrar</a>
+        break;
+    case ConfirmationResult.AlreadyConfirmed:
+        <h1>E-mail já confirmado</h1>
+        <p>Este e-mail já foi confirmado anteriormente. Você já pode entrar.</p>
+        <a class="btn btn--primary btn--block" href="Account/Login">Entrar</a>
+        break;
+    default:
+        <h1>Link inválido ou expirado</h1>
+        <p>Não foi possível confirmar seu e-mail com este link. Ele pode ter expirado (validade de 24 horas) ou estar incompleto.</p>
+        <a class="btn btn--primary btn--block" href="Account/ResendEmailConfirmation">Enviar novo link</a>
+        break;
+}
+
+@code {
+    private enum ConfirmationResult
+    {
+        Invalid,
+        Confirmed,
+        AlreadyConfirmed,
+    }
+
+    private ConfirmationResult _result;
+
+    [CascadingParameter]
+    private HttpContext HttpContext { get; set; } = default!;
+
+    [SupplyParameterFromQuery]
+    private string? UserId { get; set; }
+
+    [SupplyParameterFromQuery]
+    private string? Code { get; set; }
+
+    protected override async Task OnInitializedAsync()
+    {
+        if (UserId is null || Code is null)
+        {
+            RedirectManager.RedirectTo("Account/Login");
+            return;
+        }
+
+        // Usuário inexistente cai no mesmo resultado de link inválido (não revela contas).
+        var user = await UserManager.FindByIdAsync(UserId);
+        if (user is null)
+        {
+            _result = ConfirmationResult.Invalid;
+            return;
+        }
+
+        if (user.EmailConfirmed)
+        {
+            _result = ConfirmationResult.AlreadyConfirmed;
+            return;
+        }
+
+        string token;
+        try
+        {
+            token = Encoding.UTF8.GetString(WebEncoders.Base64UrlDecode(Code));
+        }
+        catch (FormatException)
+        {
+            _result = ConfirmationResult.Invalid;
+            return;
+        }
+
+        var confirmed = await UserManager.ConfirmEmailAsync(user, token);
+        _result = confirmed.Succeeded ? ConfirmationResult.Confirmed : ConfirmationResult.Invalid;
+        if (!confirmed.Succeeded)
+        {
+            HttpContext.Response.StatusCode = StatusCodes.Status400BadRequest;
+            return;
+        }
+
+        await Audit.RecordAsync(new AuditEntry(AuditActions.EmailConfirmed, "User", user.Id, ActorUserId: user.Id), CancellationToken.None);
+    }
+}
