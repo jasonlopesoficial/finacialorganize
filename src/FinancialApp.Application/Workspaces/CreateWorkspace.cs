@@ -51,6 +51,9 @@ public sealed class CreateWorkspaceHandler(
         }
 
         db.Set<Workspace>().Add(created.Value);
+
+        // FIN-034: categorias padrão na mesma transação, para o espaço nunca existir sem elas.
+        db.Set<FinancialApp.Domain.Categories.Category>().AddRange(FinancialApp.Application.Categories.DefaultCategories.Build(created.Value.Id));
         await db.SaveChangesAsync(cancellationToken);
 
         await audit.RecordAsync(

@@ -75,6 +75,11 @@ public static class AuditActions
     public const string AccountArchived = "ledger.account.archived";
     public const string AccountUnarchived = "ledger.account.unarchived";
     public const string AccountDeleted = "ledger.account.deleted";
+    public const string CategoryCreated = "ledger.category.created";
+    public const string CategoryUpdated = "ledger.category.updated";
+    public const string CategoryArchived = "ledger.category.archived";
+    public const string CategoryUnarchived = "ledger.category.unarchived";
+    public const string CategoriesRestored = "ledger.category.defaults-restored";
 }
 
 /// <param name="Action">Ação estável (ver <see cref="AuditActions"/>).</param>

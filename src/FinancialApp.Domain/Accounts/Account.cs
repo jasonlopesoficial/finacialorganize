@@ -1,4 +1,3 @@
-using System.Text.RegularExpressions;
 using FinancialApp.Domain.Common;
 
 namespace FinancialApp.Domain.Accounts;
@@ -25,7 +24,7 @@ public enum AccountStatus
 /// Conta financeira do workspace (BR-ACC-001..010). O saldo não é armazenado: é calculado a partir do saldo
 /// inicial e das transações pagas (BR-ACC-004). Saldo inicial pode ser negativo (cheque especial).
 /// </summary>
-public sealed partial class Account : AggregateRoot, IWorkspaceOwned, IAuditable, ISoftDeletable
+public sealed class Account : AggregateRoot, IWorkspaceOwned, IAuditable, ISoftDeletable
 {
     public const int NameMaxLength = 60;
     public const int IconMaxLength = 40;
@@ -146,7 +145,7 @@ public sealed partial class Account : AggregateRoot, IWorkspaceOwned, IAuditable
         return trimmed.Length is >= 1 and <= NameMaxLength ? trimmed : null;
     }
 
-    public static bool IsValidColor(string? color) => color is not null && ColorPattern().IsMatch(color);
+    public static bool IsValidColor(string? color) => HexColor.IsValid(color);
 
     private Result Apply(string name, AccountType type, Money initialBalance, DateOnly initialBalanceDate, bool includeInTotal, string color, string icon)
     {
@@ -185,9 +184,6 @@ public sealed partial class Account : AggregateRoot, IWorkspaceOwned, IAuditable
         Icon = icon.Trim();
         return Result.Success();
     }
-
-    [GeneratedRegex("^#[0-9A-Fa-f]{6}$")]
-    private static partial Regex ColorPattern();
 }
 
 public static class AccountErrors

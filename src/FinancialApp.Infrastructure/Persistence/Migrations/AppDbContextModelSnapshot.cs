@@ -480,6 +480,123 @@ namespace FinancialApp.Infrastructure.Persistence.Migrations
                     b.ToTable("subscription_status_history", "billing");
                 });
 
+            modelBuilder.Entity("FinancialApp.Domain.Categories.Category", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<bool>("Archived")
+                        .HasColumnType("boolean")
+                        .HasColumnName("archived");
+
+                    b.Property<string>("Color")
+                        .IsRequired()
+                        .HasMaxLength(7)
+                        .HasColumnType("character(7)")
+                        .HasColumnName("color")
+                        .IsFixedLength();
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<Guid?>("CreatedByUserId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("created_by_user_id");
+
+                    b.Property<string>("ExpenseClass")
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("expense_class");
+
+                    b.Property<string>("Icon")
+                        .IsRequired()
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)")
+                        .HasColumnName("icon");
+
+                    b.Property<bool>("IsSystem")
+                        .HasColumnType("boolean")
+                        .HasColumnName("is_system");
+
+                    b.Property<string>("Kind")
+                        .IsRequired()
+                        .HasMaxLength(10)
+                        .HasColumnType("character varying(10)")
+                        .HasColumnName("kind");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("character varying(50)")
+                        .HasColumnName("name");
+
+                    b.Property<Guid?>("ParentId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("parent_id");
+
+                    b.Property<uint>("RowVersion")
+                        .IsConcurrencyToken()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("xid")
+                        .HasColumnName("xmin");
+
+                    b.Property<int>("SortOrder")
+                        .HasColumnType("integer")
+                        .HasColumnName("sort_order");
+
+                    b.Property<string>("SystemKey")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("system_key");
+
+                    b.Property<DateTimeOffset?>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at");
+
+                    b.Property<Guid?>("UpdatedByUserId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("updated_by_user_id");
+
+                    b.Property<Guid>("WorkspaceId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("workspace_id");
+
+                    b.HasKey("Id")
+                        .HasName("pk_categories");
+
+                    b.HasAlternateKey("WorkspaceId", "Id")
+                        .HasName("ak_categories_workspace_id_id");
+
+                    b.HasIndex("WorkspaceId")
+                        .HasDatabaseName("ix_categories_workspace_id");
+
+                    b.HasIndex("WorkspaceId", "ParentId")
+                        .HasDatabaseName("ix_categories_workspace_id_parent_id");
+
+                    b.HasIndex("WorkspaceId", "SystemKey")
+                        .IsUnique()
+                        .HasDatabaseName("ix_categories_workspace_id_system_key")
+                        .HasFilter("system_key IS NOT NULL");
+
+                    b.HasIndex("WorkspaceId", "Kind", "Archived")
+                        .HasDatabaseName("ix_categories_workspace_id_kind_archived");
+
+                    b.ToTable("categories", "ledger", t =>
+                        {
+                            t.HasCheckConstraint("ck_categories_color", "color ~ '^#[0-9A-F]{6}$'");
+
+                            t.HasCheckConstraint("ck_categories_expense_class", "(kind = 'Expense') = (expense_class IS NOT NULL)");
+
+                            t.HasCheckConstraint("ck_categories_expense_class_values", "expense_class IS NULL OR expense_class IN ('Essential','Discretionary','DebtService','SavingsInvestment','Other')");
+
+                            t.HasCheckConstraint("ck_categories_kind", "kind IN ('Income','Expense')");
+
+                            t.HasCheckConstraint("ck_categories_not_own_parent", "parent_id IS NULL OR parent_id <> id");
+                        });
+                });
+
             modelBuilder.Entity("FinancialApp.Domain.Privacy.ConsentRecord", b =>
                 {
                     b.Property<Guid>("Id")
@@ -1389,6 +1506,23 @@ namespace FinancialApp.Infrastructure.Persistence.Migrations
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired()
                         .HasConstraintName("fk_subscription_status_history_subscriptions_workspace_id_subs");
+                });
+
+            modelBuilder.Entity("FinancialApp.Domain.Categories.Category", b =>
+                {
+                    b.HasOne("FinancialApp.Domain.Workspaces.Workspace", null)
+                        .WithMany()
+                        .HasForeignKey("WorkspaceId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_categories_workspace_workspace_id");
+
+                    b.HasOne("FinancialApp.Domain.Categories.Category", null)
+                        .WithMany()
+                        .HasForeignKey("WorkspaceId", "ParentId")
+                        .HasPrincipalKey("WorkspaceId", "Id")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("fk_categories_categories_workspace_id_parent_id");
                 });
 
             modelBuilder.Entity("FinancialApp.Domain.Privacy.ConsentRecord", b =>

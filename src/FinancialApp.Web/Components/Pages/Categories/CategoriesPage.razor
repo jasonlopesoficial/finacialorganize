@@ -1,0 +1,325 @@
+@page "/categorias"
+@using FinancialApp.Application.Categories
+@using FinancialApp.Application.Common.Messaging
+@using FinancialApp.Domain.Categories
+@using FinancialApp.Domain.Common
+@using FinancialApp.Web.Components.Pages.Accounts
+@using Syncfusion.Blazor.Popups
+@inject IQueryHandler<GetCategoriesQuery, Result<CategoriesOverview>> GetCategories
+@inject ICommandHandler<CreateCategoryCommand, Result<Guid>> CreateCategory
+@inject ICommandHandler<UpdateCategoryCommand, Result> UpdateCategory
+@inject ICommandHandler<ArchiveCategoryCommand, Result> ArchiveCategory
+@inject ICommandHandler<UnarchiveCategoryCommand, Result> UnarchiveCategory
+@inject ICommandHandler<RestoreDefaultCategoriesCommand, Result<int>> RestoreDefaults
+
+<PageTitle>Categorias · FinancialApp</PageTitle>
+
+<div class="row-between page-heading">
+    <PageHeader Title="Categorias" Subtitle="Como você organiza o que entra e o que sai" />
+    @if (_overview?.CanManage == true && Current.Count > 0)
+    {
+        <button class="btn btn--primary" @onclick="() => OpenCreate(null)">Nova categoria</button>
+    }
+</div>
+
+@if (_message is not null)
+{
+    <div class="status-message @(_message.IsError ? "status-message--error" : "status-message--success")" role="@(_message.IsError ? "alert" : "status")">
+        <strong>@(_message.IsError ? "Atenção:" : "Pronto:")</strong> @_message.Text
+    </div>
+}
+
+@if (_overview is null)
+{
+    <LoadingSkeleton Label="Carregando categorias…" />
+}
+else
+{
+    <div class="segmented" role="group" aria-label="Tipo de categoria">
+        <button class="segmented__option" aria-pressed="@(_kind == CategoryKind.Expense)" @onclick="() => _kind = CategoryKind.Expense">Despesas</button>
+        <button class="segmented__option" aria-pressed="@(_kind == CategoryKind.Income)" @onclick="() => _kind = CategoryKind.Income">Receitas</button>
+    </div>
+
+    @if (Current.Count == 0 && !_showArchived)
+    {
+        <EmptyState Title="Nenhuma categoria" Description="As categorias sugeridas cobrem os gastos e receitas mais comuns das famílias brasileiras. Você pode renomear, arquivar ou criar outras depois.">
+            <Action>
+                @if (_overview.CanManage)
+                {
+                    <button class="btn btn--primary" disabled="@_busy" @onclick="RestoreAsync">Criar categorias sugeridas</button>
+                }
+            </Action>
+        </EmptyState>
+    }
+    else
+    {
+        <section class="card" aria-labelledby="categories-title">
+            <div class="row-between">
+                <h2 id="categories-title">@(_kind == CategoryKind.Expense ? "Categorias de despesa" : "Categorias de receita")</h2>
+                <div class="checkbox-field">
+                    <input type="checkbox" id="show-archived" checked="@_showArchived" @onchange="ToggleArchivedAsync" />
+                    <label for="show-archived">Mostrar arquivadas</label>
+                </div>
+            </div>
+
+            <ul class="category-tree">
+                @foreach (var category in Current)
+                {
+                    <li class="category-tree__group">
+                        @CategoryRow(category, isChild: false)
+                        @if (category.Children.Count > 0)
+                        {
+                            <ul class="category-tree__children">
+                                @foreach (var child in category.Children)
+                                {
+                                    <li>@CategoryRow(child, isChild: true)</li>
+                                }
+                            </ul>
+                        }
+                    </li>
+                }
+            </ul>
+        </section>
+
+        @if (_overview.CanManage)
+        {
+            <p class="field-hint">
+                Apagou alguma categoria sugerida por engano?
+                <button class="btn-link" disabled="@_busy" @onclick="RestoreAsync">Recriar as sugeridas que faltam</button>
+            </p>
+        }
+    }
+}
+
+<SfDialog Width="min(480px, 94vw)" IsModal="true" ShowCloseIcon="true" CloseOnEscape="true" @bind-Visible="_formOpen">
+    <DialogTemplates>
+        <Header>@FormTitle</Header>
+        <Content>
+            <EditForm Model="_form" OnValidSubmit="SaveAsync" class="form-stack" FormName="category-form">
+                <DataAnnotationsValidator />
+                @if (_formError is not null)
+                {
+                    <div class="status-message status-message--error" role="alert">@_formError</div>
+                }
+                @if (_form.ParentName is not null)
+                {
+                    <p class="field-hint">Subcategoria de <strong>@_form.ParentName</strong></p>
+                }
+                <div class="form-field">
+                    <label for="category-name">Nome</label>
+                    <InputText id="category-name" @bind-Value="_form.Name" maxlength="50" />
+                    <ValidationMessage For="() => _form.Name" />
+                </div>
+                @if (_form.Kind == CategoryKind.Expense)
+                {
+                    <div class="form-field">
+                        <label for="category-class">Classe</label>
+                        <InputSelect id="category-class" @bind-Value="_form.ExpenseClass">
+                            @foreach (var value in Enum.GetValues<ExpenseClass>())
+                            {
+                                <option value="@value">@ClassName(value)</option>
+                            }
+                        </InputSelect>
+                        <span class="field-hint">Usada para calcular sua reserva de emergência e o peso das despesas essenciais.</span>
+                    </div>
+                }
+                <fieldset class="color-picker">
+                    <legend>Cor</legend>
+                    @foreach (var (hex, name) in AccountTexts.Colors)
+                    {
+                        <label class="color-swatch" style="background-color: @hex" title="@name">
+                            <input type="radio" name="category-color" value="@hex" checked="@(_form.Color == hex)" @onchange="() => _form.Color = hex" />
+                            <span class="visually-hidden">@name</span>
+                        </label>
+                    }
+                </fieldset>
+                <div class="row-actions">
+                    <button type="submit" class="btn btn--primary" disabled="@_busy">Salvar</button>
+                    <button type="button" class="btn" @onclick="() => _formOpen = false">Cancelar</button>
+                </div>
+            </EditForm>
+        </Content>
+    </DialogTemplates>
+</SfDialog>
+
+@code {
+    private CategoriesOverview? _overview;
+    private StatusMessageContent? _message;
+    private CategoryKind _kind = CategoryKind.Expense;
+    private bool _showArchived;
+    private bool _busy;
+    private bool _formOpen;
+    private string? _formError;
+    private CategoryFormModel _form = new();
+
+    private IReadOnlyList<CategoryNode> Current => _overview is null ? [] : _kind == CategoryKind.Expense ? _overview.Expenses : _overview.Incomes;
+
+    private string FormTitle => _form.EditingId is not null ? "Editar categoria" : _form.ParentId is not null ? "Nova subcategoria" : "Nova categoria";
+
+    protected override Task OnInitializedAsync() => LoadAsync();
+
+    private RenderFragment CategoryRow(CategoryNode category, bool isChild) => __builder =>
+    {
+        <div class="category-row @(category.Archived ? "is-archived" : null)">
+            <span class="category-row__name">
+                <span class="account-dot" style="background-color: @category.Color" aria-hidden="true"></span>
+                @category.Name
+                @if (category.ExpenseClass is { } expenseClass)
+                {
+                    <span class="tag">@ClassName(expenseClass)</span>
+                }
+                @if (category.Archived)
+                {
+                    <span class="tag">Arquivada</span>
+                }
+            </span>
+            @if (_overview!.CanManage)
+            {
+                <span class="row-actions">
+                    @if (!category.Archived)
+                    {
+                        @if (!isChild)
+                        {
+                            <button class="btn btn--small" @onclick="() => OpenCreate(category)" aria-label="@($"Nova subcategoria em {category.Name}")">+ Subcategoria</button>
+                        }
+                        <button class="btn btn--small" @onclick="() => OpenEdit(category)" aria-label="@($"Editar {category.Name}")">Editar</button>
+                        <button class="btn btn--small" @onclick="() => ArchiveAsync(category)" aria-label="@($"Arquivar {category.Name}")">Arquivar</button>
+                    }
+                    else
+                    {
+                        <button class="btn btn--small" @onclick="() => UnarchiveAsync(category)" aria-label="@($"Reativar {category.Name}")">Reativar</button>
+                    }
+                </span>
+            }
+        </div>
+    };
+
+    private async Task LoadAsync()
+    {
+        var result = await GetCategories.Handle(new GetCategoriesQuery(_showArchived), CancellationToken.None);
+        if (result.IsSuccess)
+        {
+            _overview = result.Value;
+        }
+        else
+        {
+            _message = StatusMessageContent.Error(result.Error.Message);
+        }
+    }
+
+    private async Task ToggleArchivedAsync(Microsoft.AspNetCore.Components.ChangeEventArgs e)
+    {
+        _showArchived = e.Value is true;
+        await LoadAsync();
+    }
+
+    private void OpenCreate(CategoryNode? parent)
+    {
+        _form = new CategoryFormModel
+        {
+            Kind = _kind,
+            ParentId = parent?.Id,
+            ParentName = parent?.Name,
+            ExpenseClass = parent?.ExpenseClass ?? ExpenseClass.Essential,
+            Color = parent?.Color ?? AccountTexts.Colors[0].Hex,
+        };
+        _formError = null;
+        _formOpen = true;
+    }
+
+    private void OpenEdit(CategoryNode category)
+    {
+        _form = new CategoryFormModel
+        {
+            EditingId = category.Id,
+            Kind = category.Kind,
+            Name = category.Name,
+            ExpenseClass = category.ExpenseClass ?? ExpenseClass.Essential,
+            Color = category.Color,
+        };
+        _formError = null;
+        _formOpen = true;
+    }
+
+    private async Task SaveAsync()
+    {
+        _busy = true;
+        ExpenseClass? expenseClass = _form.Kind == CategoryKind.Expense ? _form.ExpenseClass : null;
+        var result = _form.EditingId is { } id
+            ? await UpdateCategory.Handle(new UpdateCategoryCommand(id, _form.Name, expenseClass, _form.Color), CancellationToken.None)
+            : (Result)await CreateCategory.Handle(new CreateCategoryCommand(_form.Name, _form.Kind, expenseClass, _form.ParentId, _form.Color), CancellationToken.None);
+        _busy = false;
+
+        if (result.IsFailure)
+        {
+            _formError = ErrorText(result.Error);
+            return;
+        }
+
+        _formOpen = false;
+        _message = StatusMessageContent.Success(_form.EditingId is null ? $"Categoria \"{_form.Name.Trim()}\" criada." : "Categoria atualizada.");
+        await LoadAsync();
+    }
+
+    private Task ArchiveAsync(CategoryNode category) =>
+        RunAsync(
+            ArchiveCategory.Handle(new ArchiveCategoryCommand(category.Id), CancellationToken.None),
+            category.Children.Count > 0 ? $"\"{category.Name}\" e suas subcategorias foram arquivadas." : $"\"{category.Name}\" arquivada.");
+
+    private Task UnarchiveAsync(CategoryNode category) =>
+        RunAsync(UnarchiveCategory.Handle(new UnarchiveCategoryCommand(category.Id), CancellationToken.None), $"\"{category.Name}\" reativada.");
+
+    private async Task RestoreAsync()
+    {
+        _busy = true;
+        var result = await RestoreDefaults.Handle(new RestoreDefaultCategoriesCommand(), CancellationToken.None);
+        _busy = false;
+        _message = result switch
+        {
+            { IsFailure: true } => StatusMessageContent.Error(ErrorText(result.Error)),
+            { Value: 0 } => StatusMessageContent.Success("Todas as categorias sugeridas já existem."),
+            _ => StatusMessageContent.Success($"{result.Value} categorias sugeridas criadas."),
+        };
+        await LoadAsync();
+    }
+
+    private async Task RunAsync(Task<Result> action, string success)
+    {
+        _busy = true;
+        var result = await action;
+        _busy = false;
+        _message = result.IsSuccess ? StatusMessageContent.Success(success) : StatusMessageContent.Error(ErrorText(result.Error));
+        await LoadAsync();
+    }
+
+    private static string ErrorText(Error error) =>
+        error is ValidationError validation ? string.Join(" ", validation.Errors.Select(e => e.Message)) : error.Message;
+
+    internal static string ClassName(ExpenseClass value) => value switch
+    {
+        ExpenseClass.Essential => "Essencial",
+        ExpenseClass.Discretionary => "Não essencial",
+        ExpenseClass.DebtService => "Dívidas",
+        ExpenseClass.SavingsInvestment => "Poupança e investimento",
+        _ => "Outros",
+    };
+
+    private sealed class CategoryFormModel
+    {
+        public Guid? EditingId { get; set; }
+
+        public Guid? ParentId { get; set; }
+
+        public string? ParentName { get; set; }
+
+        public CategoryKind Kind { get; set; }
+
+        [System.ComponentModel.DataAnnotations.Required(ErrorMessage = "Informe o nome da categoria.")]
+        [System.ComponentModel.DataAnnotations.StringLength(Category.NameMaxLength, ErrorMessage = "Use até 50 caracteres.")]
+        public string Name { get; set; } = string.Empty;
+
+        public ExpenseClass ExpenseClass { get; set; } = ExpenseClass.Essential;
+
+        public string Color { get; set; } = Category.DefaultColor;
+    }
+}

@@ -24,7 +24,7 @@
 
 ## ▶ Próxima tarefa recomendada
 
-**Fases 0 a F3 concluídas (2026-10-02)**, exceto T-057/T-058 (BLOCKED por D1). Fase F4 entregue exceto T-064 (ajuste de saldo depende de transações, T-073). Próxima: **T-065 — Categorias (Fase F5)**.
+**Fases 0 a F3 concluídas (2026-10-02)**, exceto T-057/T-058 (BLOCKED por D1). Fase F4 entregue exceto T-064 (ajuste de saldo depende de transações, T-073). Fase F5 entregue (remapeamento ao arquivar fica com as transações). Próxima: **T-070 — Transações (Fase F6)**.
 
 ## Decisões que bloqueiam tarefas (ver `docs/ANALYSIS.md`)
 
@@ -132,9 +132,9 @@
 
 | ID | Phase | Task | Status | Dependencies | Files | Tests | Notes |
 |---|---|---|---|---|---|---|---|
-| T-065 | F5 | Domain/Application: `Category` (2 níveis, tipo, essencialidade, sistema), CRUD | TODO | T-042 | `Domain/Categories/*`, `Application/Categories/*` | Unit | FIN-035 |
-| T-066 | F5 | Seed de categorias padrão na criação do workspace | TODO | T-065, T-044 | `Application/Categories/DefaultCategories.cs` | Integração | FIN-034 |
-| T-067 | F5 | UI + API de categorias; arquivamento com remapeamento | TODO | T-066 | `Web/Components/Pages/Categories/*`, `Web/Api/V1/CategoriesEndpoints.cs` | bUnit + integração | FIN-036 |
+| T-065 | F5 | Domain/Application: `Category` (2 níveis, tipo, essencialidade, sistema), CRUD | DONE | T-042 | `Domain/Categories/*`, `Application/Categories/*` | Unit | DONE 2026-10-02 · FIN-035, BR-CAT-001..005/007. Sem exclusão: só arquivar (arquivar a principal arquiva as filhas; filha só volta com a mãe ativa). Tipo e posição na árvore não mudam. Gerenciar = Owner/Admin (matriz e API §8.6) |
+| T-066 | F5 | Seed de categorias padrão na criação do workspace | DONE | T-065, T-044 | `Application/Categories/DefaultCategories.cs` | Integração | DONE 2026-10-02 · FIN-034, catálogo da docs/09 §9 (16 grupos de despesa, 9 de receita e 4 de sistema) com chave estável. Criado na mesma transação do workspace (não pelo outbox: o espaço nunca fica sem categorias). `RestoreDefaultCategories` recria o que falta, idempotente; serve aos espaços criados antes do catálogo |
+| T-067 | F5 | UI + API de categorias; arquivamento com remapeamento | DONE | T-066 | `Web/Components/Pages/Categories/*`, `Web/Api/V1/CategoriesEndpoints.cs` | bUnit + integração | DONE 2026-10-02 (parcial) · `/categorias` com despesas/receitas, subcategorias, classe, arquivar/reativar e "criar sugeridas". API §8.6 + `restore-defaults`. **Remapeamento de lançamentos e mesclar (BR-CAT-006) ficam para a T-071**, quando houver transações para mover |
 
 ## Phase F6 — Transactions (EPIC-005 · FIN-025–FIN-031)
 
