@@ -1,0 +1,266 @@
+# IMPLEMENTATION PLAN — Controle de Execução
+
+> **Arquivo de controle entre sessões do Claude Code.** Leia após o `CLAUDE.md` no início de cada sessão.
+> Última atualização: 2026-10-01 · Responsável pela atualização: quem executar a tarefa.
+
+## Legenda de status
+
+| Status | Significado |
+|---|---|
+| `TODO` | Não iniciada |
+| `IN PROGRESS` | Em execução (no máximo **uma** tarefa por vez, salvo trabalho paralelo explícito) |
+| `BLOCKED` | Impedida — a coluna *Notes* deve dizer o motivo e a decisão/tarefa que desbloqueia |
+| `DONE` | Concluída segundo a Definition of Done do `CLAUDE.md` (código, migration, testes verdes, docs atualizadas) |
+
+## Regras de atualização
+
+1. Ao iniciar uma tarefa: mudar para `IN PROGRESS` e registrar a data em *Notes*.
+2. Ao concluir: mudar para `DONE` somente com `dotnet build` e `dotnet test` verdes; registrar em *Notes* a data e o(s) commit(s).
+3. Se surgir bloqueio: `BLOCKED` + motivo + referência (ex.: `D1`, `T-057`). Não pular silenciosamente para outra fase.
+4. Novas tarefas recebem o próximo ID livre dentro da faixa da fase; IDs nunca são reutilizados.
+5. Mudança de escopo ou decisão arquitetural → atualizar `docs/ANALYSIS.md`/ADR e citar aqui.
+6. Ordem de execução: respeitar *Dependencies*. Trabalhar verticalmente (um módulo completo por vez).
+7. Commits em Conventional Commits, pequenos, somente quando o usuário autorizar.
+
+## ▶ Próxima tarefa recomendada
+
+**T-010 — Criar a solução `FinancialApp.slnx` com os 4 projetos de `src/` e os 3 de `tests/`.** Em seguida T-011 → T-013 → T-017 → T-018.
+
+## Decisões que bloqueiam tarefas (ver `docs/ANALYSIS.md`)
+
+| Decisão | Bloqueia | Situação |
+|---|---|---|
+| D1 Gateway de pagamento | T-057, T-058, T-151 | Pendente |
+| D2 Unidade de cobrança | T-050 (premissa: por Workspace) | Proposta aceita provisoriamente |
+| D3 Licença Syncfusion | Deploy em produção (T-158) | Pendente — desenvolvimento local permitido (verificar termos de trial/community) |
+| D5 Jobs (Hangfire) | T-027 | Validar por spike na própria T-027 |
+| D7 Cloud | T-158 | Pendente |
+| D8 Provedor de e-mail | T-152 | Pendente — dev usa SMTP local |
+| D10 Plano Familiar | T-045 (limite de membros) | Proposta: 6 membros, mesmo preço |
+
+---
+
+## Phase D — Documentação inicial
+
+| ID | Phase | Task | Status | Dependencies | Files | Tests | Notes |
+|---|---|---|---|---|---|---|---|
+| T-001 | D | Análise do produto, lacunas e decisões | DONE | — | `docs/ANALYSIS.md` | — | 2026-10-01 |
+| T-002 | D | Memória do projeto | DONE | T-001 | `CLAUDE.md` | — | 2026-10-01 |
+| T-003 | D | Documentação de produto, arquitetura, domínio, banco, API, segurança, LGPD, billing, engines, testes, deploy, glossário, riscos, benchmark | DONE | T-001 | `docs/00-…30-*.md`, `README.md`, `ARCHITECTURE.md`, `CONTRIBUTING.md`, `SECURITY.md` | — | 2026-10-01 |
+| T-004 | D | ADRs iniciais | DONE | T-003 | `docs/adr/ADR-0xx-*.md`, `docs/28-adr-index.md` | — | 2026-10-01 |
+| T-005 | D | Roadmap, backlog e plano de implementação | DONE | T-003 | `docs/25-roadmap.md`, `docs/26-backlog.md`, `docs/IMPLEMENTATION-PLAN.md` | — | 2026-10-01 · 114 histórias |
+
+## Phase 0 — Fundação técnica (EPIC-024 · FIN-102, FIN-103, FIN-104, FIN-106)
+
+| ID | Phase | Task | Status | Dependencies | Files | Tests | Notes |
+|---|---|---|---|---|---|---|---|
+| T-010 | 0 | Criar solução `.slnx` com `FinancialApp.Domain`, `.Application`, `.Infrastructure`, `.Web` e `tests/FinancialApp.UnitTests`, `.IntegrationTests`, `.ArchitectureTests`; referências conforme `CLAUDE.md` §3 | TODO | — | `FinancialApp.slnx`, `src/*/*.csproj`, `tests/*/*.csproj` | `dotnet build` | FIN-102. Usar `dotnet new sln --format slnx` (validar flag no SDK 10.0.300) |
+| T-011 | 0 | `global.json` (SDK 10.0.300, `rollForward: latestFeature`), `Directory.Build.props` (net10.0, `Nullable=enable`, `ImplicitUsings`, `TreatWarningsAsErrors`, `AnalysisLevel=latest-recommended`), `Directory.Packages.props` (Central Package Management), `.editorconfig`, `.gitignore`, `.gitattributes` | TODO | T-010 | `global.json`, `Directory.Build.props`, `Directory.Packages.props`, `.editorconfig`, `.gitignore`, `.gitattributes` | `dotnet build` sem warnings | FIN-102. `.editorconfig` e `.gitignore` já existem (Phase D) — revisar/complementar, não recriar |
+| T-012 | 0 | `git init`, branch `main`, primeiro commit `chore: bootstrap solution` | TODO | T-011 | — | — | Requer autorização explícita do usuário |
+| T-013 | 0 | Docker Compose com `postgres:17` (volume nomeado, healthcheck) e `.env.example`; serviço `app` com profile opcional | TODO | T-010 | `docker-compose.yml`, `.env.example` | `docker compose up -d postgres` saudável | `docker-compose.yml` e `.env.example` já criados na Phase D (validados com `docker compose config`); falta o `src/FinancialApp.Web/Dockerfile` referenciado pelo serviço `app`. Mailpit (SMTP local) como profile `dev-tools` opcional — decidir em T-032 |
+| T-014 | 0 | Projeto Web como Blazor Web App, render mode Interactive Server global; páginas de Identity reservadas a Static SSR; layout base | TODO | T-010 | `src/FinancialApp.Web/Program.cs`, `Components/App.razor`, `Components/Routes.razor`, `Components/Layout/*` | Smoke test `WebApplicationFactory` (GET `/` = 200) | ADR-003 |
+| T-015 | 0 | Instalar Syncfusion Blazor (pacotes por componente), tema base, registro da licença via variável `SYNCFUSION_LICENSE_KEY` | TODO | T-014 | `Program.cs`, `Components/App.razor`, `Directory.Packages.props` | Página de demonstração renderiza `SfButton`/`SfGrid` | ADR-004. Consultar docs oficiais (Context7). Produção depende de D3 |
+| T-016 | 0 | Design System base: tokens CSS (cores, tipografia, espaçamentos), `AppShell` com `SfSidebar`, componentes `EmptyState`, `MoneyText`, `PageHeader`, `LoadingSkeleton` | TODO | T-015 | `src/FinancialApp.Web/Components/DesignSystem/*`, `wwwroot/css/tokens.css` | bUnit para `MoneyText` (formatação pt-BR) | Acessibilidade: contraste AA, foco visível |
+| T-017 | 0 | Building blocks de Domain: `Entity`, `AggregateRoot`, `IDomainEvent`, `IWorkspaceOwned`, `ISoftDeletable`, `IAuditable`, `Money`, `Rate` (fração + periodicidade), `YearMonth`, `Guard` | TODO | T-010 | `src/FinancialApp.Domain/Common/*` | `MoneyTests`, `RateTests`, `YearMonthTests` (arredondamento AwayFromZero, moedas diferentes) | Sem dependências externas |
+| T-018 | 0 | Building blocks de Application: `Result`, `Result<T>`, `Error`, `ErrorType`, `ICommandHandler`, `IQueryHandler`, decorator de validação (FluentValidation), `ICurrentUser`, `ITenantContext`, `IAuditService`, uso de `TimeProvider` | TODO | T-017 | `src/FinancialApp.Application/Common/*` | `ResultTests`, `ValidationDecoratorTests` | Sem MediatR (CLAUDE.md §2) |
+| T-019 | 0 | `AppDbContext` + Npgsql; convenções: snake_case, `decimal` → `numeric(19,4)`, `DateOnly` → `date`, `DateTimeOffset` → `timestamptz`, `xmin` como concurrency token, Guid v7; filtro global automático para `IWorkspaceOwned` e `ISoftDeletable` | TODO | T-018, T-013 | `src/FinancialApp.Infrastructure/Persistence/AppDbContext.cs`, `Persistence/Conventions/*`, `DependencyInjection.cs` | Teste de integração verifica tipos das colunas geradas | Validar pacote de snake_case compatível com EF Core 10 (NEEDS VALIDATION) |
+| T-020 | 0 | Tabelas transversais: `outbox_messages`, `audit_logs`, `data_protection_keys`; primeira migration `Initial` | TODO | T-019 | `Persistence/Migrations/*`, `Persistence/Configurations/*` | Migration aplica em container limpo | FIN-105, FIN-106 |
+| T-021 | 0 | Infra de testes de integração: fixture Testcontainers PostgreSQL, `WebApplicationFactory` customizada, `Respawn`/reset por teste, builders de dados | TODO | T-020 | `tests/FinancialApp.IntegrationTests/Infrastructure/*` | Teste "banco sobe e migra" | Exige Docker no CI |
+| T-022 | 0 | Testes de arquitetura: dependências entre camadas; proibição de `DateTime.Now/UtcNow`, `float`/`double` em propriedades monetárias, `IgnoreQueryFilters` fora da allowlist, referência ao `DbContext` em `Web/Components` | TODO | T-019 | `tests/FinancialApp.ArchitectureTests/*` | A própria suíte | Avaliar NetArchTest × ArchUnitNET (manutenção ativa) |
+| T-023 | 0 | Observabilidade: OpenTelemetry (traces, métricas, logs, exportador OTLP configurável), middleware de `CorrelationId`, redaction de dados sensíveis, `/health/live` e `/health/ready` (PostgreSQL) | TODO | T-014, T-019 | `src/FinancialApp.Web/Observability/*`, `Program.cs` | Teste: log de requisição sem campos sensíveis; health = Healthy | FIN-104 |
+| T-024 | 0 | API base: Minimal APIs com versionamento `/api/v1`, OpenAPI nativo, ProblemDetails, mapeamento `Result` → HTTP | TODO | T-018, T-014 | `src/FinancialApp.Web/Api/*` | Teste de mapeamento de cada `ErrorType` | ADR-011 (autenticação da API) |
+| T-025 | 0 | Baseline de segurança: HTTPS/HSTS, headers (CSP, X-Content-Type-Options, Referrer-Policy, frame-ancestors), antiforgery, Rate Limiter nativo, Data Protection com chaves no banco | TODO | T-020 | `src/FinancialApp.Web/Security/*` | Teste de presença dos headers | `11-security.md` |
+| T-026 | 0 | Outbox: gravação de eventos de domínio no `SaveChanges`, processador com retentativas, handlers idempotentes | TODO | T-020 | `Infrastructure/Outbox/*` | Integração: evento gravado na mesma transação; reprocessamento não duplica | FIN-106 |
+| T-027 | 0 | Spike + adoção de Hangfire com storage PostgreSQL (compatibilidade com .NET 10), dashboard protegido por `PlatformAdmin`; job de processamento do outbox | TODO | T-026 | `Infrastructure/Jobs/*` | Integração: job agendado executa | D5 / ADR-009. Se incompatível, fallback `BackgroundService` |
+| T-028 | 0 | Dockerfile multi-stage (usuário não root) | TODO | T-014 | `src/FinancialApp.Web/Dockerfile`, `.dockerignore` | `docker build` | — |
+| T-029 | 0 | CI GitHub Actions: restore, build, unit, integration (Testcontainers), architecture, `dotnet list package --vulnerable`, build da imagem | TODO | T-021, T-022, T-028 | `.github/workflows/ci.yml` | Pipeline verde | FIN-102 |
+
+## Phase F1 — Identity (EPIC-001 · FIN-001–FIN-007, FIN-091, FIN-105)
+
+| ID | Phase | Task | Status | Dependencies | Files | Tests | Notes |
+|---|---|---|---|---|---|---|---|
+| T-030 | F1 | `AuditLog` + `IAuditService` (imutável, sem dados sensíveis) | TODO | T-020 | `Domain/Auditing/*`, `Infrastructure/Auditing/*` | Unit + integração | FIN-105 |
+| T-031 | F1 | `ApplicationUser` + Identity stores no `AppDbContext` (schema `identity`), política de senha (12+, lista de senhas comuns), lockout 5/15 min, e-mail confirmado obrigatório | TODO | T-030 | `Infrastructure/Identity/*`, migration `Identity` | Integração: políticas aplicadas | — |
+| T-032 | F1 | `IEmailSender` + templates (Razor/HTML) pt-BR + adaptador SMTP local | TODO | T-031 | `Application/Abstractions/Email/*`, `Infrastructure/Email/*`, `Infrastructure/Email/Templates/*` | Unit: render de template | D8 adia provedor real |
+| T-033 | F1 | Cadastro (Static SSR) com aceite de termos e `ConsentRecord` | TODO | T-031, T-032 | `Web/Components/Account/Pages/Register.razor`, `Domain/Privacy/ConsentRecord.cs` | Integração: cadastro, e-mail duplicado neutro, consentimento gravado | FIN-001, FIN-091 |
+| T-034 | F1 | Verificação de e-mail + bloqueio de acesso sem confirmação | TODO | T-033 | `Web/Components/Account/Pages/ConfirmEmail.razor` | Integração: token expirado/reutilizado | FIN-002 |
+| T-035 | F1 | Login/logout, lockout, rate limiting por IP, AuditLog de sucesso/falha | TODO | T-034 | `Web/Components/Account/Pages/Login.razor` | Integração: bloqueio após 5 falhas; mensagem genérica | FIN-003 |
+| T-036 | F1 | Recuperação de senha + invalidação de sessões (security stamp) | TODO | T-035 | `Web/Components/Account/Pages/ForgotPassword.razor`, `ResetPassword.razor` | Integração | FIN-004 |
+| T-037 | F1 | 2FA TOTP + códigos de recuperação | TODO | T-035 | `Web/Components/Account/Pages/Manage/*` | Integração | FIN-005 |
+| T-038 | F1 | Alterar e-mail (confirmação no novo, aviso no antigo) e senha | TODO | T-035 | `Web/Components/Account/Pages/Manage/*` | Integração + AuditLog | FIN-007 |
+| T-039 | F1 | Revalidação periódica do circuito Blazor (`RevalidatingServerAuthenticationStateProvider`) | TODO | T-035 | `Web/Identity/*` | Integração | Base para FIN-006 e FIN-011 |
+
+## Phase F2 — Workspace e Tenant (EPIC-002 · FIN-008–FIN-012, FIN-103)
+
+| ID | Phase | Task | Status | Dependencies | Files | Tests | Notes |
+|---|---|---|---|---|---|---|---|
+| T-040 | F2 | Domain: `Workspace` (Individual/Family, fuso, moeda), `WorkspaceMember`, `WorkspaceRole`, `Invitation` | TODO | T-017 | `Domain/Workspaces/*` | Unit: invariantes (Owner único, Individual sem convites) | ADR-006 |
+| T-041 | F2 | `ITenantContext` (HTTP + circuito), preferência de workspace atual, revalidação de associação | TODO | T-040, T-039 | `Infrastructure/Tenancy/*`, `Web/Tenancy/*` | Integração: membro removido perde acesso | FIN-103 |
+| T-042 | F2 | Isolamento: global filter, `WorkspaceGuardInterceptor`, FKs compostas `(workspace_id, id)`, base `TenantIsolationTestBase` | TODO | T-041 | `Infrastructure/Persistence/Interceptors/*`, `tests/FinancialApp.IntegrationTests/Tenancy/*` | Leitura e gravação cruzadas rejeitadas | FIN-103 — obrigatório antes de qualquer entidade financeira |
+| T-043 | F2 | Políticas de autorização por papel (matriz RBAC de `11-security.md`) | TODO | T-041 | `Application/Authorization/*`, `Web/Authorization/*` | Unit por papel × operação | — |
+| T-044 | F2 | Fluxo "Escolha Individual/Familiar" + criação do workspace | TODO | T-042, T-034 | `Application/Workspaces/CreateWorkspace/*`, `Web/Components/Pages/Onboarding/ChooseWorkspaceType.razor` | Integração | FIN-008 |
+| T-045 | F2 | Convites: enviar, aceitar, revogar, expirar (7 dias), limite de membros | TODO | T-044, T-032 | `Application/Workspaces/Invitations/*`, `Web/Components/Pages/Workspace/Members.razor` | Integração: e-mail divergente, expirado, limite | FIN-009, FIN-010 · D10 |
+| T-046 | F2 | Gerenciar papéis e remover membros | TODO | T-045 | `Application/Workspaces/Members/*` | Integração + AuditLog | FIN-011 |
+| T-047 | F2 | Seletor de workspace | TODO | T-041 | `Web/Components/Layout/WorkspaceSwitcher.razor` | bUnit + integração | FIN-012 |
+| T-048 | F2 | Teste de arquitetura: toda entidade `IWorkspaceOwned` com filtro e configuração de FK composta | TODO | T-042 | `tests/FinancialApp.ArchitectureTests/TenancyRules.cs` | A própria suíte | — |
+
+## Phase F3 — Billing com FakePaymentGateway (EPIC-003 · FIN-014–FIN-020)
+
+| ID | Phase | Task | Status | Dependencies | Files | Tests | Notes |
+|---|---|---|---|---|---|---|---|
+| T-050 | F3 | Domain: `Subscription` (máquina de estados Trialing/Active/PastDue/Suspended/Canceled/Expired e datas), `Payment`, `PaymentEvent`, `StoredPaymentMethod` (brand, last4, validade) | TODO | T-040 | `Domain/Billing/*` | Unit: todas as transições válidas/ inválidas | ADR-007 · `13-subscription-billing.md` |
+| T-051 | F3 | Porta `IPaymentGateway` + `FakePaymentGateway` + componente de tokenização simulada | TODO | T-050 | `Application/Abstractions/Payments/*`, `Infrastructure/Payments/Fake/*` | Unit | Nenhum PAN/CVV trafega no servidor |
+| T-052 | F3 | Termos da assinatura + início do trial | TODO | T-051, T-044 | `Application/Billing/StartTrial/*`, `Web/Components/Pages/Billing/StartTrial.razor` | Integração | FIN-014, FIN-015 |
+| T-053 | F3 | Gate de acesso por estado da assinatura (completo / somente leitura / bloqueado) | TODO | T-052 | `Web/Authorization/SubscriptionAccessHandler.cs` | Integração por estado | — |
+| T-054 | F3 | Endpoint de webhook + inbox `payment_events` (único por provider+event id) + processamento assíncrono | TODO | T-052, T-027 | `Web/Api/Webhooks/*`, `Application/Billing/Webhooks/*` | Integração: duplicado, fora de ordem, assinatura inválida | FIN-016 |
+| T-055 | F3 | Jobs de dunning e e-mails de trial (7/3/1 dias) idempotentes | TODO | T-054 | `Infrastructure/Jobs/Billing/*` | Integração com `FakeTimeProvider` | FIN-019, FIN-020 |
+| T-056 | F3 | Página de assinatura: status, histórico, trocar cartão, cancelar | TODO | T-054 | `Web/Components/Pages/Billing/Subscription.razor` | bUnit + integração (Member não vê cobrança) | FIN-017, FIN-018 |
+| T-057 | F3 | Adaptador do gateway real (pesquisa em docs oficiais, sandbox) | BLOCKED | T-051 | `Infrastructure/Payments/<Provider>/*` | Contrato + sandbox | Bloqueado por D1. Não inventar endpoints |
+| T-058 | F3 | Validação E2E no sandbox: trial → cobrança → falha → dunning → suspensão → regularização | BLOCKED | T-057 | `tests/FinancialApp.IntegrationTests/Billing/Sandbox/*` | Manual + automatizado | Bloqueado por D1 |
+
+## Phase F4 — Accounts (EPIC-004 · FIN-021–FIN-024)
+
+| ID | Phase | Task | Status | Dependencies | Files | Tests | Notes |
+|---|---|---|---|---|---|---|---|
+| T-060 | F4 | Domain + Application: `Account` (tipos, saldo inicial, arquivamento), handlers CRUD, validadores, query de saldos | TODO | T-042, T-043 | `Domain/Accounts/*`, `Application/Accounts/*` | Unit | — |
+| T-061 | F4 | Infra: configuração EF, índices, migration `Accounts` | TODO | T-060 | `Infrastructure/Persistence/Configurations/AccountConfiguration.cs` | Integração + isolamento | — |
+| T-062 | F4 | UI: lista de contas, saldo consolidado, formulário em `SfDialog`, estado vazio | TODO | T-061, T-016 | `Web/Components/Pages/Accounts/*` | bUnit | FIN-021, FIN-022 |
+| T-063 | F4 | API `/api/v1/workspaces/{id}/accounts` + OpenAPI | TODO | T-061, T-024 | `Web/Api/V1/AccountsEndpoints.cs` | Integração: 403 por papel, 404 cross-tenant | — |
+| T-064 | F4 | Ajuste de saldo e arquivamento | TODO | T-073 | `Application/Accounts/AdjustBalance/*` | Integração | FIN-023, FIN-024 (depende de transações) |
+
+## Phase F5 — Categories (EPIC-006 · FIN-034–FIN-036)
+
+| ID | Phase | Task | Status | Dependencies | Files | Tests | Notes |
+|---|---|---|---|---|---|---|---|
+| T-065 | F5 | Domain/Application: `Category` (2 níveis, tipo, essencialidade, sistema), CRUD | TODO | T-042 | `Domain/Categories/*`, `Application/Categories/*` | Unit | FIN-035 |
+| T-066 | F5 | Seed de categorias padrão na criação do workspace | TODO | T-065, T-044 | `Application/Categories/DefaultCategories.cs` | Integração | FIN-034 |
+| T-067 | F5 | UI + API de categorias; arquivamento com remapeamento | TODO | T-066 | `Web/Components/Pages/Categories/*`, `Web/Api/V1/CategoriesEndpoints.cs` | bUnit + integração | FIN-036 |
+
+## Phase F6 — Transactions (EPIC-005 · FIN-025–FIN-031)
+
+| ID | Phase | Task | Status | Dependencies | Files | Tests | Notes |
+|---|---|---|---|---|---|---|---|
+| T-070 | F6 | Domain: `Transaction` (Income/Expense/Transfer/CardPayment, status, competência, `CreatedByUserId`, soft delete), `Tag` | TODO | T-060, T-065 | `Domain/Transactions/*` | Unit: invariantes, `Overdue` derivado | `06-business-rules.md` |
+| T-071 | F6 | Application: criar/editar/excluir/pagar receita e despesa; transferência com `TransferGroupId` | TODO | T-070 | `Application/Transactions/*` | Unit + integração | FIN-025–FIN-028 |
+| T-072 | F6 | Infra: configuração, índices (`workspace_id, competence_date`), migration | TODO | T-071 | `Infrastructure/Persistence/Configurations/TransactionConfiguration.cs` | Integração + isolamento + concorrência (`xmin`) | — |
+| T-073 | F6 | Query de saldos de contas (atual × previsto) | TODO | T-072 | `Application/Accounts/GetBalances/*` | Integração com fixture FIN-022 | — |
+| T-074 | F6 | UI: lista com `SfGrid` (paginação/filtro server-side), formulário rápido, contas a pagar/receber | TODO | T-073 | `Web/Components/Pages/Transactions/*` | bUnit + Playwright smoke | FIN-029, FIN-030 |
+| T-075 | F6 | Tags e observações | TODO | T-074 | `Application/Tags/*` | Integração | FIN-031 |
+| T-076 | F6 | API de transações | TODO | T-072, T-024 | `Web/Api/V1/TransactionsEndpoints.cs` | Integração | — |
+
+## Phase F7 — Credit Cards, Installments, Invoices (EPIC-007 · FIN-037–FIN-042)
+
+| ID | Phase | Task | Status | Dependencies | Files | Tests | Notes |
+|---|---|---|---|---|---|---|---|
+| T-080 | F7 | `InstallmentEngine` puro (divisão, centavos na 1ª parcela, datas por fechamento/vencimento, último dia do mês) | TODO | T-017 | `Domain/Engines/Installments/*` | Unit com fixtures (R$ 100 em 3x; notebook 10x) | Engine determinístico |
+| T-081 | F7 | Domain: `CreditCard`, `CreditCardInvoice` (estados), `InstallmentPlan`; regra de atribuição de fatura | TODO | T-080, T-070 | `Domain/CreditCards/*` | Unit: compra antes/depois do fechamento | — |
+| T-082 | F7 | Application + Infra: compra à vista/parcelada, faturas sob demanda, migration | TODO | T-081 | `Application/CreditCards/*`, `Infrastructure/Persistence/Configurations/CreditCard*.cs` | Integração + isolamento | FIN-037–FIN-039 |
+| T-083 | F7 | Pagamento de fatura (`CardPayment`, total/parcial) sem dupla contagem; limite disponível | TODO | T-082 | `Application/CreditCards/PayInvoice/*` | Integração: despesas do mês inalteradas após pagamento | FIN-041, FIN-042 |
+| T-084 | F7 | UI de cartões e faturas (atual + 12 próximas) + API | TODO | T-083 | `Web/Components/Pages/CreditCards/*`, `Web/Api/V1/CardsEndpoints.cs` | bUnit + integração | FIN-040 |
+
+## Phase F8 — Recurring (EPIC-009 · FIN-049–FIN-052)
+
+| ID | Phase | Task | Status | Dependencies | Files | Tests | Notes |
+|---|---|---|---|---|---|---|---|
+| T-085 | F8 | `RecurrenceEngine` puro (frequências, dia 31, fim por data/ocorrências) | TODO | T-017 | `Domain/Engines/Recurrence/*` | Unit extensivo | — |
+| T-086 | F8 | `RecurringTransaction` + handlers (criar, editar série "esta e seguintes", encerrar) | TODO | T-085, T-071 | `Domain/Recurring/*`, `Application/Recurring/*` | Unit + integração | FIN-049, FIN-051, FIN-052 |
+| T-087 | F8 | Job de materialização (30 dias) idempotente | TODO | T-086, T-027 | `Infrastructure/Jobs/Recurring/*` | Integração: executar 2x não duplica | FIN-050 |
+| T-088 | F8 | UI de recorrências | TODO | T-086 | `Web/Components/Pages/Recurring/*` | bUnit | — |
+
+## Phase F9 — Budget + Notificações in-app (EPIC-008, EPIC-017 · FIN-044–FIN-047, FIN-079)
+
+| ID | Phase | Task | Status | Dependencies | Files | Tests | Notes |
+|---|---|---|---|---|---|---|---|
+| T-090 | F9 | `BudgetEngine` puro (planejado, realizado por competência, restante, %, limiares) | TODO | T-017 | `Domain/Engines/Budget/*` | Unit | — |
+| T-091 | F9 | `Budget`/`BudgetItem` + handlers + copiar mês anterior + migration | TODO | T-090, T-072 | `Domain/Budgets/*`, `Application/Budgets/*` | Integração + isolamento | FIN-044, FIN-045, FIN-047 |
+| T-092 | F9 | `Notification` + central in-app | TODO | T-026 | `Domain/Notifications/*`, `Web/Components/Layout/NotificationCenter.razor` | Integração | FIN-079 |
+| T-093 | F9 | Alertas 70/80/90/100% (evento único por limiar/categoria/mês) | TODO | T-091, T-092 | `Application/Budgets/Alerts/*` | Integração | FIN-046 |
+| T-094 | F9 | UI de orçamento (`SfProgressBar` + rótulo textual) | TODO | T-091 | `Web/Components/Pages/Budgets/*` | bUnit | — |
+
+## Phase F10 — Dashboard (EPIC-027, EPIC-022 · FIN-112, FIN-095)
+
+| ID | Phase | Task | Status | Dependencies | Files | Tests | Notes |
+|---|---|---|---|---|---|---|---|
+| T-095 | F10 | Query agregada do dashboard (saldo, mês, próximas contas, faturas, orçamento) | TODO | T-073, T-084, T-091 | `Application/Dashboard/*` | Integração + teste de desempenho (5.000 transações, p95 < 1,5 s) | — |
+| T-096 | F10 | Checklist de primeiro acesso | TODO | T-095 | `Application/Onboarding/Checklist/*`, `Web/Components/Pages/Dashboard/OnboardingChecklist.razor` | Integração | FIN-095 |
+| T-097 | F10 | UI do dashboard (wireframe de `03-user-journeys.md`), estados vazios, `SfSkeleton` | TODO | T-095 | `Web/Components/Pages/Dashboard/*` | bUnit + Playwright | FIN-112 |
+| T-098 | F10 | **Marco MVP-α**: revisão de DoD, teste exploratório, convite a testadores | TODO | T-097, T-056, T-088, T-094 | — | Suíte completa verde | — |
+
+## Phase F11 — Cash Flow básico (EPIC-012 · FIN-064–FIN-066, FIN-113)
+
+| ID | Phase | Task | Status | Dependencies | Files | Tests | Notes |
+|---|---|---|---|---|---|---|---|
+| T-100 | F11 | `CashFlowEngine` puro: eventos (pendentes, recorrências virtuais, faturas, parcelas de dívidas), saldo diário, `FutureCashDeficit`, trilha de explicação | TODO | T-085, T-080 | `Domain/Engines/CashFlow/*` | Unit com fixtures de `16-cashflow-engine.md` | — |
+| T-101 | F11 | Montagem dos inputs (Application) a partir do workspace | TODO | T-100, T-087, T-084 | `Application/CashFlow/*` | Integração | — |
+| T-102 | F11 | UI: gráfico de saldo projetado (`SfChart`), alerta de déficit, "Como chegamos nesse resultado?" | TODO | T-101 | `Web/Components/Pages/CashFlow/*` | bUnit | FIN-064–FIN-066 |
+| T-103 | F11 | Previsão de fechamento do mês no dashboard + notificação de déficit | TODO | T-101, T-092 | `Application/Dashboard/*` | Integração | FIN-113 |
+
+## Phase F12 — Debts + Avalanche/Snowball (EPIC-010, EPIC-011 · FIN-053–FIN-058)
+
+| ID | Phase | Task | Status | Dependencies | Files | Tests | Notes |
+|---|---|---|---|---|---|---|---|
+| T-105 | F12 | Domain: `Debt`, `DebtPayment` (amortização × juros), atraso derivado, `DebtPaidOff` | TODO | T-071 | `Domain/Debts/*` | Unit | — |
+| T-106 | F12 | Application + Infra + migration + UI de dívidas e visão consolidada | TODO | T-105 | `Application/Debts/*`, `Web/Components/Pages/Debts/*` | Integração + isolamento + AuditLog | FIN-053–FIN-056 |
+| T-107 | F12 | `DebtEngine` puro: simulação mensal Avalanche e Snowball, mínimos, aporte extra, premissas, `EngineVersion` | TODO | T-017 | `Domain/Engines/Debt/*` | Unit com fixtures DEBT-01/DEBT-02 de `23-testing-strategy.md` | — |
+| T-108 | F12 | UI de comparação de estratégias (`SfChart`, tabela acessível) + simulação de aporte extra | TODO | T-106, T-107 | `Web/Components/Pages/Debts/Planner/*` | bUnit | FIN-057, FIN-058 |
+| T-109 | F12 | Parcelas de dívidas integradas ao `CashFlowEngine` | TODO | T-106, T-100 | `Application/CashFlow/*` | Integração | — |
+
+## Phase F13 — Onboarding + Diagnóstico v0 (EPIC-022 · FIN-094, FIN-096)
+
+| ID | Phase | Task | Status | Dependencies | Files | Tests | Notes |
+|---|---|---|---|---|---|---|---|
+| T-110 | F13 | Wizard de perfil financeiro (etapas retomáveis, cria registros reais) | TODO | T-062, T-084, T-086, T-106 | `Application/Onboarding/*`, `Web/Components/Pages/Onboarding/*` | Integração + Playwright | FIN-094 |
+| T-111 | F13 | Diagnóstico v0 (4 indicadores, faixas, explicação, ações) | TODO | T-101, T-106 | `Domain/Engines/Health/DiagnosticV0/*`, `Application/Onboarding/Diagnostic/*` | Unit com fixture §51 (margem R$ 100) | FIN-096 |
+
+## Phase F14 — Imports OFX/CSV (EPIC-023 · FIN-097–FIN-100)
+
+| ID | Phase | Task | Status | Dependencies | Files | Tests | Notes |
+|---|---|---|---|---|---|---|---|
+| T-115 | F14 | Parsers OFX e CSV (encoding, delimitador, decimal pt-BR) com limites de tamanho | TODO | T-071 | `Infrastructure/Imports/Parsers/*` | Unit com arquivos de exemplo anonimizados | Avaliar biblioteca OFX × parser próprio |
+| T-116 | F14 | `ImportBatch` + fluxo upload → preview → confirmação → desfazer | TODO | T-115 | `Domain/Imports/*`, `Application/Imports/*` | Integração | FIN-097, FIN-098 |
+| T-117 | F14 | Detecção de duplicados (FITID + heurística) | TODO | T-116 | `Domain/Engines/Imports/DuplicateDetector.cs` | Unit | FIN-099 |
+| T-118 | F14 | `TransactionCategorizationEngine` (normalização de comerciante, regras, histórico) + regras a partir de correções | TODO | T-116 | `Domain/Engines/Categorization/*`, `Application/Categorization/*` | Unit + integração | FIN-100 |
+| T-119 | F14 | UI de importação (`SfUploader`, `SfGrid` de revisão) | TODO | T-117, T-118 | `Web/Components/Pages/Imports/*` | Playwright | — |
+
+## Phase F15 — Hardening e lançamento MVP-β (EPIC-020, EPIC-021, EPIC-003)
+
+| ID | Phase | Task | Status | Dependencies | Files | Tests | Notes |
+|---|---|---|---|---|---|---|---|
+| T-150 | F15 | Área `/admin`: `PlatformAdmin`/`PlatformSupport`, 2FA obrigatório, usuários/workspaces/assinaturas sem dados financeiros, monitor de webhooks | TODO | T-054, T-037 | `Web/Components/Admin/*`, `Application/Admin/*` | Integração: admin não acessa dados financeiros | FIN-087, FIN-088 |
+| T-151 | F15 | Ativar gateway real em staging | BLOCKED | T-057, T-058 | — | Sandbox | D1 |
+| T-152 | F15 | Provedor de e-mail real | BLOCKED | T-032 | `Infrastructure/Email/<Provider>/*` | Integração | D8 |
+| T-153 | F15 | Feature flags com filtro por workspace | TODO | T-041 | `Infrastructure/FeatureFlags/*` | Integração | FIN-089 |
+| T-154 | F15 | Métricas de produto (eventos sem dados financeiros) e de negócio (MRR, churn, falhas) | TODO | T-054 | `Application/Analytics/*` | Unit | FIN-090 |
+| T-155 | F15 | LGPD: exportar meus dados (job + link temporário) | TODO | T-027 | `Application/Privacy/ExportMyData/*` | Integração | FIN-092 |
+| T-156 | F15 | LGPD: excluir minha conta (carência, anonimização, retenção legal) | TODO | T-155, T-056 | `Application/Privacy/DeleteMyAccount/*` | Integração | FIN-093 · NEEDS LEGAL VALIDATION |
+| T-157 | F15 | Encerrar todas as sessões | TODO | T-039 | `Web/Components/Account/Pages/Manage/Sessions.razor` | Integração | FIN-006 |
+| T-158 | F15 | Ambientes staging/produção, deploy automatizado, backups e restore testado | BLOCKED | T-029 | `.github/workflows/deploy.yml`, `docs/24-deployment.md` | Restore drill | D7, D3 |
+| T-159 | F15 | Revisão de segurança (OWASP ASVS L1), revisão de logs sensíveis, textos jurídicos | TODO | T-150–T-157 | `docs/11-security.md` | Checklist | Gate G1 |
+| T-160 | F15 | **Marco MVP-β**: lançamento controlado | TODO | T-159, T-151, T-158 | — | E2E completo | — |
+
+## Phase V1 — Planejamento completo (nível alto; detalhar ao iniciar)
+
+| ID | Phase | Task | Status | Dependencies | Files | Tests | Notes |
+|---|---|---|---|---|---|---|---|
+| T-200 | V1 | Estratégias liberação de fluxo, personalizada, aporte pontual; `DebtPlan` salvo e acompanhamento | TODO | T-107 | `Domain/Engines/Debt/*`, `Application/DebtPlans/*` | Unit + integração | FIN-059–FIN-062 |
+| T-201 | V1 | `FinancialHealthEngine` (8 indicadores) + `FinancialSnapshot` mensal (job) | TODO | T-111 | `Domain/Engines/Health/*` | Unit com metodologia de `18-financial-health.md` | FIN-070, FIN-071 |
+| T-202 | V1 | Metas e contribuições | TODO | T-071 | `Domain/Goals/*` | Unit + integração | FIN-068, FIN-069 |
+| T-203 | V1 | Reserva de emergência, ativos/passivos, patrimônio líquido e evolução | TODO | T-201, T-202 | `Domain/NetWorth/*` | Unit + integração | FIN-109–FIN-111 |
+| T-204 | V1 | Plano de Recuperação Financeira + modo recuperação no dashboard | TODO | T-200, T-201, T-203 | `Domain/Engines/Recovery/*` | Unit por etapa | FIN-063, FIN-114 · Gate G2 |
+| T-205 | V1 | Projeção 6/12 meses | TODO | T-100 | `Domain/Engines/CashFlow/*` | Unit | FIN-067 |
+| T-206 | V1 | "Posso comprar?" e comparação de cenários | TODO | T-205, T-200 | `Domain/Engines/Simulation/*` | Unit | FIN-107, FIN-108 |
+| T-207 | V1 | `FinancialInsightEngine` básico (variação por categoria, assinaturas) | TODO | T-118, T-201 | `Domain/Engines/Insights/*` | Unit: nenhum número inventado | FIN-073, FIN-074 |
+| T-208 | V1 | Relatórios essenciais e avançados | TODO | T-203 | `Application/Reports/*` | Integração | FIN-076, FIN-077 |
+| T-209 | V1 | Preferências de notificação e e-mails de alertas | TODO | T-152 | `Domain/Notifications/*` | Integração | FIN-080, FIN-081 |
+| T-210 | V1 | Score consolidado versionado | TODO | T-201 | `Domain/Engines/Health/Score/*` | Unit | FIN-072 |
+| T-211 | V1 | Anexos, divisão de transação, orçamento por subcategoria, antecipação de parcelas, Excel, transferência de propriedade | TODO | T-160 | diversos | — | FIN-013, FIN-032, FIN-033, FIN-043, FIN-048, FIN-101 |
+
+## Phase V2 — Conectividade e inteligência (nível alto)
+
+| ID | Phase | Task | Status | Dependencies | Files | Tests | Notes |
+|---|---|---|---|---|---|---|---|
+| T-300 | V2 | `IBankConnectionProvider` + adaptador de provedor Open Finance, consentimentos, sync assíncrona, revogação | TODO | T-116 | `Application/Abstractions/OpenFinance/*`, `Infrastructure/OpenFinance/*` | Contrato + integração | FIN-082–FIN-084 · Gate G3 · NEEDS VALIDATION |
+| T-301 | V2 | `IFinancialAssistant` com ferramentas que chamam queries/engines; validação de que números vêm do engine | TODO | T-201, T-207 | `Application/Assistant/*`, `Infrastructure/AI/*` | Testes de fidelidade numérica | FIN-085, FIN-086 |
+| T-302 | V2 | Insights avançados | TODO | T-207 | `Domain/Engines/Insights/*` | Unit | FIN-075 |
+| T-303 | V2 | Família avançada (responsáveis, visão por membro, rateio) | TODO | T-160 | `Domain/Workspaces/*` | Integração | Flag `FamilySharing` |
+| T-304 | V2 | Exportação CSV/Excel/PDF | TODO | T-208 | `Application/Reports/Export/*` | Integração + autorização | FIN-078 |
