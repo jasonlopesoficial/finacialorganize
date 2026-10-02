@@ -1,4 +1,3 @@
-using FinancialApp.Application;
 using FinancialApp.Application.Common.Messaging;
 using FinancialApp.Domain.Common;
 using FluentValidation;
@@ -49,13 +48,8 @@ public sealed class ValidationDecoratorTests
         result.Error.ShouldBeOfType<ValidationError>();
     }
 
-    private static ServiceProvider BuildProvider()
-    {
-        var services = new ServiceCollection();
-        services.AddSingleton<CallCounter>();
-        services.AddApplication(typeof(ValidationDecoratorTests).Assembly);
-        return services.BuildServiceProvider(new ServiceProviderOptions { ValidateScopes = true, ValidateOnBuild = true });
-    }
+    private static ServiceProvider BuildProvider() =>
+        new HandlerTestHost(services => services.AddSingleton<CallCounter>()).Provider;
 
     public sealed class CallCounter
     {

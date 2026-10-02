@@ -24,7 +24,7 @@
 
 ## ▶ Próxima tarefa recomendada
 
-**Fase 0 concluída (2026-10-01).** Próxima: **T-041 — Resolução do workspace atual (`ITenantContext`) e revalidação de associação** (Fase F2). Antes de F1, revisar a seção "Decisões que bloqueiam tarefas".
+**Fase 0 concluída (2026-10-01).** Próxima: **T-044 — Escolha Individual/Familiar e criação do workspace** (Fase F2). T-042 (isolamento) segue junto, com as entidades de tenancy. Antes de F1, revisar a seção "Decisões que bloqueiam tarefas".
 
 ## Decisões que bloqueiam tarefas (ver `docs/ANALYSIS.md`)
 
@@ -95,9 +95,9 @@
 | ID | Phase | Task | Status | Dependencies | Files | Tests | Notes |
 |---|---|---|---|---|---|---|---|
 | T-040 | F2 | Domain: `Workspace` (Individual/Family, fuso, moeda), `WorkspaceMember`, `WorkspaceRole`, `Invitation` | DONE | T-017 | `Domain/Workspaces/*` | Unit: invariantes (Owner único, Individual sem convites) | DONE 2026-10-02 · `Workspace` (agregado com membros), `WorkspaceMember` e `Invitation` (IWorkspaceOwned), regras BR-WS/BR-MEM/BR-INV; schema `tenancy` com Owner único, convite pendente único e hash único como constraints. Eventos `WorkspaceCreated`/`WorkspaceMemberRemoved` com `IWorkspaceEvent` (corrige outbox sem workspace para agregados que não são IWorkspaceOwned). Interceptor do outbox agora testado com agregado real (pendência da T-026) |
-| T-041 | F2 | `ITenantContext` (HTTP + circuito), preferência de workspace atual, revalidação de associação | TODO | T-040, T-039 | `Infrastructure/Tenancy/*`, `Web/Tenancy/*` | Integração: membro removido perde acesso | FIN-103 |
+| T-041 | F2 | `ITenantContext` (HTTP + circuito), preferência de workspace atual, revalidação de associação | DONE | T-040, T-039 | `Infrastructure/Tenancy/*`, `Web/Tenancy/*` | Integração: membro removido perde acesso | DONE 2026-10-02 · `WorkspaceSelector` (preferência `LastWorkspaceId` revalidada contra associação ativa), `TenantResolutionMiddleware` (HTTP) e `TenantCircuitHandler` (circuito), `GET /api/v1/me/context`. `IWorkspaceDirectory` é o único código que ignora o filtro de tenant (allowlist). Membro removido nunca é selecionado (testado) |
 | T-042 | F2 | Isolamento: global filter, `WorkspaceGuardInterceptor`, FKs compostas `(workspace_id, id)`, base `TenantIsolationTestBase` | TODO | T-041 | `Infrastructure/Persistence/Interceptors/*`, `tests/FinancialApp.IntegrationTests/Tenancy/*` | Leitura e gravação cruzadas rejeitadas | FIN-103 — obrigatório antes de qualquer entidade financeira |
-| T-043 | F2 | Políticas de autorização por papel (matriz RBAC de `11-security.md`) | TODO | T-041 | `Application/Authorization/*`, `Web/Authorization/*` | Unit por papel × operação | — |
+| T-043 | F2 | Políticas de autorização por papel (matriz RBAC de `11-security.md`) | DONE | T-041 | `Application/Authorization/*`, `Web/Authorization/*` | Unit por papel × operação | DONE 2026-10-02 · `Permission` + `RolePermissions` (matriz de 06-business-rules) + `[RequiresPermission]` nos casos de uso; decorator de autorização (antes da validação) consulta o papel no banco a cada operação, então remoção vale imediatamente. Regras finas (BR-MEM-008) ficam nos handlers |
 | T-044 | F2 | Fluxo "Escolha Individual/Familiar" + criação do workspace | TODO | T-042, T-034 | `Application/Workspaces/CreateWorkspace/*`, `Web/Components/Pages/Onboarding/ChooseWorkspaceType.razor` | Integração | FIN-008 |
 | T-045 | F2 | Convites: enviar, aceitar, revogar, expirar (7 dias), limite de membros | TODO | T-044, T-032 | `Application/Workspaces/Invitations/*`, `Web/Components/Pages/Workspace/Members.razor` | Integração: e-mail divergente, expirado, limite | FIN-009, FIN-010 · D10 |
 | T-046 | F2 | Gerenciar papéis e remover membros | TODO | T-045 | `Application/Workspaces/Members/*` | Integração + AuditLog | FIN-011 |

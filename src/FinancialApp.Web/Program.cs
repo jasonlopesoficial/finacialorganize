@@ -10,6 +10,8 @@ using FinancialApp.Web.Identity;
 using FinancialApp.Web.Jobs;
 using FinancialApp.Web.Observability;
 using FinancialApp.Web.Security;
+using FinancialApp.Web.Tenancy;
+using Microsoft.AspNetCore.Components.Server.Circuits;
 using Microsoft.AspNetCore.Localization;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection.Extensions;
@@ -34,6 +36,9 @@ builder.Services.AddScoped<LoginService>();
 builder.Services.AddScoped<PasswordRecoveryService>();
 builder.Services.AddScoped<TwoFactorService>();
 builder.Services.AddScoped<AccountSettingsService>();
+builder.Services.AddScoped<CurrentWorkspace>();
+builder.Services.AddScoped<WorkspaceSelector>();
+builder.Services.TryAddEnumerable(ServiceDescriptor.Scoped<CircuitHandler, TenantCircuitHandler>());
 builder.Services.AddScoped<FinancialApp.Web.Components.Account.IdentityRedirectManager>();
 
 builder.Services.AddRazorComponents()
@@ -78,11 +83,12 @@ app.UseHttpsRedirection();
 
 app.UseAuthentication();
 app.UseAuthorization();
+app.UseMiddleware<TenantResolutionMiddleware>();
 app.UseRateLimiter();
 app.UseAntiforgery();
 
 app.MapHealthEndpoints();
-app.MapApi();
+app.MapApi().MapTenancyEndpoints();
 app.MapJobs();
 app.MapStaticAssets();
 app.MapAccountEndpoints();

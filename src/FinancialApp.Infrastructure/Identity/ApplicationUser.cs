@@ -16,4 +16,7 @@ public sealed class ApplicationUser : IdentityUser<Guid>
     public string FullName { get; set; } = string.Empty;
 
     public DateTimeOffset CreatedAt { get; set; }
+
+    /// <summary>Último workspace usado: o login leva direto a ele (FIN-003). Revalidado contra a associação a cada uso.</summary>
+    public Guid? LastWorkspaceId { get; set; }
 }

@@ -10,8 +10,11 @@ namespace FinancialApp.ArchitectureTests;
 /// </summary>
 public sealed class ForbiddenUsageTests
 {
-    /// <summary>Tipos autorizados a chamar <c>IgnoreQueryFilters</c> (somente o filtro SoftDelete, nunca o Tenant).</summary>
-    private static readonly HashSet<string> IgnoreQueryFiltersAllowlist = [];
+    /// <summary>
+    /// Tipos autorizados a chamar <c>IgnoreQueryFilters</c>. <c>WorkspaceDirectory</c> é o único que ignora o filtro de
+    /// tenant (consultas por natureza entre workspaces, sempre restritas ao usuário ou ao token).
+    /// </summary>
+    private static readonly HashSet<string> IgnoreQueryFiltersAllowlist = ["FinancialApp.Infrastructure.Tenancy.WorkspaceDirectory"];
 
     [Fact]
     public void System_clock_is_never_read_directly()
@@ -36,7 +39,8 @@ public sealed class ForbiddenUsageTests
         var violations = FindCalls(
                 Assemblies.Production,
                 call => call.Name == "IgnoreQueryFilters" && call.DeclaringType.Name == "EntityFrameworkQueryableExtensions")
-            .Where(v => !IgnoreQueryFiltersAllowlist.Contains(v.Split("::")[0]))
+            // Métodos async viram tipos aninhados (Tipo/<Metodo>d__N): compara pelo tipo externo.
+            .Where(v => !IgnoreQueryFiltersAllowlist.Contains(v.Split("::")[0].Split('/')[0]))
             .ToList();
 
         violations.ShouldBeEmpty("IgnoreQueryFilters fora da allowlist quebra o isolamento de tenant. Violações: " + string.Join("; ", violations));
