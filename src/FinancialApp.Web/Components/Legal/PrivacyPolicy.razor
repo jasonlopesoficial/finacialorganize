@@ -1,0 +1,17 @@
+@page "/legal/privacidade"
+@inject IOptions<LegalDocumentsOptions> Legal
+
+<PageTitle>Política de Privacidade · FinancialApp</PageTitle>
+
+<h1>Política de Privacidade</h1>
+<p class="field-hint">Versão @Legal.Value.PrivacyPolicyVersion</p>
+<LegalDraftNotice />
+
+<p>Esta política descreverá como os dados pessoais são tratados, conforme a Lei 13.709/2018 (LGPD). O texto definitivo depende de validação jurídica.</p>
+<p>Pontos que o texto final precisa cobrir (ver <code>docs/12-lgpd.md</code>):</p>
+<ul>
+    <li>Dados coletados, finalidades e bases legais.</li>
+    <li>Compartilhamento com operadores (pagamentos, e-mail, hospedagem) e transferência internacional, se houver.</li>
+    <li>Prazos de retenção, exportação e exclusão de dados, revogação de consentimentos.</li>
+    <li>Contato do encarregado (DPO) e canal para exercício de direitos do titular.</li>
+</ul>

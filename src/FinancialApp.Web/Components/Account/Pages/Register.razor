@@ -1,0 +1,124 @@
+@page "/Account/Register"
+@using FinancialApp.Web.Identity
+@using FinancialApp.Web.Security
+@using Microsoft.AspNetCore.RateLimiting
+@attribute [EnableRateLimiting(RateLimitPolicies.AuthRegister)]
+@inject RegistrationService Registration
+@inject NavigationManager NavigationManager
+@inject IdentityRedirectManager RedirectManager
+
+<PageTitle>Criar conta · FinancialApp</PageTitle>
+
+<h1>Criar sua conta</h1>
+<p class="page-intro">Comece grátis por 30 dias. Você vai organizar suas contas, cartões e dívidas em um só lugar.</p>
+
+@if (_errors.Count > 0)
+{
+    <div class="status-message status-message--error" role="alert">
+        <strong>Atenção:</strong>
+        <ul>
+            @foreach (var error in _errors)
+            {
+                <li>@error</li>
+            }
+        </ul>
+    </div>
+}
+
+<EditForm Model="Input" method="post" OnValidSubmit="RegisterUserAsync" FormName="register" class="form-stack" novalidate>
+    <DataAnnotationsValidator />
+
+    <div class="form-field">
+        <label for="full-name">Nome completo</label>
+        <InputText id="full-name" @bind-Value="Input.FullName" autocomplete="name" aria-required="true" />
+        <ValidationMessage For="() => Input.FullName" />
+    </div>
+
+    <div class="form-field">
+        <label for="email">E-mail</label>
+        <InputText id="email" type="email" @bind-Value="Input.Email" autocomplete="username" aria-required="true" />
+        <ValidationMessage For="() => Input.Email" />
+    </div>
+
+    <div class="form-field">
+        <label for="password">Senha</label>
+        <InputText id="password" type="password" @bind-Value="Input.Password" autocomplete="new-password" aria-required="true" aria-describedby="password-hint" />
+        <span id="password-hint" class="field-hint">Use pelo menos 12 caracteres. Uma frase fácil de lembrar funciona bem.</span>
+        <ValidationMessage For="() => Input.Password" />
+    </div>
+
+    <div class="form-field">
+        <label for="confirm-password">Confirme a senha</label>
+        <InputText id="confirm-password" type="password" @bind-Value="Input.ConfirmPassword" autocomplete="new-password" aria-required="true" />
+        <ValidationMessage For="() => Input.ConfirmPassword" />
+    </div>
+
+    <div class="form-field">
+        <div class="checkbox-field">
+            <InputCheckbox id="accept-terms" @bind-Value="Input.AcceptTerms" aria-required="true" />
+            <label for="accept-terms">
+                Li e aceito os <a href="legal/termos" target="_blank">Termos de Uso</a> e a
+                <a href="legal/privacidade" target="_blank">Política de Privacidade</a>.
+            </label>
+        </div>
+        <ValidationMessage For="() => Input.AcceptTerms" />
+    </div>
+
+    <button type="submit" class="btn btn--primary btn--block">Criar conta</button>
+</EditForm>
+
+<div class="account-links">
+    <span>Já tem conta? <a href="Account/Login">Entrar</a></span>
+</div>
+
+@code {
+    private List<string> _errors = [];
+
+    [SupplyParameterFromForm]
+    private InputModel Input { get; set; } = default!;
+
+    protected override void OnInitialized() => Input ??= new();
+
+    private async Task RegisterUserAsync()
+    {
+        var links = new RegistrationLinks(
+            (userId, code) => NavigationManager.GetUriWithQueryParameters(
+                NavigationManager.ToAbsoluteUri("Account/ConfirmEmail").AbsoluteUri,
+                new Dictionary<string, object?> { ["userId"] = userId, ["code"] = code }),
+            NavigationManager.ToAbsoluteUri("Account/Login").AbsoluteUri,
+            NavigationManager.ToAbsoluteUri("Account/ForgotPassword").AbsoluteUri);
+
+        var outcome = await Registration.RegisterAsync(
+            new RegistrationRequest(Input.FullName, Input.Email, Input.Password), links, CancellationToken.None);
+
+        if (outcome.Status == RegistrationStatus.Rejected)
+        {
+            _errors = outcome.Errors.ToList();
+            return;
+        }
+
+        RedirectManager.RedirectTo("Account/RegisterConfirmation", new() { ["email"] = Input.Email.Trim() });
+    }
+
+    private sealed class InputModel
+    {
+        [Required(ErrorMessage = "Informe seu nome.")]
+        [StringLength(120, MinimumLength = 2, ErrorMessage = "O nome deve ter entre 2 e 120 caracteres.")]
+        public string FullName { get; set; } = string.Empty;
+
+        [Required(ErrorMessage = "Informe seu e-mail.")]
+        [EmailAddress(ErrorMessage = "Informe um e-mail válido.")]
+        [StringLength(254, ErrorMessage = "E-mail muito longo.")]
+        public string Email { get; set; } = string.Empty;
+
+        [Required(ErrorMessage = "Informe uma senha.")]
+        [StringLength(128, MinimumLength = 12, ErrorMessage = "A senha deve ter entre 12 e 128 caracteres.")]
+        public string Password { get; set; } = string.Empty;
+
+        [Compare(nameof(Password), ErrorMessage = "As senhas não conferem.")]
+        public string ConfirmPassword { get; set; } = string.Empty;
+
+        [Range(typeof(bool), "true", "true", ErrorMessage = "Para criar a conta, aceite os Termos de Uso e a Política de Privacidade.")]
+        public bool AcceptTerms { get; set; }
+    }
+}

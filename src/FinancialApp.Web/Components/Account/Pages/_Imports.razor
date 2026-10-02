@@ -1,0 +1,7 @@
+@* Páginas de conta: Static SSR (cookies de autenticação exigem HttpContext), layout próprio, acesso anônimo. *@
+@using System.ComponentModel.DataAnnotations
+@using Microsoft.AspNetCore.Identity
+@using FinancialApp.Infrastructure.Identity
+@attribute [ExcludeFromInteractiveRouting]
+@attribute [AllowAnonymous]
+@layout AccountLayout

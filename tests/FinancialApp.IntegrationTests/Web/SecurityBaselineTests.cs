@@ -16,6 +16,7 @@ public sealed class SecurityBaselineTests(PostgresFixture db) : IAsyncLifetime
 
     [Theory]
     [InlineData("/")]
+    [InlineData("/Account/Register")]
     [InlineData("/api/v1/meta")]
     public async Task Responses_carry_security_headers(string path)
     {
@@ -34,7 +35,7 @@ public sealed class SecurityBaselineTests(PostgresFixture db) : IAsyncLifetime
     {
         var client = _factory.CreateClient();
 
-        var response = await client.GetAsync(new Uri("https://localhost/"), TestContext.Current.CancellationToken);
+        var response = await client.GetAsync(new Uri("https://localhost/Account/Register"), TestContext.Current.CancellationToken);
         var html = await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken);
 
         var policy = response.Headers.GetValues("Content-Security-Policy-Report-Only").Single();

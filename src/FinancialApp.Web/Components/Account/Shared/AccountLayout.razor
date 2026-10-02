@@ -1,0 +1,21 @@
+@inherits LayoutComponentBase
+
+@* Layout das telas de conta e documentos legais: cartão centralizado, sem menu do app. *@
+<a class="skip-link" href="#account-content">Pular para o conteúdo</a>
+
+<div class="account-shell">
+    <header class="account-brand">
+        <a href="">FinancialApp</a>
+        <span>Seu GPS financeiro</span>
+    </header>
+
+    <main id="account-content" class="account-card" tabindex="-1">
+        @Body
+    </main>
+
+    <footer class="account-footer">
+        <a href="legal/termos">Termos de Uso</a>
+        <span aria-hidden="true">·</span>
+        <a href="legal/privacidade">Política de Privacidade</a>
+    </footer>
+</div>

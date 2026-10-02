@@ -69,7 +69,8 @@ public static class SecurityExtensions
                     QueueLimit = 0,
                 }));
 
-            options.AddPolicy(RateLimitPolicies.AuthLogin, ctx => RateLimitPartition.GetSlidingWindowLimiter(
+            // Políticas de autenticação contam só envios (POST): abrir a página não consome tentativas.
+            options.AddPolicy(RateLimitPolicies.AuthLogin, ctx => PostOnly(ctx, () => RateLimitPartition.GetSlidingWindowLimiter(
                 IpKey(ctx),
                 _ => new SlidingWindowRateLimiterOptions
                 {
@@ -77,15 +78,15 @@ public static class SecurityExtensions
                     Window = TimeSpan.FromMinutes(1),
                     SegmentsPerWindow = 6,
                     QueueLimit = 0,
-                }));
+                })));
 
-            options.AddPolicy(RateLimitPolicies.AuthRegister, ctx => RateLimitPartition.GetFixedWindowLimiter(
+            options.AddPolicy(RateLimitPolicies.AuthRegister, ctx => PostOnly(ctx, () => RateLimitPartition.GetFixedWindowLimiter(
                 IpKey(ctx),
-                _ => new FixedWindowRateLimiterOptions { PermitLimit = 5, Window = TimeSpan.FromHours(1), QueueLimit = 0 }));
+                _ => new FixedWindowRateLimiterOptions { PermitLimit = 5, Window = TimeSpan.FromHours(1), QueueLimit = 0 })));
 
-            options.AddPolicy(RateLimitPolicies.AuthRecovery, ctx => RateLimitPartition.GetFixedWindowLimiter(
+            options.AddPolicy(RateLimitPolicies.AuthRecovery, ctx => PostOnly(ctx, () => RateLimitPartition.GetFixedWindowLimiter(
                 IpKey(ctx),
-                _ => new FixedWindowRateLimiterOptions { PermitLimit = 3, Window = TimeSpan.FromHours(1), QueueLimit = 0 }));
+                _ => new FixedWindowRateLimiterOptions { PermitLimit = 3, Window = TimeSpan.FromHours(1), QueueLimit = 0 })));
 
             options.AddPolicy(RateLimitPolicies.Webhooks, ctx => RateLimitPartition.GetTokenBucketLimiter(
                 IpKey(ctx),
@@ -106,6 +107,9 @@ public static class SecurityExtensions
         app.UseMiddleware<SecurityHeadersMiddleware>();
         return app;
     }
+
+    private static RateLimitPartition<string> PostOnly(HttpContext context, Func<RateLimitPartition<string>> limited) =>
+        HttpMethods.IsPost(context.Request.Method) ? limited() : RateLimitPartition.GetNoLimiter("get");
 
     /// <summary>Usuário autenticado quando houver (Fase F1); senão, IP. Atrás de proxy exige ForwardedHeaders (deploy).</summary>
     private static string PartitionKey(HttpContext context) =>

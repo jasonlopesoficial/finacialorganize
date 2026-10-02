@@ -13,17 +13,28 @@ public sealed class SmokeTests(PostgresFixture db) : IAsyncLifetime
     public async ValueTask DisposeAsync() => await _factory.DisposeAsync();
 
     [Fact]
-    public async Task Home_page_renders_in_portuguese_with_design_system()
+    public async Task Anonymous_visitor_is_redirected_to_login()
     {
         var client = _factory.CreateClient(new WebApplicationFactoryClientOptions { AllowAutoRedirect = false });
 
         var response = await client.GetAsync(new Uri("https://localhost/"), TestContext.Current.CancellationToken);
+
+        response.StatusCode.ShouldBe(HttpStatusCode.Redirect);
+        response.Headers.Location!.ToString().ShouldContain("Account/Login");
+    }
+
+    [Fact]
+    public async Task Public_account_page_renders_in_portuguese_with_design_system()
+    {
+        var client = _factory.CreateClient();
+
+        var response = await client.GetAsync(new Uri("https://localhost/Account/Register"), TestContext.Current.CancellationToken);
         var html = WebUtility.HtmlDecode(await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
 
         response.StatusCode.ShouldBe(HttpStatusCode.OK);
         html.ShouldContain("lang=\"pt-BR\"");
         html.ShouldContain("Syncfusion.Blazor.Themes/fluent2");
-        html.ShouldContain("Seu painel ainda está vazio");
+        html.ShouldContain("Criar sua conta");
     }
 
     [Fact]

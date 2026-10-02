@@ -1,0 +1,17 @@
+@page "/legal/termos"
+@inject IOptions<LegalDocumentsOptions> Legal
+
+<PageTitle>Termos de Uso · FinancialApp</PageTitle>
+
+<h1>Termos de Uso</h1>
+<p class="field-hint">Versão @Legal.Value.TermsOfUseVersion</p>
+<LegalDraftNotice />
+
+<p>Estes termos regerão o uso da plataforma. O conteúdo definitivo será redigido e revisado por assessoria jurídica antes do lançamento.</p>
+<p>Pontos que o texto final precisa cobrir (ver <code>docs/12-lgpd.md</code> e <code>docs/13-subscription-billing.md</code>):</p>
+<ul>
+    <li>Natureza do serviço: ferramenta de organização e simulação, sem recomendação de investimento e sem garantia de resultados.</li>
+    <li>Assinatura, período de teste de 30 dias, cobrança recorrente, cancelamento e reembolso.</li>
+    <li>Responsabilidades do usuário pelos dados informados e pela guarda das credenciais.</li>
+    <li>Workspaces familiares: papéis, convites e visibilidade dos dados entre membros.</li>
+</ul>

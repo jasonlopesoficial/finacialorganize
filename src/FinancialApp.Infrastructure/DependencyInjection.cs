@@ -42,6 +42,10 @@ public static class DependencyInjection
         services.AddScoped<OutboxProcessor>();
         services.AddOptions<OutboxOptions>().Bind(configuration.GetSection(OutboxOptions.SectionName));
 
+        services.AddScoped<IAppDbContext>(sp => sp.GetRequiredService<AppDbContext>());
+        services.AddOptions<FinancialApp.Application.Privacy.LegalDocumentsOptions>()
+            .Bind(configuration.GetSection(FinancialApp.Application.Privacy.LegalDocumentsOptions.SectionName));
+
         services.AddDbContext<AppDbContext>((sp, options) => options.ConfigureAppDbContext(connectionString)
             // Ordem importa: exclusão lógica converte Deleted → Modified antes da verificação de tenant.
             .AddInterceptors(

@@ -1,0 +1,29 @@
+@* Mensagem de status das páginas de conta. Ícone textual + cor: não depende só de cor (WCAG 1.4.1). *@
+@if (Display is not null)
+{
+    <div class="status-message @(Display.IsError ? "status-message--error" : "status-message--success")"
+         role="@(Display.IsError ? "alert" : "status")">
+        <strong>@(Display.IsError ? "Atenção:" : "Pronto:")</strong> @Display.Text
+    </div>
+}
+
+@code {
+    private StatusMessageContent? _fromCookie;
+
+    [Parameter]
+    public StatusMessageContent? Message { get; set; }
+
+    [CascadingParameter]
+    private HttpContext HttpContext { get; set; } = default!;
+
+    private StatusMessageContent? Display => Message ?? _fromCookie;
+
+    protected override void OnInitialized()
+    {
+        _fromCookie = IdentityRedirectManager.Decode(HttpContext.Request.Cookies[IdentityRedirectManager.StatusCookieName]);
+        if (_fromCookie is not null)
+        {
+            HttpContext.Response.Cookies.Delete(IdentityRedirectManager.StatusCookieName);
+        }
+    }
+}

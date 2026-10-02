@@ -1,0 +1,20 @@
+@page "/Account/RegisterConfirmation"
+
+<PageTitle>Verifique seu e-mail · FinancialApp</PageTitle>
+
+<h1>Verifique seu e-mail</h1>
+<p>
+    Enviamos um link de confirmação para <strong>@(Email ?? "o e-mail informado")</strong>.
+    Abra a mensagem e clique em "Confirmar e-mail" para ativar sua conta.
+</p>
+<p class="field-hint">O link vale por 24 horas. Não encontrou? Confira a caixa de spam ou promoções.</p>
+
+<div class="account-links">
+    <a href="Account/ResendEmailConfirmation">Reenviar e-mail de confirmação</a>
+    <a href="Account/Login">Voltar para o login</a>
+</div>
+
+@code {
+    [SupplyParameterFromQuery]
+    private string? Email { get; set; }
+}

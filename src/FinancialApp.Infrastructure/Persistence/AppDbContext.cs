@@ -24,7 +24,7 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options, ITenant
         IdentityUserLogin<Guid>,
         IdentityRoleClaim<Guid>,
         IdentityUserToken<Guid>,
-        IdentityUserPasskey<Guid>>(options), IDataProtectionKeyContext
+        IdentityUserPasskey<Guid>>(options), IDataProtectionKeyContext, IAppDbContext
 {
     public DbSet<OutboxMessage> OutboxMessages => Set<OutboxMessage>();
 
