@@ -217,5 +217,6 @@ public static class CategoryErrors
     public static readonly Error NotFound = Error.NotFound("Category.NotFound", "Categoria não encontrada.");
     public static readonly Error AlreadyArchived = Error.Conflict("Category.AlreadyArchived", "A categoria já está arquivada.");
     public static readonly Error NotArchived = Error.Conflict("Category.NotArchived", "A categoria não está arquivada.");
+    public static readonly Error InvalidMoveTarget = Error.Validation("Category.InvalidMoveTarget", "Escolha uma categoria ativa, do mesmo tipo e fora das que estão sendo arquivadas.");
     public static readonly Error ParentArchived = Error.Conflict("Category.ParentArchived", "Reative primeiro a categoria principal.");
 }

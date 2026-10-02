@@ -44,6 +44,9 @@ internal sealed class WorkspaceMemberConfiguration : IEntityTypeConfiguration<Wo
             t.HasCheckConstraint("ck_workspace_members_login_for_privileged", "user_id IS NOT NULL OR role IN ('Member','Viewer')");
         });
         builder.HasKey(x => x.Id);
+
+        // Principal das FKs compostas de responsável em lançamentos (ADR-006).
+        builder.HasAlternateKey(x => new { x.WorkspaceId, x.Id });
         builder.Property(x => x.DisplayName).HasMaxLength(WorkspaceMember.DisplayNameMaxLength);
         builder.Property(x => x.Role).HasMaxLength(20);
         builder.Property(x => x.Relationship).HasMaxLength(20);

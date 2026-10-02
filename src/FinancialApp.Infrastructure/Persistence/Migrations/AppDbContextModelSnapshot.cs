@@ -652,6 +652,267 @@ namespace FinancialApp.Infrastructure.Persistence.Migrations
                         });
                 });
 
+            modelBuilder.Entity("FinancialApp.Domain.Transactions.Tag", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(30)
+                        .HasColumnType("character varying(30)")
+                        .HasColumnName("name");
+
+                    b.Property<string>("NameNormalized")
+                        .IsRequired()
+                        .HasMaxLength(30)
+                        .HasColumnType("character varying(30)")
+                        .HasColumnName("name_normalized");
+
+                    b.Property<uint>("RowVersion")
+                        .IsConcurrencyToken()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("xid")
+                        .HasColumnName("xmin");
+
+                    b.Property<Guid>("WorkspaceId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("workspace_id");
+
+                    b.HasKey("Id")
+                        .HasName("pk_tags");
+
+                    b.HasAlternateKey("WorkspaceId", "Id")
+                        .HasName("ak_tags_workspace_id_id");
+
+                    b.HasIndex("WorkspaceId")
+                        .HasDatabaseName("ix_tags_workspace_id");
+
+                    b.HasIndex("WorkspaceId", "NameNormalized")
+                        .IsUnique()
+                        .HasDatabaseName("ix_tags_workspace_id_name_normalized");
+
+                    b.ToTable("tags", "ledger");
+                });
+
+            modelBuilder.Entity("FinancialApp.Domain.Transactions.Transaction", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<Guid?>("AccountId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("account_id");
+
+                    b.Property<Guid?>("CategoryId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("category_id");
+
+                    b.Property<DateOnly>("CompetenceDate")
+                        .HasColumnType("date")
+                        .HasColumnName("competence_date");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<Guid?>("CreatedByUserId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("created_by_user_id");
+
+                    b.Property<DateOnly>("Date")
+                        .HasColumnType("date")
+                        .HasColumnName("date");
+
+                    b.Property<DateTimeOffset?>("DeletedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("deleted_at");
+
+                    b.Property<string>("Description")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("description");
+
+                    b.Property<string>("DescriptionNormalized")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("description_normalized");
+
+                    b.Property<DateOnly?>("DueDate")
+                        .HasColumnType("date")
+                        .HasColumnName("due_date");
+
+                    b.Property<bool>("IsDeleted")
+                        .HasColumnType("boolean")
+                        .HasColumnName("is_deleted");
+
+                    b.Property<string>("Notes")
+                        .HasMaxLength(2000)
+                        .HasColumnType("character varying(2000)")
+                        .HasColumnName("notes");
+
+                    b.Property<Guid?>("ResponsibleMemberId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("responsible_member_id");
+
+                    b.Property<uint>("RowVersion")
+                        .IsConcurrencyToken()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("xid")
+                        .HasColumnName("xmin");
+
+                    b.Property<string>("Source")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("source");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(10)
+                        .HasColumnType("character varying(10)")
+                        .HasColumnName("status");
+
+                    b.Property<string>("TransferDirection")
+                        .HasMaxLength(3)
+                        .HasColumnType("character varying(3)")
+                        .HasColumnName("transfer_direction");
+
+                    b.Property<Guid?>("TransferGroupId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("transfer_group_id");
+
+                    b.Property<string>("Type")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("type");
+
+                    b.Property<DateTimeOffset?>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at");
+
+                    b.Property<Guid?>("UpdatedByUserId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("updated_by_user_id");
+
+                    b.Property<Guid>("WorkspaceId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("workspace_id");
+
+                    b.ComplexProperty(typeof(Dictionary<string, object>), "Amount", "FinancialApp.Domain.Transactions.Transaction.Amount#Money", b1 =>
+                        {
+                            b1.IsRequired();
+
+                            b1.Property<decimal>("Amount")
+                                .HasPrecision(19, 4)
+                                .HasColumnType("numeric(19,4)")
+                                .HasColumnName("amount");
+
+                            b1.Property<string>("Currency")
+                                .IsRequired()
+                                .HasMaxLength(3)
+                                .HasColumnType("character(3)")
+                                .HasColumnName("currency")
+                                .IsFixedLength();
+                        });
+
+                    b.HasKey("Id")
+                        .HasName("pk_transactions");
+
+                    b.HasAlternateKey("WorkspaceId", "Id")
+                        .HasName("ak_transactions_workspace_id_id");
+
+                    b.HasIndex("WorkspaceId")
+                        .HasDatabaseName("ix_transactions_workspace_id");
+
+                    b.HasIndex("WorkspaceId", "CategoryId")
+                        .HasDatabaseName("ix_transactions_workspace_id_category_id");
+
+                    b.HasIndex("WorkspaceId", "Date")
+                        .HasDatabaseName("ix_transactions_pending")
+                        .HasFilter("status = 'Pending' AND NOT is_deleted");
+
+                    b.HasIndex("WorkspaceId", "ResponsibleMemberId")
+                        .HasDatabaseName("ix_transactions_workspace_id_responsible_member_id");
+
+                    b.HasIndex("WorkspaceId", "TransferGroupId")
+                        .HasDatabaseName("ix_transactions_transfer_group")
+                        .HasFilter("transfer_group_id IS NOT NULL");
+
+                    b.HasIndex("WorkspaceId", "AccountId", "Date")
+                        .HasDatabaseName("ix_transactions_balance")
+                        .HasFilter("NOT is_deleted AND status <> 'Canceled'");
+
+                    b.HasIndex("WorkspaceId", "CompetenceDate", "CategoryId")
+                        .HasDatabaseName("ix_transactions_competence")
+                        .HasFilter("NOT is_deleted AND status <> 'Canceled'");
+
+                    b.ToTable("transactions", "ledger", t =>
+                        {
+                            t.HasCheckConstraint("ck_transactions_amount_positive", "amount > 0");
+
+                            t.HasCheckConstraint("ck_transactions_currency", "currency = 'BRL'");
+
+                            t.HasCheckConstraint("ck_transactions_description", "char_length(description) >= 1");
+
+                            t.HasCheckConstraint("ck_transactions_shape", "(type IN ('Income','Expense','Refund') AND account_id IS NOT NULL AND transfer_group_id IS NULL AND transfer_direction IS NULL) OR (type = 'Transfer' AND account_id IS NOT NULL AND category_id IS NULL AND transfer_group_id IS NOT NULL AND transfer_direction IN ('Out','In')) OR (type = 'CardPayment')");
+
+                            t.HasCheckConstraint("ck_transactions_source", "source IN ('Manual','Recurring','Installment','Import','OpenFinance','System')");
+
+                            t.HasCheckConstraint("ck_transactions_status", "status IN ('Pending','Paid','Canceled')");
+
+                            t.HasCheckConstraint("ck_transactions_type", "type IN ('Income','Expense','Transfer','CardPayment','Refund')");
+                        });
+                });
+
+            modelBuilder.Entity("FinancialApp.Domain.Transactions.TransactionTag", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<uint>("RowVersion")
+                        .IsConcurrencyToken()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("xid")
+                        .HasColumnName("xmin");
+
+                    b.Property<Guid>("TagId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("tag_id");
+
+                    b.Property<Guid>("TransactionId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("transaction_id");
+
+                    b.Property<Guid>("WorkspaceId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("workspace_id");
+
+                    b.HasKey("Id")
+                        .HasName("pk_transaction_tags");
+
+                    b.HasIndex("WorkspaceId")
+                        .HasDatabaseName("ix_transaction_tags_workspace_id");
+
+                    b.HasIndex("TransactionId", "TagId")
+                        .IsUnique()
+                        .HasDatabaseName("ix_transaction_tags_transaction_id_tag_id");
+
+                    b.HasIndex("WorkspaceId", "TagId")
+                        .HasDatabaseName("ix_transaction_tags_workspace_id_tag_id");
+
+                    b.HasIndex("WorkspaceId", "TransactionId")
+                        .HasDatabaseName("ix_transaction_tags_workspace_id_transaction_id");
+
+                    b.ToTable("transaction_tags", "ledger");
+                });
+
             modelBuilder.Entity("FinancialApp.Domain.Workspaces.Invitation", b =>
                 {
                     b.Property<Guid>("Id")
@@ -890,6 +1151,9 @@ namespace FinancialApp.Infrastructure.Persistence.Migrations
 
                     b.HasKey("Id")
                         .HasName("pk_workspace_members");
+
+                    b.HasAlternateKey("WorkspaceId", "Id")
+                        .HasName("ak_workspace_member_workspace_id_id");
 
                     b.HasIndex("UserId")
                         .HasDatabaseName("ix_workspace_members_user_active")
@@ -1535,6 +1799,66 @@ namespace FinancialApp.Infrastructure.Persistence.Migrations
                         .HasConstraintName("fk_consent_records_users_user_id");
                 });
 
+            modelBuilder.Entity("FinancialApp.Domain.Transactions.Tag", b =>
+                {
+                    b.HasOne("FinancialApp.Domain.Workspaces.Workspace", null)
+                        .WithMany()
+                        .HasForeignKey("WorkspaceId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_tags_workspace_workspace_id");
+                });
+
+            modelBuilder.Entity("FinancialApp.Domain.Transactions.Transaction", b =>
+                {
+                    b.HasOne("FinancialApp.Domain.Workspaces.Workspace", null)
+                        .WithMany()
+                        .HasForeignKey("WorkspaceId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_transactions_workspace_workspace_id");
+
+                    b.HasOne("FinancialApp.Domain.Accounts.Account", null)
+                        .WithMany()
+                        .HasForeignKey("WorkspaceId", "AccountId")
+                        .HasPrincipalKey("WorkspaceId", "Id")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("fk_transactions_accounts_workspace_id_account_id");
+
+                    b.HasOne("FinancialApp.Domain.Categories.Category", null)
+                        .WithMany()
+                        .HasForeignKey("WorkspaceId", "CategoryId")
+                        .HasPrincipalKey("WorkspaceId", "Id")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("fk_transactions_categories_workspace_id_category_id");
+
+                    b.HasOne("FinancialApp.Domain.Workspaces.WorkspaceMember", null)
+                        .WithMany()
+                        .HasForeignKey("WorkspaceId", "ResponsibleMemberId")
+                        .HasPrincipalKey("WorkspaceId", "Id")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("fk_transactions_workspace_member_workspace_id_responsible_memb");
+                });
+
+            modelBuilder.Entity("FinancialApp.Domain.Transactions.TransactionTag", b =>
+                {
+                    b.HasOne("FinancialApp.Domain.Transactions.Tag", null)
+                        .WithMany()
+                        .HasForeignKey("WorkspaceId", "TagId")
+                        .HasPrincipalKey("WorkspaceId", "Id")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_transaction_tags_tags_workspace_id_tag_id");
+
+                    b.HasOne("FinancialApp.Domain.Transactions.Transaction", null)
+                        .WithMany("Tags")
+                        .HasForeignKey("WorkspaceId", "TransactionId")
+                        .HasPrincipalKey("WorkspaceId", "Id")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_transaction_tags_transactions_workspace_id_transaction_id");
+                });
+
             modelBuilder.Entity("FinancialApp.Domain.Workspaces.Invitation", b =>
                 {
                     b.HasOne("FinancialApp.Infrastructure.Identity.ApplicationUser", null)
@@ -1701,6 +2025,11 @@ namespace FinancialApp.Infrastructure.Persistence.Migrations
             modelBuilder.Entity("FinancialApp.Domain.Billing.Subscription", b =>
                 {
                     b.Navigation("History");
+                });
+
+            modelBuilder.Entity("FinancialApp.Domain.Transactions.Transaction", b =>
+                {
+                    b.Navigation("Tags");
                 });
 
             modelBuilder.Entity("FinancialApp.Domain.Workspaces.Workspace", b =>

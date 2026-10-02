@@ -54,14 +54,16 @@ public sealed class AccountQueryHandlers(IAppDbContext db, CurrentMembership mem
             .ToListAsync(cancellationToken);
 
         var today = await workspaceClock.TodayAsync(cancellationToken);
-        var views = accounts.Select(ToView).ToList();
+        var endOfMonth = AccountBalances.EndOfMonth(today);
+        var movements = await AccountBalances.ComputeAsync(db, today, endOfMonth, cancellationToken);
+        var views = accounts.Select(a => ToView(a, AccountBalances.For(a, movements))).ToList();
         var inTotal = views.Where(a => a.Status == AccountStatus.Active && a.IncludeInTotal).ToList();
         var canManage = membership.Role is { } role && RolePermissions.Allows(role, Permission.AccountsManage);
         return new AccountsOverview(
             views,
             inTotal.Sum(a => a.CurrentBalance),
             inTotal.Sum(a => a.ProjectedBalance),
-            new DateOnly(today.Year, today.Month, DateTime.DaysInMonth(today.Year, today.Month)),
+            endOfMonth,
             today,
             canManage);
     }
@@ -69,14 +71,17 @@ public sealed class AccountQueryHandlers(IAppDbContext db, CurrentMembership mem
     public async Task<Result<AccountView>> Handle(GetAccountQuery query, CancellationToken cancellationToken)
     {
         var account = await db.Set<Account>().AsNoTracking().SingleOrDefaultAsync(a => a.Id == query.AccountId, cancellationToken);
-        return account is null ? AccountErrors.NotFound : ToView(account);
+        if (account is null)
+        {
+            return AccountErrors.NotFound;
+        }
+
+        var today = await workspaceClock.TodayAsync(cancellationToken);
+        var movements = await AccountBalances.ComputeAsync(db, today, AccountBalances.EndOfMonth(today), cancellationToken);
+        return ToView(account, AccountBalances.For(account, movements));
     }
 
-    /// <summary>
-    /// Saldo (BR-ACC-004/006). Sem transações ainda (Fase F6), atual e previsto são o saldo inicial; a T-073 soma
-    /// os efeitos das transações pagas e pendentes aqui, sem mudar o contrato.
-    /// </summary>
-    private static AccountView ToView(Account a) => new(
+    private static AccountView ToView(Account a, AccountBalance balance) => new(
         a.Id,
         a.Name,
         a.Type,
@@ -86,8 +91,8 @@ public sealed class AccountQueryHandlers(IAppDbContext db, CurrentMembership mem
         a.Color,
         a.Icon,
         a.Status,
-        a.InitialBalance.Amount,
-        a.InitialBalance.Amount);
+        balance.Current,
+        balance.Projected);
 }
 
 // ---------- Cadastro e edição ----------
@@ -235,9 +240,13 @@ public sealed class AccountCommandHandlers(
     public Task<Result> Handle(UnarchiveAccountCommand command, CancellationToken cancellationToken) =>
         ChangeAsync(command.AccountId, a => a.Unarchive(), AuditActions.AccountUnarchived, cancellationToken);
 
-    // Sem transações no modelo ainda (Fase F6): a T-071 passa a consultar lançamentos da conta aqui.
-    public Task<Result> Handle(DeleteAccountCommand command, CancellationToken cancellationToken) =>
-        ChangeAsync(command.AccountId, a => a.Delete(hasTransactions: false, clock.GetUtcNow()), AuditActions.AccountDeleted, cancellationToken);
+    public async Task<Result> Handle(DeleteAccountCommand command, CancellationToken cancellationToken)
+    {
+        // Lançamentos excluídos não contam: a conta também é só excluída logicamente, e as linhas continuam no banco.
+        var hasTransactions = await db.Set<FinancialApp.Domain.Transactions.Transaction>()
+            .AnyAsync(t => t.AccountId == command.AccountId, cancellationToken);
+        return await ChangeAsync(command.AccountId, a => a.Delete(hasTransactions, clock.GetUtcNow()), AuditActions.AccountDeleted, cancellationToken);
+    }
 
     private async Task<Result> ChangeAsync(Guid accountId, Func<Account, Result> change, string auditAction, CancellationToken cancellationToken)
     {

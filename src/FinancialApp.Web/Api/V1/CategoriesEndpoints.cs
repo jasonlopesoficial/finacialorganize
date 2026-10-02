@@ -11,7 +11,11 @@ public sealed record UpdateCategoryRequest(string Name, ExpenseClass? ExpenseCla
 
 public sealed record RestoredResponse(int Created);
 
-/// <summary><c>/api/v1/workspaces/{workspaceId}/categories</c> (docs/10-api-design.md §8.6). Mesclar chega com as transações.</summary>
+public sealed record ArchiveCategoryRequest(Guid? MoveToCategoryId);
+
+public sealed record ArchivedResponse(int MovedTransactions);
+
+/// <summary><c>/api/v1/workspaces/{workspaceId}/categories</c> (docs/10-api-design.md §8.6). Mesclar = arquivar com <c>moveToCategoryId</c>.</summary>
 public static class CategoriesEndpoints
 {
     public static RouteGroupBuilder MapCategoriesEndpoints(this RouteGroupBuilder v1)
@@ -33,8 +37,8 @@ public static class CategoriesEndpoints
                 (await handler.Handle(new UpdateCategoryCommand(categoryId, body.Name, body.ExpenseClass, body.Color, body.Icon), ct)).ToHttpResult())
             .WithName("UpdateCategory");
 
-        categories.MapPost("/{categoryId:guid}/archive", async (Guid categoryId, ICommandHandler<ArchiveCategoryCommand, Result> handler, CancellationToken ct) =>
-                (await handler.Handle(new ArchiveCategoryCommand(categoryId), ct)).ToHttpResult())
+        categories.MapPost("/{categoryId:guid}/archive", async (Guid categoryId, ArchiveCategoryRequest? body, ICommandHandler<ArchiveCategoryCommand, Result<int>> handler, CancellationToken ct) =>
+                (await handler.Handle(new ArchiveCategoryCommand(categoryId, body?.MoveToCategoryId), ct)).ToHttpResult(n => TypedResults.Ok(new ArchivedResponse(n))))
             .WithName("ArchiveCategory");
 
         categories.MapPost("/{categoryId:guid}/unarchive", async (Guid categoryId, ICommandHandler<UnarchiveCategoryCommand, Result> handler, CancellationToken ct) =>

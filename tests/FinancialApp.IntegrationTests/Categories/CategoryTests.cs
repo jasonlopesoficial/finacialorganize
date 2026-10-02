@@ -92,7 +92,7 @@ public sealed class CategoryTests(PostgresFixture db) : IAsyncLifetime
         var leisure = (await scope.HandleAsync<CreateCategoryCommand, Result<Guid>>(new CreateCategoryCommand("Lazer", CategoryKind.Expense, ExpenseClass.Discretionary))).Value;
         var bars = (await scope.HandleAsync<CreateCategoryCommand, Result<Guid>>(new CreateCategoryCommand("Bares", CategoryKind.Expense, ExpenseClass.Discretionary, leisure))).Value;
 
-        (await scope.HandleAsync<ArchiveCategoryCommand, Result>(new ArchiveCategoryCommand(leisure))).IsSuccess.ShouldBeTrue();
+        (await scope.HandleAsync<ArchiveCategoryCommand, Result<int>>(new ArchiveCategoryCommand(leisure))).IsSuccess.ShouldBeTrue();
         (await QueryAsync(scope, new GetCategoriesQuery())).Value.Expenses.ShouldBeEmpty();
         (await scope.HandleAsync<UnarchiveCategoryCommand, Result>(new UnarchiveCategoryCommand(bars))).Error.ShouldBe(CategoryErrors.ParentArchived);
 
@@ -113,7 +113,7 @@ public sealed class CategoryTests(PostgresFixture db) : IAsyncLifetime
         }
 
         (await scope.HandleAsync<UpdateCategoryCommand, Result>(new UpdateCategoryCommand(transferId, "Pix", ExpenseClass.Other))).Error.ShouldBe(CategoryErrors.SystemCategory);
-        (await scope.HandleAsync<ArchiveCategoryCommand, Result>(new ArchiveCategoryCommand(transferId))).Error.ShouldBe(CategoryErrors.SystemCategory);
+        (await scope.HandleAsync<ArchiveCategoryCommand, Result<int>>(new ArchiveCategoryCommand(transferId))).Error.ShouldBe(CategoryErrors.SystemCategory);
         (await scope.HandleAsync<CreateCategoryCommand, Result<Guid>>(new CreateCategoryCommand("Pix", CategoryKind.Expense, ExpenseClass.Other, transferId))).Error.ShouldBe(CategoryErrors.InvalidParent);
     }
 
@@ -148,7 +148,7 @@ public sealed class CategoryTests(PostgresFixture db) : IAsyncLifetime
         (await QueryAsync(mine, new GetCategoriesQuery(true))).Value.Expenses.ShouldBeEmpty();
         (await mine.HandleAsync<CreateCategoryCommand, Result<Guid>>(new CreateCategoryCommand("Filha", CategoryKind.Expense, ExpenseClass.Other, foreign))).Error.ShouldBe(CategoryErrors.NotFound);
         (await mine.HandleAsync<UpdateCategoryCommand, Result>(new UpdateCategoryCommand(foreign, "Hackeada", ExpenseClass.Other))).Error.ShouldBe(CategoryErrors.NotFound);
-        (await mine.HandleAsync<ArchiveCategoryCommand, Result>(new ArchiveCategoryCommand(foreign))).Error.ShouldBe(CategoryErrors.NotFound);
+        (await mine.HandleAsync<ArchiveCategoryCommand, Result<int>>(new ArchiveCategoryCommand(foreign))).Error.ShouldBe(CategoryErrors.NotFound);
     }
 
     [Fact]

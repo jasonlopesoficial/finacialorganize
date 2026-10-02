@@ -1,0 +1,488 @@
+using FinancialApp.Domain.Common;
+
+namespace FinancialApp.Domain.Transactions;
+
+/// <summary>BR-TXN-001. <c>CardPayment</c> e <c>Refund</c> chegam com cartões (Fase F7).</summary>
+public enum TransactionType
+{
+    Income = 1,
+    Expense = 2,
+    Transfer = 3,
+    CardPayment = 4,
+    Refund = 5,
+}
+
+/// <summary>BR-TXN-004: "atrasada" não é status, é derivado (<see cref="Transaction.IsOverdue"/>).</summary>
+public enum TransactionStatus
+{
+    Pending = 1,
+    Paid = 2,
+    Canceled = 3,
+}
+
+public enum TransferDirection
+{
+    Out = 1,
+    In = 2,
+}
+
+/// <summary>BR-TXN-019.</summary>
+public enum TransactionSource
+{
+    Manual = 1,
+    Recurring = 2,
+    Installment = 3,
+    Import = 4,
+    OpenFinance = 5,
+    System = 6,
+}
+
+/// <summary>Valor anterior e novo de um campo alterado em transação paga (BR-TXN-016, auditoria).</summary>
+public sealed record FieldChange(string Field, string Before, string After);
+
+/// <summary>
+/// Movimentação financeira do workspace (BR-TXN-001..019). Valor sempre positivo: o efeito vem do tipo
+/// (BR-GEN-001). <c>Date</c> é o vencimento enquanto pendente e a data de pagamento depois de paga (BR-TXN-006);
+/// competência é separada (BR-TXN-007). Transferência = duas pernas com o mesmo <c>TransferGroupId</c> (BR-TXN-009).
+/// </summary>
+public sealed class Transaction : AggregateRoot, IWorkspaceOwned, IAuditable, ISoftDeletable
+{
+    public const int DescriptionMaxLength = 200;
+    public const int NotesMaxLength = 2000;
+    public const int MaxTags = 10;
+    public const decimal MaxAmount = 999_999_999_999m;
+
+    private readonly List<TransactionTag> _tags = [];
+
+    private Transaction()
+    {
+    }
+
+    public Guid WorkspaceId { get; private set; }
+
+    public TransactionType Type { get; private set; }
+
+    public TransactionStatus Status { get; private set; }
+
+    public string Description { get; private set; } = string.Empty;
+
+    public string DescriptionNormalized { get; private set; } = string.Empty;
+
+    public Money Amount { get; private set; } = Money.Zero();
+
+    public DateOnly Date { get; private set; }
+
+    /// <summary>Vencimento original, preservado quando a data de pagamento difere (BR-TXN-006).</summary>
+    public DateOnly? DueDate { get; private set; }
+
+    public DateOnly CompetenceDate { get; private set; }
+
+    public Guid? AccountId { get; private set; }
+
+    public Guid? CategoryId { get; private set; }
+
+    public Guid? TransferGroupId { get; private set; }
+
+    public TransferDirection? TransferDirection { get; private set; }
+
+    /// <summary>Membro a quem a movimentação pertence (BR-TXN-014); relatórios por membro usam este campo.</summary>
+    public Guid? ResponsibleMemberId { get; private set; }
+
+    public string? Notes { get; private set; }
+
+    public TransactionSource Source { get; private set; }
+
+    public IReadOnlyCollection<TransactionTag> Tags => _tags.AsReadOnly();
+
+    public DateTimeOffset CreatedAt { get; private set; }
+
+    public Guid? CreatedByUserId { get; private set; }
+
+    public DateTimeOffset? UpdatedAt { get; private set; }
+
+    public Guid? UpdatedByUserId { get; private set; }
+
+    public bool IsDeleted { get; private set; }
+
+    public DateTimeOffset? DeletedAt { get; private set; }
+
+    public bool IsTransfer => Type == TransactionType.Transfer;
+
+    /// <summary>BR-TXN-004: pendente com vencimento antes de hoje (no fuso do workspace).</summary>
+    public bool IsOverdue(DateOnly today) => Status == TransactionStatus.Pending && Date < today;
+
+    /// <summary>Efeito no saldo da conta: entrada positiva, saída negativa (BR-ACC-004).</summary>
+    public decimal SignedAmount => IsInflow(Type, TransferDirection) ? Amount.Amount : -Amount.Amount;
+
+    public static bool IsInflow(TransactionType type, TransferDirection? direction) =>
+        type is TransactionType.Income or TransactionType.Refund || (type == TransactionType.Transfer && direction == Transactions.TransferDirection.In);
+
+    /// <summary>Receita ou despesa em conta (FIN-025/026). Categoria e conta já validadas pelo caso de uso.</summary>
+    public static Result<Transaction> CreateEntry(
+        Guid workspaceId,
+        TransactionType type,
+        string description,
+        decimal amount,
+        DateOnly date,
+        DateOnly? competenceDate,
+        TransactionStatus status,
+        Guid accountId,
+        Guid categoryId,
+        Guid? responsibleMemberId,
+        string? notes,
+        TransactionSource source = TransactionSource.Manual)
+    {
+        Guard.NotEmpty(workspaceId);
+        if (type is not (TransactionType.Income or TransactionType.Expense))
+        {
+            return TransactionErrors.UnsupportedType;
+        }
+
+        if (status == TransactionStatus.Canceled)
+        {
+            return TransactionErrors.InvalidStatus;
+        }
+
+        var transaction = new Transaction
+        {
+            WorkspaceId = workspaceId,
+            Type = type,
+            Status = status,
+            Source = source,
+            ResponsibleMemberId = responsibleMemberId,
+        };
+        var applied = transaction.ApplyCommon(description, amount, date, competenceDate, notes);
+        if (applied.IsFailure)
+        {
+            return applied.Error;
+        }
+
+        transaction.AccountId = Guard.NotEmpty(accountId);
+        transaction.CategoryId = Guard.NotEmpty(categoryId);
+        return transaction;
+    }
+
+    /// <summary>BR-TXN-009: duas pernas (saída e entrada), mesmo valor, data e status, contas diferentes.</summary>
+    public static Result<(Transaction Out, Transaction In)> CreateTransfer(
+        Guid workspaceId,
+        Guid fromAccountId,
+        Guid toAccountId,
+        decimal amount,
+        DateOnly date,
+        TransactionStatus status,
+        string? description,
+        Guid? responsibleMemberId,
+        string? notes)
+    {
+        Guard.NotEmpty(workspaceId);
+        if (fromAccountId == toAccountId)
+        {
+            return TransactionErrors.SameAccount;
+        }
+
+        if (status == TransactionStatus.Canceled)
+        {
+            return TransactionErrors.InvalidStatus;
+        }
+
+        var group = Guid.CreateVersion7();
+        var legs = new List<Transaction>();
+        foreach (var (accountId, direction) in new[] { (fromAccountId, Transactions.TransferDirection.Out), (toAccountId, Transactions.TransferDirection.In) })
+        {
+            var leg = new Transaction
+            {
+                WorkspaceId = workspaceId,
+                Type = TransactionType.Transfer,
+                Status = status,
+                Source = TransactionSource.Manual,
+                AccountId = Guard.NotEmpty(accountId),
+                TransferGroupId = group,
+                TransferDirection = direction,
+                ResponsibleMemberId = responsibleMemberId,
+            };
+            var applied = leg.ApplyCommon(string.IsNullOrWhiteSpace(description) ? DefaultTransferDescription : description, amount, date, null, notes);
+            if (applied.IsFailure)
+            {
+                return applied.Error;
+            }
+
+            legs.Add(leg);
+        }
+
+        return (legs[0], legs[1]);
+    }
+
+    public const string DefaultTransferDescription = "Transferência";
+
+    /// <summary>
+    /// Edição de receita/despesa. Devolve as mudanças relevantes quando a transação já está paga (valor, data,
+    /// conta), para auditoria (BR-TXN-016). Tipo não muda: para trocar, exclua e lance de novo.
+    /// </summary>
+    public Result<IReadOnlyList<FieldChange>> UpdateEntry(
+        string description,
+        decimal amount,
+        DateOnly date,
+        DateOnly? competenceDate,
+        Guid accountId,
+        Guid categoryId,
+        Guid? responsibleMemberId,
+        string? notes)
+    {
+        if (IsTransfer)
+        {
+            return TransactionErrors.UseTransferOperation;
+        }
+
+        if (Status == TransactionStatus.Canceled)
+        {
+            return TransactionErrors.Canceled;
+        }
+
+        var before = Snapshot();
+        var applied = ApplyCommon(description, amount, date, competenceDate, notes);
+        if (applied.IsFailure)
+        {
+            return applied.Error;
+        }
+
+        AccountId = Guard.NotEmpty(accountId);
+        CategoryId = Guard.NotEmpty(categoryId);
+        ResponsibleMemberId = responsibleMemberId;
+        return ChangesSince(before);
+    }
+
+    /// <summary>Edição de uma perna de transferência; o caso de uso aplica às duas, atomicamente (BR-TXN-009).</summary>
+    public Result<IReadOnlyList<FieldChange>> UpdateTransferLeg(Guid accountId, decimal amount, DateOnly date, string? description, string? notes)
+    {
+        if (!IsTransfer)
+        {
+            return TransactionErrors.NotATransfer;
+        }
+
+        if (Status == TransactionStatus.Canceled)
+        {
+            return TransactionErrors.Canceled;
+        }
+
+        var before = Snapshot();
+        var applied = ApplyCommon(string.IsNullOrWhiteSpace(description) ? DefaultTransferDescription : description, amount, date, null, notes);
+        if (applied.IsFailure)
+        {
+            return applied.Error;
+        }
+
+        AccountId = Guard.NotEmpty(accountId);
+        return ChangesSince(before);
+    }
+
+    /// <summary>Pendente → paga em <paramref name="paidDate"/>; o vencimento original fica em <see cref="DueDate"/>.</summary>
+    public Result Pay(DateOnly paidDate)
+    {
+        if (Status != TransactionStatus.Pending)
+        {
+            return Status == TransactionStatus.Paid ? TransactionErrors.AlreadyPaid : TransactionErrors.Canceled;
+        }
+
+        DueDate ??= Date;
+        Date = paidDate;
+        Status = TransactionStatus.Paid;
+        return Result.Success();
+    }
+
+    /// <summary>Paga → pendente, voltando ao vencimento original.</summary>
+    public Result Unpay()
+    {
+        if (Status != TransactionStatus.Paid)
+        {
+            return TransactionErrors.NotPaid;
+        }
+
+        Date = DueDate ?? Date;
+        DueDate = null;
+        Status = TransactionStatus.Pending;
+        return Result.Success();
+    }
+
+    /// <summary>BR-TXN-015: fica no histórico, sem efeito em saldos, orçamento ou relatórios.</summary>
+    public Result Cancel()
+    {
+        if (Status == TransactionStatus.Canceled)
+        {
+            return TransactionErrors.Canceled;
+        }
+
+        Status = TransactionStatus.Canceled;
+        return Result.Success();
+    }
+
+    /// <summary>Reatribui a categoria (arquivamento com remapeamento, FIN-036).</summary>
+    public void Recategorize(Guid categoryId)
+    {
+        if (!IsTransfer)
+        {
+            CategoryId = Guard.NotEmpty(categoryId);
+        }
+    }
+
+    /// <summary>BR-TXN-012: até 10 tags, sem repetição.</summary>
+    public Result SetTags(IReadOnlyCollection<Guid> tagIds)
+    {
+        var distinct = tagIds.Distinct().ToList();
+        if (distinct.Count > MaxTags)
+        {
+            return TransactionErrors.TooManyTags;
+        }
+
+        _tags.RemoveAll(t => !distinct.Contains(t.TagId));
+        foreach (var tagId in distinct.Where(id => _tags.All(t => t.TagId != id)))
+        {
+            _tags.Add(new TransactionTag(WorkspaceId, Id, tagId));
+        }
+
+        return Result.Success();
+    }
+
+    public void MarkDeleted(DateTimeOffset deletedAt)
+    {
+        IsDeleted = true;
+        DeletedAt = deletedAt;
+    }
+
+    private Result ApplyCommon(string description, decimal amount, DateOnly date, DateOnly? competenceDate, string? notes)
+    {
+        var text = TextNormalizer.CollapseSpaces(description);
+        if (text.Length is < 1 or > DescriptionMaxLength)
+        {
+            return TransactionErrors.InvalidDescription;
+        }
+
+        if (amount <= 0m || amount > MaxAmount || decimal.Round(amount, Money.MinorUnits) != amount)
+        {
+            return TransactionErrors.InvalidAmount;
+        }
+
+        if (date == default)
+        {
+            return TransactionErrors.InvalidDate;
+        }
+
+        var trimmedNotes = string.IsNullOrWhiteSpace(notes) ? null : notes.Trim();
+        if (trimmedNotes is { Length: > NotesMaxLength })
+        {
+            return TransactionErrors.NotesTooLong;
+        }
+
+        Description = text;
+        DescriptionNormalized = TextNormalizer.Normalize(text);
+        Amount = Money.Of(amount);
+
+        // Em transação paga, a data editada é a de pagamento; o vencimento original (DueDate) é mantido.
+        Date = date;
+
+        CompetenceDate = competenceDate ?? date;
+        Notes = trimmedNotes;
+        return Result.Success();
+    }
+
+    private (decimal Amount, DateOnly Date, Guid? AccountId) Snapshot() => (Amount.Amount, Date, AccountId);
+
+    private Result<IReadOnlyList<FieldChange>> ChangesSince((decimal Amount, DateOnly Date, Guid? AccountId) before)
+    {
+        if (Status != TransactionStatus.Paid)
+        {
+            return Result.Success<IReadOnlyList<FieldChange>>([]);
+        }
+
+        var changes = new List<FieldChange>();
+        if (before.Amount != Amount.Amount)
+        {
+            changes.Add(new FieldChange("amount", before.Amount.ToString("0.00", System.Globalization.CultureInfo.InvariantCulture), Amount.Amount.ToString("0.00", System.Globalization.CultureInfo.InvariantCulture)));
+        }
+
+        if (before.Date != Date)
+        {
+            changes.Add(new FieldChange("date", before.Date.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture), Date.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture)));
+        }
+
+        if (before.AccountId != AccountId)
+        {
+            changes.Add(new FieldChange("accountId", before.AccountId?.ToString() ?? string.Empty, AccountId?.ToString() ?? string.Empty));
+        }
+
+        return changes;
+    }
+}
+
+/// <summary>Vínculo transação ↔ tag (BR-TXN-012, BR-CAT-008).</summary>
+public sealed class TransactionTag : Entity, IWorkspaceOwned
+{
+    private TransactionTag()
+    {
+    }
+
+    internal TransactionTag(Guid workspaceId, Guid transactionId, Guid tagId)
+    {
+        WorkspaceId = workspaceId;
+        TransactionId = transactionId;
+        TagId = Guard.NotEmpty(tagId);
+    }
+
+    public Guid WorkspaceId { get; private set; }
+
+    public Guid TransactionId { get; private set; }
+
+    public Guid TagId { get; private set; }
+}
+
+/// <summary>Etiqueta livre do workspace (BR-CAT-008): nome único sem diferenciar maiúsculas, 1 a 30 caracteres.</summary>
+public sealed class Tag : Entity, IWorkspaceOwned
+{
+    public const int NameMaxLength = 30;
+
+    private Tag()
+    {
+    }
+
+    public Guid WorkspaceId { get; private set; }
+
+    public string Name { get; private set; } = string.Empty;
+
+    public string NameNormalized { get; private set; } = string.Empty;
+
+    public static Result<Tag> Create(Guid workspaceId, string name)
+    {
+        var text = TextNormalizer.CollapseSpaces(name).TrimStart('#');
+        if (text.Length is < 1 or > NameMaxLength)
+        {
+            return TransactionErrors.InvalidTagName;
+        }
+
+        return new Tag { WorkspaceId = Guard.NotEmpty(workspaceId), Name = text, NameNormalized = TextNormalizer.Normalize(text) };
+    }
+}
+
+public static class TransactionErrors
+{
+    public static readonly Error InvalidDescription = Error.Validation("Transaction.InvalidDescription", $"Informe uma descrição de 1 a {Transaction.DescriptionMaxLength} caracteres.");
+    public static readonly Error InvalidAmount = Error.Validation("Transaction.InvalidAmount", "Informe um valor maior que zero, com até 2 casas decimais.");
+    public static readonly Error InvalidDate = Error.Validation("Transaction.InvalidDate", "Informe a data.");
+    public static readonly Error PaidInFuture = Error.Validation("Transaction.PaidInFuture", "Lançamento pago não pode ter data no futuro. Deixe como pendente ou use a data de hoje.");
+    public static readonly Error NotesTooLong = Error.Validation("Transaction.NotesTooLong", $"Observações com até {Transaction.NotesMaxLength} caracteres.");
+    public static readonly Error UnsupportedType = Error.Validation("Transaction.UnsupportedType", "Tipo de lançamento não suportado aqui.");
+    public static readonly Error InvalidStatus = Error.Validation("Transaction.InvalidStatus", "Um lançamento novo é pendente ou pago.");
+    public static readonly Error SameAccount = Error.Validation("Transaction.SameAccount", "Escolha contas de origem e destino diferentes.");
+    public static readonly Error TooManyTags = Error.Validation("Transaction.TooManyTags", $"Use no máximo {Transaction.MaxTags} etiquetas por lançamento.");
+    public static readonly Error InvalidTagName = Error.Validation("Transaction.InvalidTagName", $"Etiquetas têm de 1 a {Tag.NameMaxLength} caracteres.");
+    public static readonly Error AccountNotFound = Error.Validation("Transaction.AccountNotFound", "Conta não encontrada ou arquivada.");
+    public static readonly Error CategoryNotFound = Error.Validation("Transaction.CategoryNotFound", "Categoria não encontrada ou arquivada.");
+    public static readonly Error CategoryKindMismatch = Error.Validation("Transaction.CategoryKindMismatch", "Use uma categoria de receita para receitas e de despesa para despesas.");
+    public static readonly Error ResponsibleNotFound = Error.Validation("Transaction.ResponsibleNotFound", "Responsável não é membro ativo deste espaço.");
+    public static readonly Error NotFound = Error.NotFound("Transaction.NotFound", "Lançamento não encontrado.");
+    public static readonly Error AlreadyPaid = Error.Conflict("Transaction.AlreadyPaid", "O lançamento já está pago.");
+    public static readonly Error NotPaid = Error.Conflict("Transaction.NotPaid", "O lançamento não está pago.");
+    public static readonly Error Canceled = Error.Conflict("Transaction.Canceled", "O lançamento está cancelado.");
+    public static readonly Error UseTransferOperation = Error.Conflict("Transaction.IsTransfer", "Transferências são alteradas pela operação de transferência (as duas pontas juntas).");
+    public static readonly Error NotATransfer = Error.Conflict("Transaction.NotATransfer", "O lançamento não é uma transferência.");
+    public static readonly Error NotOwner = Error.Forbidden("Transaction.NotOwner", "Como membro, você só altera lançamentos que registrou ou pelos quais é responsável.");
+    public static readonly Error ConcurrentChange = Error.Conflict("Transaction.ConcurrentChange", "Este lançamento foi alterado por outra pessoa. Recarregue e tente de novo.");
+}

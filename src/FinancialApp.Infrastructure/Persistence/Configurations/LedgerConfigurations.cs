@@ -78,3 +78,104 @@ internal sealed class CategoryConfiguration : IEntityTypeConfiguration<Financial
         builder.HasIndex(x => new { x.WorkspaceId, x.SystemKey }).IsUnique().HasFilter("system_key IS NOT NULL");
     }
 }
+
+/// <summary>
+/// <c>ledger.transactions</c> (docs/09 §5.4). FKs compostas (workspace_id, …) para conta, categoria e responsável:
+/// o banco impede apontar para dados de outro workspace. Colunas de cartão, parcelamento e recorrência entram nas
+/// migrations das Fases F7/F8.
+/// </summary>
+internal sealed class TransactionConfiguration : IEntityTypeConfiguration<FinancialApp.Domain.Transactions.Transaction>
+{
+    public void Configure(EntityTypeBuilder<FinancialApp.Domain.Transactions.Transaction> builder)
+    {
+        builder.ToTable("transactions", Schemas.Ledger, t =>
+        {
+            t.HasCheckConstraint("ck_transactions_type", "type IN ('Income','Expense','Transfer','CardPayment','Refund')");
+            t.HasCheckConstraint("ck_transactions_status", "status IN ('Pending','Paid','Canceled')");
+            t.HasCheckConstraint("ck_transactions_source", "source IN ('Manual','Recurring','Installment','Import','OpenFinance','System')");
+            t.HasCheckConstraint("ck_transactions_amount_positive", "amount > 0");
+            t.HasCheckConstraint("ck_transactions_currency", "currency = 'BRL'");
+            t.HasCheckConstraint("ck_transactions_description", "char_length(description) >= 1");
+
+            // BR-TXN-003 (parte em conta; cartão entra na Fase F7).
+            t.HasCheckConstraint(
+                "ck_transactions_shape",
+                "(type IN ('Income','Expense','Refund') AND account_id IS NOT NULL AND transfer_group_id IS NULL AND transfer_direction IS NULL) OR " +
+                "(type = 'Transfer' AND account_id IS NOT NULL AND category_id IS NULL AND transfer_group_id IS NOT NULL AND transfer_direction IN ('Out','In')) OR " +
+                "(type = 'CardPayment')");
+        });
+        builder.HasKey(x => x.Id);
+        builder.HasAlternateKey(x => new { x.WorkspaceId, x.Id });
+
+        builder.Property(x => x.Type).HasMaxLength(20);
+        builder.Property(x => x.Status).HasMaxLength(10);
+        builder.Property(x => x.Source).HasMaxLength(20);
+        builder.Property(x => x.TransferDirection).HasMaxLength(3);
+        builder.Property(x => x.Description).HasMaxLength(FinancialApp.Domain.Transactions.Transaction.DescriptionMaxLength);
+        builder.Property(x => x.DescriptionNormalized).HasMaxLength(FinancialApp.Domain.Transactions.Transaction.DescriptionMaxLength);
+        builder.Property(x => x.Notes).HasMaxLength(FinancialApp.Domain.Transactions.Transaction.NotesMaxLength);
+        builder.ComplexProperty(x => x.Amount, money =>
+        {
+            money.Property(m => m.Amount).HasColumnName("amount");
+            money.Property(m => m.Currency).HasColumnName("currency").HasMaxLength(3).IsFixedLength();
+        });
+
+        builder.HasOne<Workspace>().WithMany().HasForeignKey(x => x.WorkspaceId).OnDelete(DeleteBehavior.Restrict);
+        builder.HasOne<Account>().WithMany()
+            .HasForeignKey(x => new { x.WorkspaceId, x.AccountId })
+            .HasPrincipalKey(a => new { a.WorkspaceId, a.Id })
+            .OnDelete(DeleteBehavior.Restrict);
+        builder.HasOne<FinancialApp.Domain.Categories.Category>().WithMany()
+            .HasForeignKey(x => new { x.WorkspaceId, x.CategoryId })
+            .HasPrincipalKey(c => new { c.WorkspaceId, c.Id })
+            .OnDelete(DeleteBehavior.Restrict);
+        builder.HasOne<WorkspaceMember>().WithMany()
+            .HasForeignKey(x => new { x.WorkspaceId, x.ResponsibleMemberId })
+            .HasPrincipalKey(m => new { m.WorkspaceId, m.Id })
+            .OnDelete(DeleteBehavior.Restrict);
+
+        builder.HasMany(x => x.Tags).WithOne()
+            .HasForeignKey(l => new { l.WorkspaceId, l.TransactionId })
+            .HasPrincipalKey(x => new { x.WorkspaceId, x.Id })
+            .OnDelete(DeleteBehavior.Cascade);
+        builder.Navigation(x => x.Tags).UsePropertyAccessMode(PropertyAccessMode.Field);
+
+        // Índices parciais da docs/09 §5.4 (listagem, saldo, relatórios, a pagar/receber, transferência).
+        builder.HasIndex(x => new { x.WorkspaceId, x.Date }).HasFilter("NOT is_deleted").HasDatabaseName("ix_transactions_list");
+        builder.HasIndex(x => new { x.WorkspaceId, x.AccountId, x.Date }).HasFilter("NOT is_deleted AND status <> 'Canceled'").HasDatabaseName("ix_transactions_balance");
+        builder.HasIndex(x => new { x.WorkspaceId, x.CompetenceDate, x.CategoryId }).HasFilter("NOT is_deleted AND status <> 'Canceled'").HasDatabaseName("ix_transactions_competence");
+        builder.HasIndex(x => new { x.WorkspaceId, x.Date }).HasFilter("status = 'Pending' AND NOT is_deleted").HasDatabaseName("ix_transactions_pending");
+        builder.HasIndex(x => new { x.WorkspaceId, x.TransferGroupId }).HasFilter("transfer_group_id IS NOT NULL").HasDatabaseName("ix_transactions_transfer_group");
+    }
+}
+
+internal sealed class TagConfiguration : IEntityTypeConfiguration<FinancialApp.Domain.Transactions.Tag>
+{
+    public void Configure(EntityTypeBuilder<FinancialApp.Domain.Transactions.Tag> builder)
+    {
+        builder.ToTable("tags", Schemas.Ledger);
+        builder.HasKey(x => x.Id);
+        builder.HasAlternateKey(x => new { x.WorkspaceId, x.Id });
+        builder.Property(x => x.Name).HasMaxLength(FinancialApp.Domain.Transactions.Tag.NameMaxLength);
+        builder.Property(x => x.NameNormalized).HasMaxLength(FinancialApp.Domain.Transactions.Tag.NameMaxLength);
+        builder.HasOne<Workspace>().WithMany().HasForeignKey(x => x.WorkspaceId).OnDelete(DeleteBehavior.Restrict);
+
+        // BR-CAT-008: nome único por workspace, sem diferenciar maiúsculas nem acentos.
+        builder.HasIndex(x => new { x.WorkspaceId, x.NameNormalized }).IsUnique();
+    }
+}
+
+internal sealed class TransactionTagConfiguration : IEntityTypeConfiguration<FinancialApp.Domain.Transactions.TransactionTag>
+{
+    public void Configure(EntityTypeBuilder<FinancialApp.Domain.Transactions.TransactionTag> builder)
+    {
+        builder.ToTable("transaction_tags", Schemas.Ledger);
+        builder.HasKey(x => x.Id);
+        builder.HasOne<FinancialApp.Domain.Transactions.Tag>().WithMany()
+            .HasForeignKey(x => new { x.WorkspaceId, x.TagId })
+            .HasPrincipalKey(t => new { t.WorkspaceId, t.Id })
+            .OnDelete(DeleteBehavior.Cascade);
+        builder.HasIndex(x => new { x.TransactionId, x.TagId }).IsUnique();
+        builder.HasIndex(x => new { x.WorkspaceId, x.TagId });
+    }
+}

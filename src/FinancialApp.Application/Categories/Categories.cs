@@ -4,6 +4,7 @@ using FinancialApp.Application.Common.Messaging;
 using FinancialApp.Application.Workspaces;
 using FinancialApp.Domain.Categories;
 using FinancialApp.Domain.Common;
+using FinancialApp.Domain.Transactions;
 using FluentValidation;
 using Microsoft.EntityFrameworkCore;
 
@@ -56,9 +57,13 @@ public sealed record CreateCategoryCommand(string Name, CategoryKind Kind, Expen
 [RequiresPermission(Permission.CategoriesManage)]
 public sealed record UpdateCategoryCommand(Guid CategoryId, string Name, ExpenseClass? ExpenseClass, string? Color = null, string? Icon = null) : ICommand<Result>;
 
-/// <summary>FIN-036. Arquivar a principal arquiva as subcategorias. O remapeamento de lançamentos chega com as transações (Fase F6).</summary>
+/// <summary>
+/// FIN-036. Arquivar a principal arquiva as subcategorias. Com <c>MoveToCategoryId</c>, os lançamentos da categoria
+/// (e das subcategorias arquivadas junto) passam para a categoria escolhida, ativa e do mesmo tipo (BR-CAT-006).
+/// Sem destino, os lançamentos mantêm a categoria arquivada no histórico.
+/// </summary>
 [RequiresPermission(Permission.CategoriesManage)]
-public sealed record ArchiveCategoryCommand(Guid CategoryId) : ICommand<Result>;
+public sealed record ArchiveCategoryCommand(Guid CategoryId, Guid? MoveToCategoryId = null) : ICommand<Result<int>>;
 
 [RequiresPermission(Permission.CategoriesManage)]
 public sealed record UnarchiveCategoryCommand(Guid CategoryId) : ICommand<Result>;
@@ -93,7 +98,7 @@ public sealed class UpdateCategoryValidator : AbstractValidator<UpdateCategoryCo
 public sealed class CategoryCommandHandlers(IAppDbContext db, ITenantContext tenant, IAuditService audit)
     : ICommandHandler<CreateCategoryCommand, Result<Guid>>,
       ICommandHandler<UpdateCategoryCommand, Result>,
-      ICommandHandler<ArchiveCategoryCommand, Result>,
+      ICommandHandler<ArchiveCategoryCommand, Result<int>>,
       ICommandHandler<UnarchiveCategoryCommand, Result>,
       ICommandHandler<RestoreDefaultCategoriesCommand, Result<int>>
 {
@@ -150,7 +155,7 @@ public sealed class CategoryCommandHandlers(IAppDbContext db, ITenantContext ten
         return Result.Success();
     }
 
-    public async Task<Result> Handle(ArchiveCategoryCommand command, CancellationToken cancellationToken)
+    public async Task<Result<int>> Handle(ArchiveCategoryCommand command, CancellationToken cancellationToken)
     {
         var category = await FindAsync(command.CategoryId, cancellationToken);
         if (category is null)
@@ -158,23 +163,58 @@ public sealed class CategoryCommandHandlers(IAppDbContext db, ITenantContext ten
             return CategoryErrors.NotFound;
         }
 
+        var children = await db.Set<Category>().Where(c => c.ParentId == category.Id && !c.Archived).ToListAsync(cancellationToken);
+        var archivedIds = children.Select(c => c.Id).Append(category.Id).ToList();
+
+        // Destino validado antes de qualquer alteração: falha não deixa nada arquivado no contexto.
+        Category? target = null;
+        if (command.MoveToCategoryId is { } targetId)
+        {
+            target = await FindAsync(targetId, cancellationToken);
+            if (target is null || target.Archived || target.IsSystem || target.Kind != category.Kind || archivedIds.Contains(target.Id))
+            {
+                return CategoryErrors.InvalidMoveTarget;
+            }
+        }
+
         var archived = category.Archive();
         if (archived.IsFailure)
         {
-            return archived;
+            return archived.Error;
         }
 
-        var children = await db.Set<Category>().Where(c => c.ParentId == category.Id && !c.Archived).ToListAsync(cancellationToken);
         foreach (var child in children)
         {
             child.Archive();
         }
 
+        var moved = 0;
+        if (target is not null)
+        {
+            var transactions = await db.Set<Transaction>()
+                .Where(t => t.CategoryId != null && archivedIds.Contains(t.CategoryId.Value))
+                .ToListAsync(cancellationToken);
+            foreach (var transaction in transactions)
+            {
+                transaction.Recategorize(target.Id);
+            }
+
+            moved = transactions.Count;
+        }
+
         await db.SaveChangesAsync(cancellationToken);
-        await audit.RecordAsync(
-            new AuditEntry(AuditActions.CategoryArchived, nameof(Category), category.Id, new Dictionary<string, string> { ["subcategories"] = children.Count.ToString(System.Globalization.CultureInfo.InvariantCulture) }),
-            cancellationToken);
-        return Result.Success();
+        var metadata = new Dictionary<string, string>
+        {
+            ["subcategories"] = children.Count.ToString(System.Globalization.CultureInfo.InvariantCulture),
+            ["movedTransactions"] = moved.ToString(System.Globalization.CultureInfo.InvariantCulture),
+        };
+        if (command.MoveToCategoryId is { } to)
+        {
+            metadata["movedTo"] = to.ToString();
+        }
+
+        await audit.RecordAsync(new AuditEntry(AuditActions.CategoryArchived, nameof(Category), category.Id, metadata), cancellationToken);
+        return moved;
     }
 
     public async Task<Result> Handle(UnarchiveCategoryCommand command, CancellationToken cancellationToken)

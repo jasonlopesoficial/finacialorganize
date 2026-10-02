@@ -8,7 +8,7 @@
 @inject IQueryHandler<GetCategoriesQuery, Result<CategoriesOverview>> GetCategories
 @inject ICommandHandler<CreateCategoryCommand, Result<Guid>> CreateCategory
 @inject ICommandHandler<UpdateCategoryCommand, Result> UpdateCategory
-@inject ICommandHandler<ArchiveCategoryCommand, Result> ArchiveCategory
+@inject ICommandHandler<ArchiveCategoryCommand, Result<int>> ArchiveCategory
 @inject ICommandHandler<UnarchiveCategoryCommand, Result> UnarchiveCategory
 @inject ICommandHandler<RestoreDefaultCategoriesCommand, Result<int>> RestoreDefaults
 
@@ -149,7 +149,44 @@ else
     </DialogTemplates>
 </SfDialog>
 
+<SfDialog Width="min(480px, 94vw)" IsModal="true" ShowCloseIcon="true" CloseOnEscape="true" Visible="_archiving is not null" VisibleChanged="v => { if (!v) _archiving = null; }">
+    <DialogTemplates>
+        <Header>Arquivar categoria</Header>
+        <Content>
+            @if (_archiving is not null)
+            {
+                <div class="form-stack">
+                    <p>
+                        "@_archiving.Name" deixa de aparecer para novos lançamentos.
+                        @if (_archiving.Children.Count > 0)
+                        {
+                            <span>As @_archiving.Children.Count subcategorias também serão arquivadas.</span>
+                        }
+                    </p>
+                    <div class="form-field">
+                        <label for="archive-move">Lançamentos já registrados</label>
+                        <select id="archive-move" @bind="_moveTo">
+                            <option value="">Manter na categoria arquivada (histórico)</option>
+                            @foreach (var (id, label) in MoveTargets(_archiving))
+                            {
+                                <option value="@id">Mover para @label</option>
+                            }
+                        </select>
+                        <span class="field-hint">Mover reorganiza relatórios e orçamentos sem apagar nada.</span>
+                    </div>
+                    <div class="row-actions">
+                        <button class="btn btn--primary" disabled="@_busy" @onclick="ArchiveAsync">Arquivar</button>
+                        <button class="btn" @onclick="() => _archiving = null">Cancelar</button>
+                    </div>
+                </div>
+            }
+        </Content>
+    </DialogTemplates>
+</SfDialog>
+
 @code {
+    private CategoryNode? _archiving;
+    private string _moveTo = string.Empty;
     private CategoriesOverview? _overview;
     private StatusMessageContent? _message;
     private CategoryKind _kind = CategoryKind.Expense;
@@ -197,7 +234,7 @@ else
                             <button class="btn btn--small" @onclick="() => OpenCreate(category)" aria-label="@($"Nova subcategoria em {category.Name}")">+ Subcategoria</button>
                         }
                         <button class="btn btn--small" @onclick="() => OpenEdit(category)" aria-label="@($"Editar {category.Name}")">Editar</button>
-                        <button class="btn btn--small" @onclick="() => ArchiveAsync(category)" aria-label="@($"Arquivar {category.Name}")">Arquivar</button>
+                        <button class="btn btn--small" @onclick="() => OpenArchive(category)" aria-label="@($"Arquivar {category.Name}")">Arquivar</button>
                     }
                     else
                     {
@@ -275,10 +312,40 @@ else
         await LoadAsync();
     }
 
-    private Task ArchiveAsync(CategoryNode category) =>
-        RunAsync(
-            ArchiveCategory.Handle(new ArchiveCategoryCommand(category.Id), CancellationToken.None),
-            category.Children.Count > 0 ? $"\"{category.Name}\" e suas subcategorias foram arquivadas." : $"\"{category.Name}\" arquivada.");
+    private void OpenArchive(CategoryNode category)
+    {
+        _archiving = category;
+        _moveTo = string.Empty;
+    }
+
+    /// <summary>Destinos possíveis: ativas do mesmo tipo, fora da própria categoria e das filhas.</summary>
+    private IEnumerable<(Guid Id, string Label)> MoveTargets(CategoryNode archiving)
+    {
+        var excluded = archiving.Children.Select(c => c.Id).Append(archiving.Id).ToHashSet();
+        var roots = archiving.Kind == CategoryKind.Expense ? _overview!.Expenses : _overview!.Incomes;
+        foreach (var root in roots.Where(r => !r.Archived && !excluded.Contains(r.Id)))
+        {
+            yield return (root.Id, root.Name);
+            foreach (var child in root.Children.Where(c => !c.Archived && !excluded.Contains(c.Id)))
+            {
+                yield return (child.Id, $"{root.Name} › {child.Name}");
+            }
+        }
+    }
+
+    private async Task ArchiveAsync()
+    {
+        var category = _archiving!;
+        Guid? target = Guid.TryParse(_moveTo, out var id) ? id : null;
+        _archiving = null;
+        _busy = true;
+        var result = await ArchiveCategory.Handle(new ArchiveCategoryCommand(category.Id, target), CancellationToken.None);
+        _busy = false;
+        _message = result.IsFailure
+            ? StatusMessageContent.Error(ErrorText(result.Error))
+            : StatusMessageContent.Success($"\"{category.Name}\" arquivada" + (target is null ? "." : $". {result.Value} lançamento(s) movido(s)."));
+        await LoadAsync();
+    }
 
     private Task UnarchiveAsync(CategoryNode category) =>
         RunAsync(UnarchiveCategory.Handle(new UnarchiveCategoryCommand(category.Id), CancellationToken.None), $"\"{category.Name}\" reativada.");
