@@ -45,7 +45,7 @@ SaaS brasileiro de finanças pessoais e familiares cujo valor central é **decis
 | ID | Decisão | Opções | Recomendação |
 |---|---|---|---|
 | D1 ★ | Gateway de pagamento inicial | Mercado Pago · Stripe · Pagar.me/Asaas | Mercado Pago (aderência BR, Pix futuro), atrás de `IPaymentGateway`. Validar suporte a trial com cartão via assinatura do próprio gateway. |
-| D2 ★ | Unidade de cobrança | Por Workspace · Por usuário (cobre N workspaces) | Por **Workspace** no MVP; reavaliar "conta de cobrança" se houver demanda por múltiplos workspaces. |
+| D2 ★ | Unidade de cobrança | Por Workspace · Por usuário (cobre N workspaces) | **RESOLVIDA (2026-10-02, usuário):** assinatura por **Workspace**; pagador = Owner; membros convidados não pagam. |
 | D3 ★ | Licença Syncfusion | Community License · Comercial | Verificar elegibilidade (faturamento/equipe). Bloqueia uso em produção. |
 | D4 | Cobrança gerenciada pelo gateway × cobrança recorrente orquestrada pela aplicação | Gateway (preapproval/subscription) · App (cartão salvo + cobranças) | Gateway gerencia recorrência; app reage a webhooks (menor escopo PCI e menos código). |
 | D5 | Jobs | Hangfire · Quartz.NET · HostedService simples | Hangfire + PostgreSQL (dashboard, retries). Validar compatibilidade com .NET 10. |
@@ -53,7 +53,7 @@ SaaS brasileiro de finanças pessoais e familiares cujo valor central é **decis
 | D7 | Cloud | Azure · AWS · VPS + Docker | Container-first; decisão adiada para a Fase de deploy. Dados em região Brasil preferencialmente. |
 | D8 | Provedor de e-mail | SES · SendGrid · Postmark · Resend | Abstração `IEmailSender`; escolher por custo/entregabilidade. |
 | D9 | Error tracking | Sentry · Application Insights · Seq | Depende de D7. |
-| D10 | Plano Familiar | Mesmo preço · preço diferenciado | Mesmo preço no lançamento (simplicidade), limite de 6 membros. |
+| D10 | Plano Familiar | Mesmo preço · preço diferenciado | **RESOLVIDA (2026-10-02, usuário):** mesmo preço (R$ 19,90), limite de **6 membros** ativos incluindo o Owner; convites pendentes contam no limite. |
 
 ## 5. Dependências críticas
 

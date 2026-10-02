@@ -1,5 +1,6 @@
 using FinancialApp.Infrastructure;
 using FinancialApp.Infrastructure.Identity;
+using FinancialApp.Infrastructure.Outbox;
 using FinancialApp.Infrastructure.Persistence;
 using FinancialApp.Infrastructure.Persistence.Interceptors;
 using FinancialApp.Infrastructure.Tenancy;
@@ -24,6 +25,8 @@ public sealed class PostgresFixture : IAsyncLifetime
         .WithLabel("com.docker.compose.project", "financialapp-tests")
         .WithDatabase("financialapp_tests")
         .Build();
+
+    private static readonly DomainEventTypeRegistry EventRegistry = new([typeof(FinancialApp.Domain.Common.Entity).Assembly]);
 
     private Respawner? _respawner;
 
@@ -61,7 +64,8 @@ public sealed class PostgresFixture : IAsyncLifetime
             .UseIdentitySchemaOptions()
             .AddInterceptors(
                 new AuditableAndSoftDeleteInterceptor(clock ?? TimeProvider.System, new SystemCurrentUser()),
-                new TenantSaveChangesInterceptor(tenant));
+                new TenantSaveChangesInterceptor(tenant),
+                new DomainEventsToOutboxInterceptor(EventRegistry, clock ?? TimeProvider.System));
 
         return new AppDbContext(builder.Options, tenant);
     }

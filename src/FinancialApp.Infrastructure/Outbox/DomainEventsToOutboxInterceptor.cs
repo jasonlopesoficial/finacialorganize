@@ -43,9 +43,10 @@ public sealed class DomainEventsToOutboxInterceptor(DomainEventTypeRegistry regi
 
         foreach (var aggregate in aggregates)
         {
-            var workspaceId = (aggregate as IWorkspaceOwned)?.WorkspaceId;
+            var aggregateWorkspaceId = (aggregate as IWorkspaceOwned)?.WorkspaceId;
             foreach (var domainEvent in aggregate.DomainEvents)
             {
+                var workspaceId = (domainEvent as IWorkspaceEvent)?.WorkspaceId ?? aggregateWorkspaceId;
                 context.Set<OutboxMessage>().Add(new OutboxMessage
                 {
                     OccurredAt = domainEvent.OccurredAt,

@@ -24,19 +24,19 @@
 
 ## ▶ Próxima tarefa recomendada
 
-**Fase 0 concluída (2026-10-01).** **Fase F1 concluída (2026-10-02).** Próxima: **T-040** — início da Fase F2 (Workspace e Tenant). Revisar decisões D2 e D10 antes. Antes de F1, revisar a seção "Decisões que bloqueiam tarefas".
+**Fase 0 concluída (2026-10-01).** Próxima: **T-041 — Resolução do workspace atual (`ITenantContext`) e revalidação de associação** (Fase F2). Antes de F1, revisar a seção "Decisões que bloqueiam tarefas".
 
 ## Decisões que bloqueiam tarefas (ver `docs/ANALYSIS.md`)
 
 | Decisão | Bloqueia | Situação |
 |---|---|---|
 | D1 Gateway de pagamento | T-057, T-058, T-151 | Pendente |
-| D2 Unidade de cobrança | T-050 (premissa: por Workspace) | Proposta aceita provisoriamente |
+| D2 Unidade de cobrança | T-050 | **Resolvida** em 2026-10-02: por Workspace (pagador = Owner) |
 | D3 Licença Syncfusion | Deploy em produção (T-158) | Pendente — desenvolvimento local permitido (verificar termos de trial/community) |
 | D5 Jobs (Hangfire) | T-027 | **Resolvida** em 2026-10-01 (spike verde, ver ADR-009) |
 | D7 Cloud | T-158 | Pendente |
 | D8 Provedor de e-mail | T-152 | Pendente — dev usa SMTP local |
-| D10 Plano Familiar | T-045 (limite de membros) | Proposta: 6 membros, mesmo preço |
+| D10 Plano Familiar | T-045 | **Resolvida** em 2026-10-02: mesmo preço, 6 membros |
 
 ---
 
@@ -94,7 +94,7 @@
 
 | ID | Phase | Task | Status | Dependencies | Files | Tests | Notes |
 |---|---|---|---|---|---|---|---|
-| T-040 | F2 | Domain: `Workspace` (Individual/Family, fuso, moeda), `WorkspaceMember`, `WorkspaceRole`, `Invitation` | TODO | T-017 | `Domain/Workspaces/*` | Unit: invariantes (Owner único, Individual sem convites) | ADR-006 |
+| T-040 | F2 | Domain: `Workspace` (Individual/Family, fuso, moeda), `WorkspaceMember`, `WorkspaceRole`, `Invitation` | DONE | T-017 | `Domain/Workspaces/*` | Unit: invariantes (Owner único, Individual sem convites) | DONE 2026-10-02 · `Workspace` (agregado com membros), `WorkspaceMember` e `Invitation` (IWorkspaceOwned), regras BR-WS/BR-MEM/BR-INV; schema `tenancy` com Owner único, convite pendente único e hash único como constraints. Eventos `WorkspaceCreated`/`WorkspaceMemberRemoved` com `IWorkspaceEvent` (corrige outbox sem workspace para agregados que não são IWorkspaceOwned). Interceptor do outbox agora testado com agregado real (pendência da T-026) |
 | T-041 | F2 | `ITenantContext` (HTTP + circuito), preferência de workspace atual, revalidação de associação | TODO | T-040, T-039 | `Infrastructure/Tenancy/*`, `Web/Tenancy/*` | Integração: membro removido perde acesso | FIN-103 |
 | T-042 | F2 | Isolamento: global filter, `WorkspaceGuardInterceptor`, FKs compostas `(workspace_id, id)`, base `TenantIsolationTestBase` | TODO | T-041 | `Infrastructure/Persistence/Interceptors/*`, `tests/FinancialApp.IntegrationTests/Tenancy/*` | Leitura e gravação cruzadas rejeitadas | FIN-103 — obrigatório antes de qualquer entidade financeira |
 | T-043 | F2 | Políticas de autorização por papel (matriz RBAC de `11-security.md`) | TODO | T-041 | `Application/Authorization/*`, `Web/Authorization/*` | Unit por papel × operação | — |
