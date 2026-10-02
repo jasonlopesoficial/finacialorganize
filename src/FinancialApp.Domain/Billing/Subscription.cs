@@ -137,6 +137,8 @@ public sealed class Subscription : AggregateRoot, IWorkspaceOwned, IAuditable
             Raise(new SubscriptionActivated(WorkspaceId, Id, occurredAt));
         }
 
+        Raise(new PaymentReceived(WorkspaceId, Id, Price.Amount, periodEnd, occurredAt));
+
         return Result.Success();
     }
 
@@ -203,6 +205,43 @@ public sealed class Subscription : AggregateRoot, IWorkspaceOwned, IAuditable
     }
 
     public void UpdatePaymentMethod(StoredPaymentMethod paymentMethod) => PaymentMethod = paymentMethod;
+
+    /// <summary>
+    /// Rotina diária (docs/13 §6): lembretes de fim de trial (7/3/1 dias), suspensão após a tolerância, expiração
+    /// de suspensas e de canceladas sem acesso. Idempotente: rodar duas vezes no mesmo dia não repete efeitos.
+    /// </summary>
+    /// <returns>Verdadeiro se algo mudou.</returns>
+    public bool RunDailyCheck(DateTimeOffset now, DunningPolicy policy) => Status switch
+    {
+        SubscriptionStatus.Trialing => SendTrialReminderIfDue(now),
+        SubscriptionStatus.PastDue when PastDueSince + TimeSpan.FromDays(policy.GracePeriodDays) <= now =>
+            Suspend(now, "GracePeriodExpired").IsSuccess,
+        SubscriptionStatus.Suspended when SuspendedAt + TimeSpan.FromDays(policy.SuspendedToExpiredDays) <= now =>
+            Expire(now, "SuspendedLimitReached").IsSuccess,
+        SubscriptionStatus.Canceled when AccessEndsAt <= now => Expire(now, "AccessPeriodEnded").IsSuccess,
+        _ => false,
+    };
+
+    private bool SendTrialReminderIfDue(DateTimeOffset now)
+    {
+        var daysLeft = (int)Math.Ceiling((TrialEndsAt - now).TotalDays);
+        var threshold = daysLeft switch
+        {
+            <= 0 => 0,
+            1 => 1,
+            <= 3 => 3,
+            <= 7 => 7,
+            _ => 0,
+        };
+
+        if (threshold == 0 || !MarkTrialReminder(threshold))
+        {
+            return false;
+        }
+
+        Raise(new TrialEndingSoon(WorkspaceId, Id, threshold, TrialEndsAt, Price.Amount, now));
+        return true;
+    }
 
     /// <summary>Marca lembrete de fim de trial enviado (bit por dia: 7, 3, 1). Retorna falso se já enviado.</summary>
     public bool MarkTrialReminder(int daysBefore)
@@ -310,6 +349,12 @@ public sealed record TrialStarted(Guid WorkspaceId, Guid SubscriptionId, DateTim
 
 [DomainEventName("billing.subscription-activated.v1")]
 public sealed record SubscriptionActivated(Guid WorkspaceId, Guid SubscriptionId, DateTimeOffset OccurredAt) : IWorkspaceEvent;
+
+[DomainEventName("billing.payment-received.v1")]
+public sealed record PaymentReceived(Guid WorkspaceId, Guid SubscriptionId, decimal Amount, DateTimeOffset PaidUntil, DateTimeOffset OccurredAt) : IWorkspaceEvent;
+
+[DomainEventName("billing.trial-ending-soon.v1")]
+public sealed record TrialEndingSoon(Guid WorkspaceId, Guid SubscriptionId, int DaysBefore, DateTimeOffset TrialEndsAt, decimal Amount, DateTimeOffset OccurredAt) : IWorkspaceEvent;
 
 [DomainEventName("billing.payment-failed.v1")]
 public sealed record PaymentFailed(Guid WorkspaceId, Guid SubscriptionId, int FailedCount, DateTimeOffset OccurredAt) : IWorkspaceEvent;

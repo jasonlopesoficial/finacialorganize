@@ -1,5 +1,7 @@
 using FinancialApp.Infrastructure;
+using FinancialApp.Infrastructure.Billing;
 using FinancialApp.Infrastructure.Jobs;
+using FinancialApp.Infrastructure.Jobs.Billing;
 using FinancialApp.Infrastructure.Outbox;
 using Hangfire;
 using Hangfire.PostgreSql;
@@ -8,7 +10,7 @@ namespace FinancialApp.Web.Jobs;
 
 /// <summary>
 /// Background jobs (ADR-009): Hangfire com storage PostgreSQL (schema <c>hangfire</c>, fora das migrations do EF)
-/// para jobs agendados, e <see cref="OutboxWorker"/> para o outbox. Desligável por <c>Jobs:Enabled</c>.
+/// para jobs agendados, <see cref="OutboxWorker"/> para o outbox e <see cref="PaymentEventWorker"/> para webhooks. Desligável por <c>Jobs:Enabled</c>.
 /// </summary>
 public static class JobsExtensions
 {
@@ -33,6 +35,7 @@ public static class JobsExtensions
                 new PostgreSqlStorageOptions { SchemaName = "hangfire", PrepareSchemaIfNecessary = true }));
         builder.Services.AddHangfireServer();
         builder.Services.AddHostedService<OutboxWorker>();
+        builder.Services.AddHostedService<PaymentEventWorker>();
 
         return builder;
     }
@@ -46,11 +49,13 @@ public static class JobsExtensions
         }
 
         var recurringJobs = app.Services.GetRequiredService<IRecurringJobManager>();
-        recurringJobs.AddOrUpdate<OutboxCleanupJob>(
-            OutboxCleanupJob.RecurringJobId,
+        var schedule = new RecurringJobOptions { TimeZone = TimeZoneInfo.FindSystemTimeZoneById(options.TimeZone) };
+        recurringJobs.AddOrUpdate<OutboxCleanupJob>(OutboxCleanupJob.RecurringJobId, job => job.RunAsync(CancellationToken.None), OutboxCleanupJob.Cron, schedule);
+        recurringJobs.AddOrUpdate<SubscriptionDailyCheckJob>(
+            SubscriptionDailyCheckJob.RecurringJobId,
             job => job.RunAsync(CancellationToken.None),
-            OutboxCleanupJob.Cron,
-            new RecurringJobOptions { TimeZone = TimeZoneInfo.FindSystemTimeZoneById(options.TimeZone) });
+            SubscriptionDailyCheckJob.Cron,
+            schedule);
 
         // Painel só em Development e apenas para requisições locais (filtro padrão do Hangfire).
         // Em outros ambientes exigirá PlatformAdmin + 2FA (fase de administração).

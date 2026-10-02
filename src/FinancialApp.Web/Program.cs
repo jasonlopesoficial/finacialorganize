@@ -3,6 +3,7 @@ using FinancialApp.Application;
 using FinancialApp.Infrastructure;
 using FinancialApp.Infrastructure.Persistence;
 using FinancialApp.Web.Api;
+using FinancialApp.Web.Billing;
 using FinancialApp.Application.Common.Abstractions;
 using FinancialApp.Web.Components;
 using FinancialApp.Web.Email;
@@ -39,6 +40,7 @@ builder.Services.AddScoped<AccountSettingsService>();
 builder.Services.AddScoped<CurrentWorkspace>();
 builder.Services.AddScoped<WorkspaceSelector>();
 builder.Services.AddScoped<FinancialApp.Application.Workspaces.IInvitationNotifier, InvitationNotifier>();
+builder.Services.AddScoped<FinancialApp.Application.Billing.IBillingNotifier, BillingEmails>();
 builder.Services.TryAddEnumerable(ServiceDescriptor.Scoped<CircuitHandler, TenantCircuitHandler>());
 builder.Services.AddScoped<FinancialApp.Web.Components.Account.IdentityRedirectManager>();
 
@@ -90,6 +92,7 @@ app.UseAntiforgery();
 
 app.MapHealthEndpoints();
 app.MapApi().MapTenancyEndpoints();
+app.MapPaymentWebhooks();
 app.MapJobs();
 app.MapStaticAssets();
 app.MapAccountEndpoints();

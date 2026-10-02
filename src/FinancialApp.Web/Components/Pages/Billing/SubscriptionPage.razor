@@ -9,6 +9,9 @@
 @inject ICommandHandler<CancelSubscriptionCommand, Result> CancelSubscription
 @inject ICommandHandler<UpdatePaymentMethodCommand, Result> UpdatePaymentMethod
 @inject NavigationManager NavigationManager
+@inject IHostEnvironment Environment
+@inject FinancialApp.Application.Common.Abstractions.ITenantContext Tenant
+@inject IServiceProvider Services
 
 <PageTitle>Assinatura · FinancialApp</PageTitle>
 
@@ -128,6 +131,20 @@ else
     }
 }
 
+@if (_simulator is not null && _view is { CanManage: true, Status: not null and not SubscriptionStatus.Expired })
+{
+    <section class="card dev-simulator" aria-labelledby="simulator-title">
+        <h2 id="simulator-title">Simulador do gateway (somente desenvolvimento)</h2>
+        <p>Envia um webhook assinado como o processador de pagamentos faria, e processa na hora.</p>
+        <div class="row-actions">
+            @foreach (var type in FakeGatewaySimulator.SupportedEvents)
+            {
+                <button class="btn btn--small" disabled="@_busy" @onclick="() => SimulateAsync(type)">@SimulationText(type)</button>
+            }
+        </div>
+    </section>
+}
+
 @code {
     private SubscriptionView? _view;
     private StatusMessageContent? _message;
@@ -137,7 +154,27 @@ else
     private bool _busy;
     private bool _confirmCancel;
 
-    protected override Task OnInitializedAsync() => LoadAsync();
+    private FakeGatewaySimulator? _simulator;
+
+    protected override Task OnInitializedAsync()
+    {
+        // Simulador só em Development e só quando o gateway é o Fake (o serviço nem existe com gateway real).
+        _simulator = Environment.IsDevelopment() ? Services.GetService<FakeGatewaySimulator>() : null;
+        return LoadAsync();
+    }
+
+    private async Task SimulateAsync(GatewayEventType type)
+    {
+        await RunAsync(_simulator!.SendAsync(Tenant.WorkspaceId, type, CancellationToken.None), $"Webhook \"{SimulationText(type)}\" processado.");
+    }
+
+    private static string SimulationText(GatewayEventType type) => type switch
+    {
+        GatewayEventType.PaymentApproved => "Cobrança aprovada",
+        GatewayEventType.PaymentRejected => "Cobrança recusada",
+        GatewayEventType.SubscriptionPaused => "Gateway suspendeu",
+        _ => "Gateway cancelou",
+    };
 
     private async Task LoadAsync()
     {

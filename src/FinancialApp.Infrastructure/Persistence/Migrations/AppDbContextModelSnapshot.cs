@@ -766,6 +766,10 @@ namespace FinancialApp.Infrastructure.Persistence.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("id");
 
+                    b.Property<int>("Attempts")
+                        .HasColumnType("integer")
+                        .HasColumnName("attempts");
+
                     b.Property<string>("EventType")
                         .IsRequired()
                         .HasMaxLength(60)
@@ -777,6 +781,11 @@ namespace FinancialApp.Infrastructure.Persistence.Migrations
                         .HasMaxLength(200)
                         .HasColumnType("character varying(200)")
                         .HasColumnName("external_event_id");
+
+                    b.Property<string>("LastError")
+                        .HasMaxLength(2000)
+                        .HasColumnType("character varying(2000)")
+                        .HasColumnName("last_error");
 
                     b.Property<string>("Outcome")
                         .HasMaxLength(500)
@@ -810,6 +819,9 @@ namespace FinancialApp.Infrastructure.Persistence.Migrations
 
                     b.HasKey("Id")
                         .HasName("pk_payment_events");
+
+                    b.HasIndex("ProcessingStatus", "ReceivedAt")
+                        .HasDatabaseName("ix_payment_events_processing_status_received_at");
 
                     b.HasIndex("Provider", "ExternalEventId")
                         .IsUnique()

@@ -24,4 +24,17 @@ internal sealed class BillingDirectory(AppDbContext db) : IBillingDirectory
             .SingleOrDefaultAsync(cancellationToken);
         return match is null ? null : (match.WorkspaceId, match.Id);
     }
+
+    public async Task<IReadOnlyList<(Guid WorkspaceId, Guid SubscriptionId)>> ListForDailyCheckAsync(DateTimeOffset now, CancellationToken cancellationToken)
+    {
+        var trialWindow = now.AddDays(8);
+        var rows = await db.Set<Subscription>().IgnoreQueryFilters(TenantFilter)
+            .Where(s => (s.Status == SubscriptionStatus.Trialing && s.TrialEndsAt <= trialWindow)
+                || s.Status == SubscriptionStatus.PastDue
+                || s.Status == SubscriptionStatus.Suspended
+                || s.Status == SubscriptionStatus.Canceled)
+            .Select(s => new { s.WorkspaceId, s.Id })
+            .ToListAsync(cancellationToken);
+        return [.. rows.Select(r => (r.WorkspaceId, r.Id))];
+    }
 }

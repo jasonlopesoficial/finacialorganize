@@ -61,3 +61,6 @@ public static class BillingErrors
     public static readonly Error AlreadySubscribed = Error.Conflict("Subscription.AlreadyExists", "Este espaço já tem uma assinatura vigente.");
     public static readonly Error TrialAlreadyUsed = Error.Conflict("Subscription.TrialAlreadyUsed", "Você já usou o período gratuito. A assinatura paga estará disponível em breve.");
 }
+
+/// <summary>Prazos do dunning (docs/13 §6, proposta NEEDS DECISION de produto). Em configuração (<c>Billing</c>).</summary>
+public sealed record DunningPolicy(int GracePeriodDays = 7, int SuspendedToExpiredDays = 30);

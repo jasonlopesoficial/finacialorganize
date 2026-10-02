@@ -23,6 +23,9 @@ public interface IBillingDirectory
 
     /// <summary>Localiza a assinatura pelo id externo do gateway (processamento de webhook).</summary>
     Task<(Guid WorkspaceId, Guid SubscriptionId)?> FindByExternalIdAsync(PaymentProvider provider, string externalSubscriptionId, CancellationToken cancellationToken);
+
+    /// <summary>Assinaturas que a rotina diária pode precisar alterar (trial a até 7 dias do fim, pendentes, suspensas, canceladas).</summary>
+    Task<IReadOnlyList<(Guid WorkspaceId, Guid SubscriptionId)>> ListForDailyCheckAsync(DateTimeOffset now, CancellationToken cancellationToken);
 }
 
 internal sealed class SubscriptionAccessReader(IAppDbContext db, ITenantContext tenant, TimeProvider clock) : ISubscriptionAccessReader

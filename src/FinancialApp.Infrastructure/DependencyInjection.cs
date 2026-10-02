@@ -45,6 +45,11 @@ public static class DependencyInjection
         services.TryAddSingleton(_ => new DomainEventTypeRegistry([typeof(Entity).Assembly]));
         services.AddScoped<DomainEventsToOutboxInterceptor>();
         services.AddScoped<OutboxProcessor>();
+        services.AddScoped<FinancialApp.Infrastructure.Billing.PaymentWebhookInbox>();
+        services.AddScoped<FinancialApp.Infrastructure.Billing.PaymentEventProcessor>();
+        services.AddOptions<FinancialApp.Infrastructure.Jobs.Billing.BillingOptions>()
+            .Bind(configuration.GetSection(FinancialApp.Infrastructure.Jobs.Billing.BillingOptions.SectionName));
+        services.AddScoped<FinancialApp.Infrastructure.Jobs.Billing.SubscriptionDailyCheckJob>();
         services.AddOptions<OutboxOptions>().Bind(configuration.GetSection(OutboxOptions.SectionName));
 
         services.AddScoped<IAppDbContext>(sp => sp.GetRequiredService<AppDbContext>());
@@ -78,6 +83,7 @@ public static class DependencyInjection
         services.AddSingleton<FinancialApp.Infrastructure.Payments.Fake.FakePaymentGateway>();
         services.AddSingleton<FinancialApp.Application.Billing.IPaymentGateway>(sp =>
             sp.GetRequiredService<FinancialApp.Infrastructure.Payments.Fake.FakePaymentGateway>());
+        services.AddSingleton<FinancialApp.Infrastructure.Payments.Fake.FakeGatewaySimulator>();
     }
 
     internal static DbContextOptionsBuilder ConfigureAppDbContext(this DbContextOptionsBuilder options, string connectionString) =>

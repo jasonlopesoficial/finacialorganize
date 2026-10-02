@@ -384,3 +384,8 @@ select {
 .benefit-list li {
   padding: var(--space-2) 0;
 }
+
+/* Simulador do gateway (somente Development) */
+.dev-simulator {
+  border: 1px dashed var(--color-warning, #b45309);
+}
