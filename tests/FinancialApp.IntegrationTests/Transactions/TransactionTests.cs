@@ -238,6 +238,9 @@ public sealed class TransactionTests(PostgresFixture db) : IAsyncLifetime
         adjustment.Type.ShouldBe(TransactionType.Expense);
         adjustment.Source.ShouldBe(TransactionSource.System);
 
+        (await QueryAsync(scope, new GetTransactionsQuery())).Value.Totals.Expense.ShouldBe(300m, "ajuste não é despesa (BR-ACC-007)");
+        (await scope.HandleAsync<UpdateTransactionCommand, Result>(new UpdateTransactionCommand(adjustment.Id, "Mudei", 1m, _today, _itau, _groceries))).Error.ShouldBe(TransactionErrors.SystemGenerated);
+
         (await scope.HandleAsync<AdjustAccountBalanceCommand, Result<Guid>>(new AdjustAccountBalanceCommand(_itau, 1650m))).Error.Code.ShouldBe("Account.BalanceAlreadyMatches");
         (await scope.HandleAsync<AdjustAccountBalanceCommand, Result<Guid>>(new AdjustAccountBalanceCommand(_itau, 1700m))).IsSuccess.ShouldBeTrue();
         (await Balance(scope, "Itaú")).ShouldBe(1700m);

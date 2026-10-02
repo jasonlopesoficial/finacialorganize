@@ -10,6 +10,7 @@
 @inject ICommandHandler<ArchiveAccountCommand, Result> ArchiveAccount
 @inject ICommandHandler<UnarchiveAccountCommand, Result> UnarchiveAccount
 @inject ICommandHandler<DeleteAccountCommand, Result> DeleteAccount
+@inject ICommandHandler<FinancialApp.Application.Transactions.AdjustAccountBalanceCommand, Result<Guid>> AdjustBalance
 
 <PageTitle>Contas · FinancialApp</PageTitle>
 
@@ -84,7 +85,7 @@ else
                     <tr class="@(account.Status == AccountStatus.Archived ? "is-archived" : null)">
                         <td>
                             <span class="account-dot" style="background-color: @account.Color" aria-hidden="true"></span>
-                            @account.Name
+                            <a href="@($"lancamentos?conta={account.Id}")">@account.Name</a>
                             @if (account.Status == AccountStatus.Archived)
                             {
                                 <span class="tag">Arquivada</span>
@@ -103,6 +104,7 @@ else
                                 <span class="row-actions">
                                     @if (account.Status == AccountStatus.Active)
                                     {
+                                        <button class="btn btn--small" @onclick="() => OpenAdjust(account)">Ajustar saldo</button>
                                         <button class="btn btn--small" @onclick="() => OpenEdit(account)">Editar</button>
                                         <button class="btn btn--small" @onclick="() => ArchiveAsync(account)">Arquivar</button>
                                     }
@@ -193,7 +195,36 @@ else
     </DialogTemplates>
 </SfDialog>
 
+<SfDialog Width="min(440px, 94vw)" IsModal="true" ShowCloseIcon="true" CloseOnEscape="true" Visible="_adjusting is not null" VisibleChanged="v => { if (!v) _adjusting = null; }">
+    <DialogTemplates>
+        <Header>Ajustar saldo</Header>
+        <Content>
+            @if (_adjusting is { } account)
+            {
+                <form class="form-stack" @onsubmit="AdjustAsync" @onsubmit:preventDefault>
+                    @if (_formError is not null)
+                    {
+                        <div class="status-message status-message--error" role="alert">@_formError</div>
+                    }
+                    <p>Saldo calculado de "@account.Name": <strong><MoneyText Value="account.CurrentBalance" /></strong></p>
+                    <div class="form-field">
+                        <label for="adjust-balance">Saldo real hoje (como está no banco)</label>
+                        <input id="adjust-balance" @bind="_adjustValue" inputmode="decimal" placeholder="0,00" />
+                        <span class="field-hint">A diferença vira um lançamento "Ajuste de saldo", pago hoje, que não entra nos relatórios de gastos e receitas.</span>
+                    </div>
+                    <div class="row-actions">
+                        <button type="submit" class="btn btn--primary" disabled="@_busy">Ajustar</button>
+                        <button type="button" class="btn" @onclick="() => _adjusting = null">Cancelar</button>
+                    </div>
+                </form>
+            }
+        </Content>
+    </DialogTemplates>
+</SfDialog>
+
 @code {
+    private AccountView? _adjusting;
+    private string _adjustValue = string.Empty;
     private AccountsOverview? _overview;
     private StatusMessageContent? _message;
     private AccountFormModel _form = new();
@@ -279,6 +310,36 @@ else
 
         _formOpen = false;
         _message = StatusMessageContent.Success(_editingId is null ? $"Conta \"{_form.Name.Trim()}\" cadastrada." : "Conta atualizada.");
+        await LoadAsync();
+    }
+
+    private void OpenAdjust(AccountView account)
+    {
+        _adjusting = account;
+        _adjustValue = MoneyFormatter.ToInput(account.CurrentBalance);
+        _formError = null;
+    }
+
+    private async Task AdjustAsync()
+    {
+        if (!MoneyFormatter.TryParse(_adjustValue, out var actual))
+        {
+            _formError = "Saldo inválido. Use o formato 1.250,00.";
+            return;
+        }
+
+        var account = _adjusting!;
+        _busy = true;
+        var result = await AdjustBalance.Handle(new FinancialApp.Application.Transactions.AdjustAccountBalanceCommand(account.Id, actual), CancellationToken.None);
+        _busy = false;
+        if (result.IsFailure)
+        {
+            _formError = ErrorText(result.Error);
+            return;
+        }
+
+        _adjusting = null;
+        _message = StatusMessageContent.Success($"Saldo de \"{account.Name}\" ajustado para {MoneyFormatter.Format(actual)}.");
         await LoadAsync();
     }
 

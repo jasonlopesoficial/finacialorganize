@@ -24,7 +24,7 @@
 
 ## ▶ Próxima tarefa recomendada
 
-**Fases 0 a F3 concluídas (2026-10-02)**, exceto T-057/T-058 (BLOCKED por D1). Fase F4 entregue exceto T-064 (ajuste de saldo depende de transações, T-073). Fase F5 entregue (remapeamento ao arquivar fica com as transações). Próxima: **T-070 — Transações (Fase F6)**.
+**Fases 0 a F3 concluídas (2026-10-02)**, exceto T-057/T-058 (BLOCKED por D1). Fases F4 a F6 entregues. Próxima: **T-080 — InstallmentEngine e cartões de crédito (Fase F7)**.
 
 ## Decisões que bloqueiam tarefas (ver `docs/ANALYSIS.md`)
 
@@ -126,7 +126,7 @@
 | T-061 | F4 | Infra: configuração EF, índices, migration `Accounts` | DONE | T-060 | `Infrastructure/Persistence/Configurations/LedgerConfigurations.cs` | Integração + isolamento | DONE 2026-10-02 · `ledger.accounts` com chave alternativa (workspace_id, id) para as FKs compostas futuras, CHECKs de tipo/status/cor/moeda e índice único `lower(name)` em contas não excluídas (SQL na migration) |
 | T-062 | F4 | UI: lista de contas, saldo consolidado, formulário em `SfDialog`, estado vazio | DONE | T-061, T-016 | `Web/Components/Pages/Accounts/*` | bUnit | DONE 2026-10-02 · FIN-021/022 em `/contas`: consolidado disponível e previsto do mês, formulário em `SfDialog`, valor digitado em pt-BR (`MoneyFormatter.TryParse`, unit), arquivar/reativar/excluir com confirmação; ações só para quem gerencia contas. bUnit da página não feito (Syncfusion exige JS interop): coberto por integração dos handlers e validação no navegador |
 | T-063 | F4 | API `/api/v1/workspaces/{id}/accounts` + OpenAPI | DONE | T-061, T-024 | `Web/Api/V1/AccountsEndpoints.cs` | Integração: 403 por papel, 404 cross-tenant | DONE 2026-10-02 · Primeira rota com workspace na URL: `TenantResolutionMiddleware` valida a associação e responde 404 para não membro. Enums em texto no JSON |
-| T-064 | F4 | Ajuste de saldo e arquivamento | TODO | T-073 | `Application/Accounts/AdjustBalance/*` | Integração | FIN-023, FIN-024 (depende de transações). Arquivar/reativar já entregues na T-060/T-062; falta o ajuste de saldo e a regra "com lançamentos não exclui" |
+| T-064 | F4 | Ajuste de saldo e arquivamento | DONE | T-073 | `Application/Accounts/AdjustBalance/*` | Integração | DONE 2026-10-02 · FIN-023/024. Ajuste de saldo cria lançamento pago hoje (`Source = System`) na categoria de sistema de entrada/saída, fora dos totais de receita/despesa e não editável (excluir e ajustar de novo). Conta com lançamentos não é excluída, só arquivada |
 
 ## Phase F5 — Categories (EPIC-006 · FIN-034–FIN-036)
 
@@ -134,19 +134,19 @@
 |---|---|---|---|---|---|---|---|
 | T-065 | F5 | Domain/Application: `Category` (2 níveis, tipo, essencialidade, sistema), CRUD | DONE | T-042 | `Domain/Categories/*`, `Application/Categories/*` | Unit | DONE 2026-10-02 · FIN-035, BR-CAT-001..005/007. Sem exclusão: só arquivar (arquivar a principal arquiva as filhas; filha só volta com a mãe ativa). Tipo e posição na árvore não mudam. Gerenciar = Owner/Admin (matriz e API §8.6) |
 | T-066 | F5 | Seed de categorias padrão na criação do workspace | DONE | T-065, T-044 | `Application/Categories/DefaultCategories.cs` | Integração | DONE 2026-10-02 · FIN-034, catálogo da docs/09 §9 (16 grupos de despesa, 9 de receita e 4 de sistema) com chave estável. Criado na mesma transação do workspace (não pelo outbox: o espaço nunca fica sem categorias). `RestoreDefaultCategories` recria o que falta, idempotente; serve aos espaços criados antes do catálogo |
-| T-067 | F5 | UI + API de categorias; arquivamento com remapeamento | DONE | T-066 | `Web/Components/Pages/Categories/*`, `Web/Api/V1/CategoriesEndpoints.cs` | bUnit + integração | DONE 2026-10-02 (parcial) · `/categorias` com despesas/receitas, subcategorias, classe, arquivar/reativar e "criar sugeridas". API §8.6 + `restore-defaults`. **Remapeamento de lançamentos e mesclar (BR-CAT-006) ficam para a T-071**, quando houver transações para mover |
+| T-067 | F5 | UI + API de categorias; arquivamento com remapeamento | DONE | T-066 | `Web/Components/Pages/Categories/*`, `Web/Api/V1/CategoriesEndpoints.cs` | bUnit + integração | DONE 2026-10-02 (parcial) · `/categorias` com despesas/receitas, subcategorias, classe, arquivar/reativar e "criar sugeridas". API §8.6 + `restore-defaults`. Remapeamento ao arquivar entregue na T-071 (mesclar = arquivar movendo) |
 
 ## Phase F6 — Transactions (EPIC-005 · FIN-025–FIN-031)
 
 | ID | Phase | Task | Status | Dependencies | Files | Tests | Notes |
 |---|---|---|---|---|---|---|---|
-| T-070 | F6 | Domain: `Transaction` (Income/Expense/Transfer/CardPayment, status, competência, `CreatedByUserId`, soft delete), `Tag` | TODO | T-060, T-065 | `Domain/Transactions/*` | Unit: invariantes, `Overdue` derivado | `06-business-rules.md` |
-| T-071 | F6 | Application: criar/editar/excluir/pagar receita e despesa; transferência com `TransferGroupId` | TODO | T-070 | `Application/Transactions/*` | Unit + integração | FIN-025–FIN-028 |
-| T-072 | F6 | Infra: configuração, índices (`workspace_id, competence_date`), migration | TODO | T-071 | `Infrastructure/Persistence/Configurations/TransactionConfiguration.cs` | Integração + isolamento + concorrência (`xmin`) | — |
-| T-073 | F6 | Query de saldos de contas (atual × previsto) | TODO | T-072 | `Application/Accounts/GetBalances/*` | Integração com fixture FIN-022 | — |
-| T-074 | F6 | UI: lista com `SfGrid` (paginação/filtro server-side), formulário rápido, contas a pagar/receber | TODO | T-073 | `Web/Components/Pages/Transactions/*` | bUnit + Playwright smoke | FIN-029, FIN-030 |
-| T-075 | F6 | Tags e observações | TODO | T-074 | `Application/Tags/*` | Integração | FIN-031 |
-| T-076 | F6 | API de transações | TODO | T-072, T-024 | `Web/Api/V1/TransactionsEndpoints.cs` | Integração | — |
+| T-070 | F6 | Domain: `Transaction` (Income/Expense/Transfer/CardPayment, status, competência, `CreatedByUserId`, soft delete), `Tag` | DONE | T-060, T-065 | `Domain/Transactions/*` | Unit: invariantes, `Overdue` derivado | DONE 2026-10-02 · Receita, despesa e transferência (duas pontas, `TransferGroupId`); `Overdue` derivado; `DueDate` preservado ao pagar; competência separada; responsável (`ResponsibleMemberId`, padrão = membro de quem registra); `Tag` com nome normalizado. `CardPayment`/`Refund` só no enum: chegam com cartões (F7). Split e anexos ficam para depois (fora das tarefas da F6) |
+| T-071 | F6 | Application: criar/editar/excluir/pagar receita e despesa; transferência com `TransferGroupId` | DONE | T-070 | `Application/Transactions/*` | Unit + integração | DONE 2026-10-02 · FIN-025..028. Criar/editar/pagar/estornar pagamento/cancelar/excluir; transferência altera e exclui as duas pontas juntas; pago com data futura é recusado; conta arquivada e categoria de sistema/arquivada/de outro tipo são recusadas; BR-MEM-008 para Member; auditoria com antes/depois em transação paga (BR-TXN-016). Arquivar categoria agora move lançamentos (resto da T-067) |
+| T-072 | F6 | Infra: configuração, índices (`workspace_id, competence_date`), migration | DONE | T-071 | `Infrastructure/Persistence/Configurations/TransactionConfiguration.cs` | Integração + isolamento + concorrência (`xmin`) | DONE 2026-10-02 · `ledger.transactions`, `tags`, `transaction_tags`; FKs compostas para conta, categoria, responsável e tags; CHECK de forma (BR-TXN-003, parte em conta); índices parciais da docs/09. Concorrência via xmin testada (conflito vira `Transaction.ConcurrentChange`) |
+| T-073 | F6 | Query de saldos de contas (atual × previsto) | DONE | T-072 | `Application/Accounts/GetBalances/*` | Integração com fixture FIN-022 | DONE 2026-10-02 · `AccountBalances`: uma consulta agregada no banco. Atual = inicial + pagas entre a data do saldo inicial e hoje; previsto do mês = + pagas até o fim do mês + pendentes até o fim do mês (inclusive atrasadas). Fixture da FIN-022 em integração |
+| T-074 | F6 | UI: lista com `SfGrid` (paginação/filtro server-side), formulário rápido, contas a pagar/receber | DONE | T-073 | `Web/Components/Pages/Transactions/*` | bUnit + Playwright smoke | DONE 2026-10-02 · `/lancamentos`: navegação por mês, recortes (todos, despesas, receitas, transferências, a pagar, a receber), filtros (situação, conta, categoria com filhas, busca sem acento), totais do recorte, paginação no servidor e formulário em `SfDialog`. **Desvio:** tabela própria em vez de `SfGrid` (paginação/filtro já são do servidor; evita CustomAdaptor). Playwright smoke não automatizado: validado manualmente no contêiner |
+| T-075 | F6 | Tags e observações | DONE | T-074 | `Application/Tags/*` | Integração | DONE 2026-10-02 · FIN-031. Até 10 etiquetas por lançamento, criadas pelo nome; excluir etiqueta remove os vínculos; observações até 2.000 caracteres |
+| T-076 | F6 | API de transações | DONE | T-072, T-024 | `Web/Api/V1/TransactionsEndpoints.cs` | Integração | DONE 2026-10-02 · `/workspaces/{id}/transactions` (lista com filtros, CRUD, pay/unpay/cancel), `/transfers`, `/tags`, `/accounts/{id}/balance-adjustments` |
 
 ## Phase F7 — Credit Cards, Installments, Invoices (EPIC-007 · FIN-037–FIN-042)
 

@@ -233,6 +233,11 @@ public sealed class Transaction : AggregateRoot, IWorkspaceOwned, IAuditable, IS
             return TransactionErrors.UseTransferOperation;
         }
 
+        if (Source == TransactionSource.System)
+        {
+            return TransactionErrors.SystemGenerated;
+        }
+
         if (Status == TransactionStatus.Canceled)
         {
             return TransactionErrors.Canceled;
@@ -482,6 +487,7 @@ public static class TransactionErrors
     public static readonly Error NotPaid = Error.Conflict("Transaction.NotPaid", "O lançamento não está pago.");
     public static readonly Error Canceled = Error.Conflict("Transaction.Canceled", "O lançamento está cancelado.");
     public static readonly Error UseTransferOperation = Error.Conflict("Transaction.IsTransfer", "Transferências são alteradas pela operação de transferência (as duas pontas juntas).");
+    public static readonly Error SystemGenerated = Error.Conflict("Transaction.SystemGenerated", "Ajustes automáticos não são editados: exclua e faça um novo ajuste de saldo.");
     public static readonly Error NotATransfer = Error.Conflict("Transaction.NotATransfer", "O lançamento não é uma transferência.");
     public static readonly Error NotOwner = Error.Forbidden("Transaction.NotOwner", "Como membro, você só altera lançamentos que registrou ou pelos quais é responsável.");
     public static readonly Error ConcurrentChange = Error.Conflict("Transaction.ConcurrentChange", "Este lançamento foi alterado por outra pessoa. Recarregue e tente de novo.");

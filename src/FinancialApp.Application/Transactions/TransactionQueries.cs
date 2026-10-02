@@ -54,8 +54,8 @@ public sealed record TransactionListItem(
     TransactionSource Source,
     bool CanModify);
 
-/// <param name="Income">Receitas do recorte (sem transferências e canceladas).</param>
-/// <param name="Expense">Despesas do recorte (sem transferências e canceladas).</param>
+/// <param name="Income">Receitas do recorte (sem transferências, canceladas e ajustes de saldo).</param>
+/// <param name="Expense">Despesas do recorte (sem transferências, canceladas e ajustes de saldo).</param>
 public sealed record TransactionTotals(decimal Income, decimal Expense);
 
 public sealed record TransactionPage(
@@ -103,7 +103,8 @@ public sealed class TransactionQueryHandlers(IAppDbContext db, TransactionSuppor
 
         var total = await filtered.CountAsync(cancellationToken);
         var totals = await filtered
-            .Where(t => t.Status != TransactionStatus.Canceled && t.Type != TransactionType.Transfer)
+            // Ajustes de saldo (Source = System) não são receita nem despesa de verdade (BR-ACC-007).
+            .Where(t => t.Status != TransactionStatus.Canceled && t.Type != TransactionType.Transfer && t.Source != TransactionSource.System)
             .GroupBy(_ => 1)
             .Select(g => new TransactionTotals(
                 g.Sum(t => t.Type == TransactionType.Income ? t.Amount.Amount : 0m),

@@ -1,0 +1,664 @@
+@page "/lancamentos"
+@using System.Globalization
+@using FinancialApp.Application.Accounts
+@using FinancialApp.Application.Categories
+@using FinancialApp.Application.Common.Messaging
+@using FinancialApp.Application.Transactions
+@using FinancialApp.Domain.Accounts
+@using FinancialApp.Domain.Categories
+@using FinancialApp.Domain.Common
+@using FinancialApp.Domain.Transactions
+@using Syncfusion.Blazor.Popups
+@inject IQueryHandler<GetTransactionsQuery, Result<TransactionPage>> GetTransactions
+@inject IQueryHandler<GetAccountsQuery, Result<AccountsOverview>> GetAccounts
+@inject IQueryHandler<GetCategoriesQuery, Result<CategoriesOverview>> GetCategories
+@inject ICommandHandler<CreateTransactionCommand, Result<Guid>> CreateTransaction
+@inject ICommandHandler<UpdateTransactionCommand, Result> UpdateTransaction
+@inject ICommandHandler<CreateTransferCommand, Result<Guid>> CreateTransfer
+@inject ICommandHandler<UpdateTransferCommand, Result> UpdateTransfer
+@inject ICommandHandler<PayTransactionCommand, Result> PayTransaction
+@inject ICommandHandler<UnpayTransactionCommand, Result> UnpayTransaction
+@inject ICommandHandler<CancelTransactionCommand, Result> CancelTransaction
+@inject ICommandHandler<DeleteTransactionCommand, Result> DeleteTransaction
+
+<PageTitle>Lançamentos · FinancialApp</PageTitle>
+
+<div class="row-between page-heading">
+    <PageHeader Title="Lançamentos" Subtitle="Para onde o seu dinheiro está indo" />
+    @if (_page?.CanCreate == true && _accounts.Count > 0)
+    {
+        <button class="btn btn--primary" @onclick="OpenCreate">Novo lançamento</button>
+    }
+</div>
+
+@if (_message is not null)
+{
+    <div class="status-message @(_message.IsError ? "status-message--error" : "status-message--success")" role="@(_message.IsError ? "alert" : "status")">
+        <strong>@(_message.IsError ? "Atenção:" : "Pronto:")</strong> @_message.Text
+    </div>
+}
+
+@if (_page is null)
+{
+    <LoadingSkeleton Label="Carregando lançamentos…" />
+}
+else if (_accounts.Count == 0)
+{
+    <EmptyState Title="Cadastre uma conta primeiro" Description="Todo lançamento acontece numa conta (banco, carteira ou dinheiro). Cadastre ao menos uma para começar.">
+        <Action><a class="btn btn--primary" href="contas">Ir para Contas</a></Action>
+    </EmptyState>
+}
+else
+{
+    <div class="toolbar">
+        <div class="month-nav" role="group" aria-label="Mês">
+            <button class="btn btn--small" @onclick="() => ShiftMonthAsync(-1)" aria-label="Mês anterior">‹</button>
+            <strong class="month-nav__label">@MonthLabel</strong>
+            <button class="btn btn--small" @onclick="() => ShiftMonthAsync(1)" aria-label="Próximo mês">›</button>
+        </div>
+        <div class="segmented" role="group" aria-label="Recorte">
+            @foreach (var (view, label) in Views)
+            {
+                <button class="segmented__option" aria-pressed="@(_view == view ? "true" : "false")" @onclick="() => ChangeViewAsync(view)">@label</button>
+            }
+        </div>
+    </div>
+
+    <div class="filters">
+        <div class="form-field">
+            <label for="filter-status">Situação</label>
+            <select id="filter-status" value="@_status" @onchange="e => FilterAsync(() => _status = Enum.Parse<TransactionStatusFilter>(e.Value!.ToString()!))">
+                <option value="@TransactionStatusFilter.All">Todas</option>
+                <option value="@TransactionStatusFilter.Pending">Pendentes</option>
+                <option value="@TransactionStatusFilter.Overdue">Atrasadas</option>
+                <option value="@TransactionStatusFilter.Paid">Pagas</option>
+                <option value="@TransactionStatusFilter.Canceled">Canceladas</option>
+            </select>
+        </div>
+        <div class="form-field">
+            <label for="filter-account">Conta</label>
+            <select id="filter-account" value="@(_accountId?.ToString() ?? "")" @onchange="e => FilterAsync(() => _accountId = ParseGuid(e.Value))">
+                <option value="">Todas</option>
+                @foreach (var account in _accounts)
+                {
+                    <option value="@account.Id">@account.Name</option>
+                }
+            </select>
+        </div>
+        <div class="form-field">
+            <label for="filter-category">Categoria</label>
+            <select id="filter-category" value="@(_categoryId?.ToString() ?? "")" @onchange="e => FilterAsync(() => _categoryId = ParseGuid(e.Value))">
+                <option value="">Todas</option>
+                @CategoryOptions(null)
+            </select>
+        </div>
+        <form class="form-field filters__search" @onsubmit="() => FilterAsync(() => { })" @onsubmit:preventDefault>
+            <label for="filter-search">Buscar</label>
+            <input id="filter-search" type="search" @bind="_search" placeholder="Descrição" />
+        </form>
+    </div>
+
+    <section class="card totals" aria-label="Resumo do recorte">
+        <div>
+            <span class="totals__label">Receitas</span>
+            <strong class="totals__value"><MoneyText Value="_page.Totals.Income" /></strong>
+        </div>
+        <div>
+            <span class="totals__label">Despesas</span>
+            <strong class="totals__value"><MoneyText Value="_page.Totals.Expense" /></strong>
+        </div>
+        <div>
+            <span class="totals__label">Resultado</span>
+            <strong class="totals__value"><MoneyText Value="_page.Totals.Income - _page.Totals.Expense" ShowTone="true" ShowPlusSign="true" /></strong>
+        </div>
+        <p class="field-hint">@TotalsHint</p>
+    </section>
+
+    @if (_page.Items.Count == 0)
+    {
+        <EmptyState Title="Nenhum lançamento aqui" Description="@EmptyDescription">
+            <Action>
+                @if (_page.CanCreate)
+                {
+                    <button class="btn btn--primary" @onclick="OpenCreate">Registrar lançamento</button>
+                }
+            </Action>
+        </EmptyState>
+    }
+    else
+    {
+        <section class="card table-scroll" aria-label="Lista de lançamentos">
+            <table class="data-table transactions-table">
+                <thead>
+                    <tr>
+                        <th scope="col">Data</th>
+                        <th scope="col">Descrição</th>
+                        <th scope="col">Categoria</th>
+                        <th scope="col">Conta</th>
+                        <th scope="col" class="numeric">Valor</th>
+                        <th scope="col">Situação</th>
+                        <th scope="col"><span class="visually-hidden">Ações</span></th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var item in _page.Items)
+                    {
+                        <tr @key="item.Id" class="@(item.Status == TransactionStatus.Canceled ? "is-archived" : null)">
+                            <td class="nowrap">@item.Date.ToString("dd/MM")</td>
+                            <td>
+                                @item.Description
+                                @foreach (var tag in item.Tags)
+                                {
+                                    <span class="tag">#@tag</span>
+                                }
+                                @if (item.Source == TransactionSource.System)
+                                {
+                                    <span class="tag">Automático</span>
+                                }
+                            </td>
+                            <td>
+                                @if (item.Type == TransactionType.Transfer)
+                                {
+                                    <span>@(item.SignedAmount < 0 ? $"Para {item.CounterpartAccountName}" : $"De {item.CounterpartAccountName}")</span>
+                                }
+                                else if (item.CategoryName is not null)
+                                {
+                                    <span class="account-dot" style="background-color: @item.CategoryColor" aria-hidden="true"></span>
+                                    @(item.CategoryParentName is null ? item.CategoryName : $"{item.CategoryParentName} › {item.CategoryName}")
+                                }
+                            </td>
+                            <td>@item.AccountName</td>
+                            <td class="numeric"><MoneyText Value="item.SignedAmount" ShowTone="@(item.Type != TransactionType.Transfer)" ShowPlusSign="@(item.SignedAmount > 0)" /></td>
+                            <td><span class="status-badge status-badge--@StatusClass(item)">@StatusText(item)</span></td>
+                            <td class="data-table__actions">
+                                @if (item.CanModify && item.Status != TransactionStatus.Canceled)
+                                {
+                                    <span class="row-actions">
+                                        @if (item.Status == TransactionStatus.Pending)
+                                        {
+                                            <button class="btn btn--small" @onclick="() => PayAsync(item)" aria-label="@($"Marcar {item.Description} como pago")">@(item.SignedAmount > 0 ? "Receber" : "Pagar")</button>
+                                        }
+                                        @if (item.Source != TransactionSource.System)
+                                        {
+                                            <button class="btn btn--small" @onclick="() => OpenEdit(item)" aria-label="@($"Editar {item.Description}")">Editar</button>
+                                        }
+                                        <button class="btn btn--small" @onclick="() => _pending = item" aria-label="@($"Mais ações para {item.Description}")">…</button>
+                                    </span>
+                                }
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </section>
+
+        <nav class="pager" aria-label="Paginação">
+            <span>@FirstItem–@LastItem de @_page.Total</span>
+            <span class="row-actions">
+                <button class="btn btn--small" disabled="@(_pageNumber <= 1)" @onclick="() => GoToPageAsync(_pageNumber - 1)">Anterior</button>
+                <button class="btn btn--small" disabled="@(LastItem >= _page.Total)" @onclick="() => GoToPageAsync(_pageNumber + 1)">Próxima</button>
+            </span>
+        </nav>
+    }
+}
+
+<SfDialog Width="min(560px, 94vw)" IsModal="true" ShowCloseIcon="true" CloseOnEscape="true" @bind-Visible="_formOpen">
+    <DialogTemplates>
+        <Header>@FormTitle</Header>
+        <Content>
+            <EditForm Model="_form" OnValidSubmit="SaveAsync" class="form-stack" FormName="transaction-form">
+                <DataAnnotationsValidator />
+                @if (_formError is not null)
+                {
+                    <div class="status-message status-message--error" role="alert">@_formError</div>
+                }
+                @if (_form.EditingId is null)
+                {
+                    <div class="segmented" role="group" aria-label="Tipo de lançamento">
+                        @foreach (var (kind, label) in Kinds)
+                        {
+                            <button type="button" class="segmented__option" aria-pressed="@(_form.Kind == kind ? "true" : "false")" @onclick="() => ChangeKind(kind)">@label</button>
+                        }
+                    </div>
+                }
+                <div class="form-field">
+                    <label for="txn-description">Descrição</label>
+                    <InputText id="txn-description" @bind-Value="_form.Description" maxlength="200" placeholder="@(_form.Kind == FormKind.Transfer ? "Transferência" : "Ex.: Mercado, Salário")" />
+                    <ValidationMessage For="() => _form.Description" />
+                </div>
+                <div class="form-grid">
+                    <div class="form-field">
+                        <label for="txn-amount">Valor</label>
+                        <InputText id="txn-amount" @bind-Value="_form.Amount" inputmode="decimal" placeholder="0,00" />
+                    </div>
+                    <div class="form-field">
+                        <label for="txn-date">@(_form.Paid ? "Data" : "Vencimento")</label>
+                        <InputDate id="txn-date" @bind-Value="_form.Date" />
+                    </div>
+                </div>
+                @if (_form.EditingId is null)
+                {
+                    <div class="checkbox-field">
+                        <InputCheckbox id="txn-paid" @bind-Value="_form.Paid" />
+                        <label for="txn-paid">@(_form.Kind == FormKind.Income ? "Já recebido" : _form.Kind == FormKind.Transfer ? "Já transferido" : "Já pago")</label>
+                    </div>
+                }
+                @if (_form.Kind == FormKind.Transfer)
+                {
+                    <div class="form-grid">
+                        <div class="form-field">
+                            <label for="txn-from">De</label>
+                            <InputSelect id="txn-from" @bind-Value="_form.AccountId">
+                                @AccountOptions()
+                            </InputSelect>
+                        </div>
+                        <div class="form-field">
+                            <label for="txn-to">Para</label>
+                            <InputSelect id="txn-to" @bind-Value="_form.ToAccountId">
+                                @AccountOptions()
+                            </InputSelect>
+                        </div>
+                    </div>
+                }
+                else
+                {
+                    <div class="form-grid">
+                        <div class="form-field">
+                            <label for="txn-account">Conta</label>
+                            <InputSelect id="txn-account" @bind-Value="_form.AccountId">
+                                @AccountOptions()
+                            </InputSelect>
+                        </div>
+                        <div class="form-field">
+                            <label for="txn-category">Categoria</label>
+                            <InputSelect id="txn-category" @bind-Value="_form.CategoryId">
+                                <option value="">Escolha…</option>
+                                @CategoryOptions(_form.Kind == FormKind.Income ? CategoryKind.Income : CategoryKind.Expense)
+                            </InputSelect>
+                        </div>
+                    </div>
+                    <details class="more-fields" open="@_form.HasExtras">
+                        <summary>Mais detalhes (competência, etiquetas, observações)</summary>
+                        <div class="form-stack">
+                            <div class="form-field">
+                                <label for="txn-competence">Competência (mês a que se refere)</label>
+                                <InputDate id="txn-competence" @bind-Value="_form.CompetenceDate" />
+                                <span class="field-hint">Ex.: salário de setembro recebido em 5/10. Vazio = mesma data.</span>
+                            </div>
+                            <div class="form-field">
+                                <label for="txn-tags">Etiquetas</label>
+                                <InputText id="txn-tags" @bind-Value="_form.Tags" placeholder="viagem, reforma" />
+                                <span class="field-hint">Separadas por vírgula, até 10.</span>
+                            </div>
+                            <div class="form-field">
+                                <label for="txn-notes">Observações</label>
+                                <InputTextArea id="txn-notes" @bind-Value="_form.Notes" rows="2" maxlength="2000" />
+                            </div>
+                        </div>
+                    </details>
+                }
+                <div class="row-actions">
+                    <button type="submit" class="btn btn--primary" disabled="@_busy">Salvar</button>
+                    <button type="button" class="btn" @onclick="() => _formOpen = false">Cancelar</button>
+                </div>
+            </EditForm>
+        </Content>
+    </DialogTemplates>
+</SfDialog>
+
+<SfDialog Width="min(440px, 94vw)" IsModal="true" ShowCloseIcon="true" CloseOnEscape="true" Visible="_pending is not null" VisibleChanged="v => { if (!v) _pending = null; }">
+    <DialogTemplates>
+        <Header>@_pending?.Description</Header>
+        <Content>
+            @if (_pending is { } item)
+            {
+                <div class="form-stack">
+                    @if (item.Status == TransactionStatus.Paid)
+                    {
+                        <button class="btn" @onclick="() => UnpayAsync(item)">Desfazer pagamento</button>
+                    }
+                    <button class="btn" @onclick="() => CancelAsync(item)">Cancelar lançamento</button>
+                    <button class="btn btn--danger" @onclick="() => DeleteAsync(item)">Excluir</button>
+                    @if (item.Type == TransactionType.Transfer)
+                    {
+                        <p class="field-hint">Ações em transferência valem para as duas contas.</p>
+                    }
+                </div>
+            }
+        </Content>
+    </DialogTemplates>
+</SfDialog>
+
+@code {
+    private enum FormKind { Expense, Income, Transfer }
+
+    private static readonly (TransactionView View, string Label)[] Views =
+    [
+        (TransactionView.All, "Todos"),
+        (TransactionView.Expenses, "Despesas"),
+        (TransactionView.Incomes, "Receitas"),
+        (TransactionView.Transfers, "Transferências"),
+        (TransactionView.ToPay, "A pagar"),
+        (TransactionView.ToReceive, "A receber"),
+    ];
+
+    private static readonly (FormKind Kind, string Label)[] Kinds = [(FormKind.Expense, "Despesa"), (FormKind.Income, "Receita"), (FormKind.Transfer, "Transferência")];
+    private static readonly CultureInfo PtBr = CultureInfo.GetCultureInfo("pt-BR");
+    private const int PageSize = 50;
+
+    [SupplyParameterFromQuery(Name = "conta")]
+    public Guid? AccountFromQuery { get; set; }
+
+    private TransactionPage? _page;
+    private IReadOnlyList<AccountView> _accounts = [];
+    private CategoriesOverview? _categories;
+    private StatusMessageContent? _message;
+    private DateOnly _month;
+    private TransactionView _view = TransactionView.All;
+    private TransactionStatusFilter _status = TransactionStatusFilter.All;
+    private Guid? _accountId;
+    private Guid? _categoryId;
+    private string? _search;
+    private int _pageNumber = 1;
+    private bool _busy;
+    private bool _formOpen;
+    private string? _formError;
+    private TransactionFormModel _form = new();
+    private TransactionListItem? _pending;
+
+    private bool PendingView => _view is TransactionView.ToPay or TransactionView.ToReceive;
+
+    private string MonthLabel
+    {
+        get
+        {
+            var text = _month.ToString("MMMM 'de' yyyy", PtBr);
+            return char.ToUpper(text[0], PtBr) + text[1..];
+        }
+    }
+
+    private string TotalsHint => PendingView
+        ? $"Pendentes até o fim de {_month.ToString("MMMM", PtBr)}, inclusive atrasados. Transferências e ajustes de saldo não contam como receita nem despesa."
+        : "Pelo dia do pagamento ou vencimento, sem transferências, cancelados nem ajustes de saldo.";
+
+    private string EmptyDescription => PendingView ? "Nada pendente até o fim deste mês." : "Nenhum lançamento neste mês com os filtros escolhidos.";
+
+    private int FirstItem => _page is null || _page.Total == 0 ? 0 : ((_pageNumber - 1) * PageSize) + 1;
+
+    private int LastItem => _page is null ? 0 : Math.Min(_pageNumber * PageSize, _page.Total);
+
+    private string FormTitle => _form.EditingId is not null ? "Editar lançamento" : "Novo lançamento";
+
+    protected override async Task OnInitializedAsync()
+    {
+        _accountId = AccountFromQuery;
+        var accounts = await GetAccounts.Handle(new GetAccountsQuery(), CancellationToken.None);
+        if (accounts.IsSuccess)
+        {
+            _accounts = accounts.Value.Accounts;
+            _month = new DateOnly(accounts.Value.Today.Year, accounts.Value.Today.Month, 1);
+        }
+
+        var categories = await GetCategories.Handle(new GetCategoriesQuery(), CancellationToken.None);
+        _categories = categories.IsSuccess ? categories.Value : null;
+        await LoadAsync();
+    }
+
+    private async Task LoadAsync()
+    {
+        var end = AccountBalances.EndOfMonth(_month);
+        var query = new GetTransactionsQuery(PendingView ? null : _month, end, _view, _status, _accountId, _categoryId, null, _search, _pageNumber, PageSize);
+        var result = await GetTransactions.Handle(query, CancellationToken.None);
+        if (result.IsSuccess)
+        {
+            _page = result.Value;
+        }
+        else
+        {
+            _message = StatusMessageContent.Error(result.Error.Message);
+        }
+    }
+
+    private Task ShiftMonthAsync(int months) => FilterAsync(() => _month = _month.AddMonths(months));
+
+    private Task ChangeViewAsync(TransactionView view) => FilterAsync(() => _view = view);
+
+    private async Task FilterAsync(Action change)
+    {
+        change();
+        _pageNumber = 1;
+        await LoadAsync();
+    }
+
+    private async Task GoToPageAsync(int page)
+    {
+        _pageNumber = page;
+        await LoadAsync();
+    }
+
+    private void OpenCreate()
+    {
+        var today = _page?.Today ?? _month;
+        _form = new TransactionFormModel
+        {
+            Kind = FormKind.Expense,
+            Date = today,
+            Paid = true,
+            AccountId = (_accountId ?? _accounts.FirstOrDefault()?.Id)?.ToString() ?? string.Empty,
+            ToAccountId = _accounts.Skip(1).FirstOrDefault()?.Id.ToString() ?? string.Empty,
+        };
+        _formError = null;
+        _formOpen = true;
+    }
+
+    private void OpenEdit(TransactionListItem item)
+    {
+        _form = new TransactionFormModel
+        {
+            EditingId = item.Id,
+            TransferGroupId = item.TransferGroupId,
+            Kind = item.Type switch { TransactionType.Income => FormKind.Income, TransactionType.Transfer => FormKind.Transfer, _ => FormKind.Expense },
+            Description = item.Description,
+            Amount = MoneyFormatter.ToInput(item.Amount),
+            Date = item.Date,
+            Paid = item.Status == TransactionStatus.Paid,
+            AccountId = (item.SignedAmount < 0 || item.Type != TransactionType.Transfer ? item.AccountId : _accounts.FirstOrDefault(a => a.Name == item.CounterpartAccountName)?.Id)?.ToString() ?? string.Empty,
+            ToAccountId = (item.Type == TransactionType.Transfer
+                ? item.SignedAmount < 0 ? _accounts.FirstOrDefault(a => a.Name == item.CounterpartAccountName)?.Id : item.AccountId
+                : null)?.ToString() ?? string.Empty,
+            CategoryId = item.CategoryId?.ToString() ?? string.Empty,
+            CompetenceDate = item.CompetenceDate == item.Date ? null : item.CompetenceDate,
+            Tags = string.Join(", ", item.Tags),
+            Notes = item.Notes,
+        };
+        _formError = null;
+        _formOpen = true;
+    }
+
+    private void ChangeKind(FormKind kind)
+    {
+        _form.Kind = kind;
+        _form.CategoryId = string.Empty;
+    }
+
+    private async Task SaveAsync()
+    {
+        if (!MoneyFormatter.TryParse(_form.Amount, out var amount) || amount <= 0m)
+        {
+            _formError = "Valor inválido. Use o formato 1.250,00.";
+            return;
+        }
+
+        var accountId = ParseGuid(_form.AccountId);
+        if (accountId is null)
+        {
+            _formError = "Escolha a conta.";
+            return;
+        }
+
+        var tags = (_form.Tags ?? string.Empty).Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        _busy = true;
+        Result result;
+        if (_form.Kind == FormKind.Transfer)
+        {
+            var to = ParseGuid(_form.ToAccountId);
+            if (to is null)
+            {
+                _busy = false;
+                _formError = "Escolha a conta de destino.";
+                return;
+            }
+
+            result = _form.TransferGroupId is { } group
+                ? await UpdateTransfer.Handle(new UpdateTransferCommand(group, accountId.Value, to.Value, amount, _form.Date, _form.Description, _form.Notes), CancellationToken.None)
+                : await CreateTransfer.Handle(new CreateTransferCommand(accountId.Value, to.Value, amount, _form.Date, _form.Paid, _form.Description, _form.Notes), CancellationToken.None);
+        }
+        else
+        {
+            var categoryId = ParseGuid(_form.CategoryId);
+            if (categoryId is null)
+            {
+                _busy = false;
+                _formError = "Escolha a categoria.";
+                return;
+            }
+
+            var type = _form.Kind == FormKind.Income ? TransactionType.Income : TransactionType.Expense;
+            result = _form.EditingId is { } id
+                ? await UpdateTransaction.Handle(new UpdateTransactionCommand(id, _form.Description, amount, _form.Date, accountId.Value, categoryId.Value, _form.CompetenceDate, null, _form.Notes, tags), CancellationToken.None)
+                : await CreateTransaction.Handle(new CreateTransactionCommand(type, _form.Description, amount, _form.Date, _form.Paid, accountId.Value, categoryId.Value, _form.CompetenceDate, null, _form.Notes, tags), CancellationToken.None);
+        }
+
+        _busy = false;
+        if (result.IsFailure)
+        {
+            _formError = ErrorText(result.Error);
+            return;
+        }
+
+        _formOpen = false;
+        _message = StatusMessageContent.Success(_form.EditingId is null ? "Lançamento registrado." : "Lançamento atualizado.");
+        await LoadAsync();
+    }
+
+    private Task PayAsync(TransactionListItem item) =>
+        RunAsync(PayTransaction.Handle(new PayTransactionCommand(item.Id), CancellationToken.None), PaidText(item));
+
+    private Task UnpayAsync(TransactionListItem item) =>
+        ActionAsync(UnpayTransaction.Handle(new UnpayTransactionCommand(item.Id), CancellationToken.None), "Voltou para pendente.");
+
+    private Task CancelAsync(TransactionListItem item) =>
+        ActionAsync(CancelTransaction.Handle(new CancelTransactionCommand(item.Id), CancellationToken.None), "Lançamento cancelado. Ele fica no histórico, sem efeito no saldo.");
+
+    private Task DeleteAsync(TransactionListItem item) =>
+        ActionAsync(
+            DeleteTransaction.Handle(new DeleteTransactionCommand(item.Id), CancellationToken.None),
+            item.Type == TransactionType.Transfer ? "Transferência excluída (as duas contas)." : "Lançamento excluído.");
+
+    private async Task ActionAsync(Task<Result> action, string success)
+    {
+        _pending = null;
+        await RunAsync(action, success);
+    }
+
+    private async Task RunAsync(Task<Result> action, string success)
+    {
+        _busy = true;
+        var result = await action;
+        _busy = false;
+        _message = result.IsSuccess ? StatusMessageContent.Success(success) : StatusMessageContent.Error(ErrorText(result.Error));
+        await LoadAsync();
+    }
+
+    private RenderFragment AccountOptions() => __builder =>
+    {
+        foreach (var account in _accounts)
+        {
+            <option value="@account.Id">@account.Name</option>
+        }
+    };
+
+    /// <summary>Opções agrupadas por categoria principal; a principal também é selecionável.</summary>
+    private RenderFragment CategoryOptions(CategoryKind? kind) => __builder =>
+    {
+        if (_categories is null)
+        {
+            return;
+        }
+
+        IEnumerable<(string Group, IReadOnlyList<CategoryNode> Roots)> groups = kind switch
+        {
+            CategoryKind.Income => [("Receitas", _categories.Incomes)],
+            CategoryKind.Expense => [("Despesas", _categories.Expenses)],
+            _ => [("Despesas", _categories.Expenses), ("Receitas", _categories.Incomes)],
+        };
+        foreach (var (_, roots) in groups)
+        {
+            foreach (var root in roots)
+            {
+                <optgroup label="@root.Name">
+                    <option value="@root.Id">@root.Name (geral)</option>
+                    @foreach (var child in root.Children)
+                    {
+                        <option value="@child.Id">@child.Name</option>
+                    }
+                </optgroup>
+            }
+        }
+    };
+
+    private static Guid? ParseGuid(object? value) => Guid.TryParse(value?.ToString(), out var id) ? id : null;
+
+    private static string PaidText(TransactionListItem item) => item.SignedAmount > 0 ? "Marcado como recebido hoje." : "Marcado como pago hoje.";
+
+    private string StatusText(TransactionListItem item) => item switch
+    {
+        { Status: TransactionStatus.Canceled } => "Cancelado",
+        { Status: TransactionStatus.Paid } => item.SignedAmount > 0 && item.Type != TransactionType.Transfer ? "Recebido" : "Pago",
+        { IsOverdue: true } => $"Atrasado {(_page!.Today.DayNumber - item.Date.DayNumber)}d",
+        _ => "Pendente",
+    };
+
+    private static string StatusClass(TransactionListItem item) => item switch
+    {
+        { Status: TransactionStatus.Canceled } => "muted",
+        { Status: TransactionStatus.Paid } => "ok",
+        { IsOverdue: true } => "alert",
+        _ => "pending",
+    };
+
+    private static string ErrorText(Error error) =>
+        error is ValidationError validation ? string.Join(" ", validation.Errors.Select(e => e.Message)) : error.Message;
+
+    private sealed class TransactionFormModel
+    {
+        public Guid? EditingId { get; set; }
+
+        public Guid? TransferGroupId { get; set; }
+
+        public FormKind Kind { get; set; }
+
+        [System.ComponentModel.DataAnnotations.StringLength(Transaction.DescriptionMaxLength, ErrorMessage = "Use até 200 caracteres.")]
+        public string Description { get; set; } = string.Empty;
+
+        public string Amount { get; set; } = string.Empty;
+
+        public DateOnly Date { get; set; }
+
+        public bool Paid { get; set; }
+
+        public string AccountId { get; set; } = string.Empty;
+
+        public string ToAccountId { get; set; } = string.Empty;
+
+        public string CategoryId { get; set; } = string.Empty;
+
+        public DateOnly? CompetenceDate { get; set; }
+
+        public string? Tags { get; set; }
+
+        public string? Notes { get; set; }
+
+        public bool HasExtras => CompetenceDate is not null || !string.IsNullOrWhiteSpace(Tags) || !string.IsNullOrWhiteSpace(Notes);
+    }
+}
