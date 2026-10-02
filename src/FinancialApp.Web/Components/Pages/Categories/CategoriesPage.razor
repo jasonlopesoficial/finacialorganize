@@ -36,8 +36,8 @@
 else
 {
     <div class="segmented" role="group" aria-label="Tipo de categoria">
-        <button class="segmented__option" aria-pressed="@(_kind == CategoryKind.Expense)" @onclick="() => _kind = CategoryKind.Expense">Despesas</button>
-        <button class="segmented__option" aria-pressed="@(_kind == CategoryKind.Income)" @onclick="() => _kind = CategoryKind.Income">Receitas</button>
+        <button class="segmented__option" aria-pressed="@Pressed(CategoryKind.Expense)" @onclick="() => _kind = CategoryKind.Expense">Despesas</button>
+        <button class="segmented__option" aria-pressed="@Pressed(CategoryKind.Income)" @onclick="() => _kind = CategoryKind.Income">Receitas</button>
     </div>
 
     @if (Current.Count == 0 && !_showArchived)
@@ -65,16 +65,23 @@ else
             <ul class="category-tree">
                 @foreach (var category in Current)
                 {
-                    <li class="category-tree__group">
-                        @CategoryRow(category, isChild: false)
+                    <li class="category-tree__group" @key="category.Id">
                         @if (category.Children.Count > 0)
                         {
-                            <ul class="category-tree__children">
-                                @foreach (var child in category.Children)
-                                {
-                                    <li>@CategoryRow(child, isChild: true)</li>
-                                }
-                            </ul>
+                            @* Grupos recolhidos por padrão: o catálogo tem ~100 subcategorias. *@
+                            <details>
+                                <summary>@CategoryRow(category, isChild: false)</summary>
+                                <ul class="category-tree__children">
+                                    @foreach (var child in category.Children)
+                                    {
+                                        <li>@CategoryRow(child, isChild: true)</li>
+                                    }
+                                </ul>
+                            </details>
+                        }
+                        else
+                        {
+                            <div class="category-tree__leaf">@CategoryRow(category, isChild: false)</div>
                         }
                     </li>
                 }
@@ -158,12 +165,19 @@ else
 
     protected override Task OnInitializedAsync() => LoadAsync();
 
+    // Valor textual explícito: o Blazor omite o valor de atributos booleanos, e aria-pressed precisa de "true"/"false".
+    private string Pressed(CategoryKind kind) => _kind == kind ? "true" : "false";
+
     private RenderFragment CategoryRow(CategoryNode category, bool isChild) => __builder =>
     {
         <div class="category-row @(category.Archived ? "is-archived" : null)">
             <span class="category-row__name">
                 <span class="account-dot" style="background-color: @category.Color" aria-hidden="true"></span>
                 @category.Name
+                @if (!isChild && category.Children.Count > 0)
+                {
+                    <span class="category-row__count">(@category.Children.Count)</span>
+                }
                 @if (category.ExpenseClass is { } expenseClass)
                 {
                     <span class="tag">@ClassName(expenseClass)</span>

@@ -550,8 +550,46 @@ select {
   padding: var(--space-1, 0.25rem) 0;
 }
 
-.category-tree__group > .category-row .category-row__name {
+.category-tree__group summary .category-row__name,
+.category-tree__leaf .category-row__name {
   font-weight: var(--font-weight-strong, 600);
+}
+
+.category-tree__group summary {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2, 0.5rem);
+  cursor: pointer;
+  list-style: none;
+}
+
+.category-tree__group summary::-webkit-details-marker {
+  display: none;
+}
+
+/* Seta própria: indica que o grupo abre (estado também anunciado pelo <details>). */
+.category-tree__group summary::before {
+  content: "▸";
+  color: var(--color-text-muted, #5b6470);
+  transition: transform 0.15s;
+}
+
+.category-tree__group details[open] > summary::before {
+  transform: rotate(90deg);
+}
+
+.category-tree__group summary > .category-row {
+  flex: 1;
+}
+
+.category-tree__leaf {
+  padding-left: 1.1rem;
+}
+
+.category-row__count {
+  margin-left: 0.25rem;
+  color: var(--color-text-muted, #5b6470);
+  font-weight: var(--font-weight-regular, 400);
 }
 
 .category-row.is-archived {
