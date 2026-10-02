@@ -1,0 +1,74 @@
+@page "/Account/Manage/EnableAuthenticator"
+@inject TwoFactorService TwoFactor
+
+<PageTitle>Ativar verificação em duas etapas · FinancialApp</PageTitle>
+
+<h1>Ativar verificação em duas etapas</h1>
+<StatusMessage />
+
+@if (_recoveryCodes is not null)
+{
+    <p>Verificação em duas etapas ativada.</p>
+    <ShowRecoveryCodes Codes="_recoveryCodes" />
+    <a class="btn btn--primary btn--block" href="Account/Manage/TwoFactorAuthentication">Concluir</a>
+}
+else if (_setup is not null)
+{
+    <ol class="steps">
+        <li>Instale um aplicativo autenticador no celular (por exemplo, Microsoft Authenticator ou Google Authenticator).</li>
+        <li>
+            Escaneie o QR code ou digite a chave <code class="shared-key">@_setup.SharedKey</code>.
+            @* SVG gerado no servidor pelo QRCoder a partir de dados próprios (nunca de entrada do usuário). *@
+            <div class="qr-code" role="img" aria-label="QR code para configurar o aplicativo autenticador">@((MarkupString)_setup.QrCodeSvg)</div>
+        </li>
+        <li>Digite o código de 6 dígitos que o aplicativo mostrar.</li>
+    </ol>
+
+    <StatusMessage Message="_message" />
+
+    <EditForm Model="Input" method="post" OnValidSubmit="VerifyAsync" FormName="enable-authenticator" class="form-stack" novalidate>
+        <DataAnnotationsValidator />
+        <div class="form-field">
+            <label for="code">Código de verificação</label>
+            <InputText id="code" @bind-Value="Input.Code" autocomplete="one-time-code" inputmode="numeric" aria-required="true" />
+            <ValidationMessage For="() => Input.Code" />
+        </div>
+        <button type="submit" class="btn btn--primary btn--block">Verificar e ativar</button>
+    </EditForm>
+}
+
+@code {
+    private AuthenticatorSetup? _setup;
+    private IReadOnlyList<string>? _recoveryCodes;
+    private StatusMessageContent? _message;
+    private FinancialApp.Infrastructure.Identity.ApplicationUser _user = default!;
+
+    [CascadingParameter]
+    private HttpContext HttpContext { get; set; } = default!;
+
+    [SupplyParameterFromForm]
+    private InputModel Input { get; set; } = default!;
+
+    protected override async Task OnInitializedAsync()
+    {
+        Input ??= new();
+        _user = await TwoFactor.GetUserAsync(HttpContext.User);
+        _setup = await TwoFactor.GetSetupAsync(_user);
+    }
+
+    private async Task VerifyAsync()
+    {
+        _recoveryCodes = await TwoFactor.EnableAsync(_user, Input.Code, CancellationToken.None);
+        if (_recoveryCodes is null)
+        {
+            _message = StatusMessageContent.Error("Código inválido. Confira o horário do celular e tente o código atual.");
+        }
+    }
+
+    private sealed class InputModel
+    {
+        [Required(ErrorMessage = "Informe o código do aplicativo.")]
+        [StringLength(7, MinimumLength = 6, ErrorMessage = "O código tem 6 dígitos.")]
+        public string Code { get; set; } = string.Empty;
+    }
+}

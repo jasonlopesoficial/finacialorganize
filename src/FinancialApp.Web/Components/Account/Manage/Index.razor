@@ -1,0 +1,33 @@
+@page "/Account/Manage"
+@inject TwoFactorService TwoFactor
+
+<PageTitle>Minha conta · FinancialApp</PageTitle>
+
+<h1>Minha conta</h1>
+<StatusMessage />
+
+@if (_user is not null)
+{
+    <dl class="summary-list">
+        <dt>Nome</dt>
+        <dd>@_user.FullName</dd>
+        <dt>E-mail</dt>
+        <dd>@_user.Email</dd>
+        <dt>Verificação em duas etapas</dt>
+        <dd>@(_twoFactorEnabled ? "Ativada" : "Desativada") · <a href="Account/Manage/TwoFactorAuthentication">Gerenciar</a></dd>
+    </dl>
+}
+
+@code {
+    private FinancialApp.Infrastructure.Identity.ApplicationUser? _user;
+    private bool _twoFactorEnabled;
+
+    [CascadingParameter]
+    private HttpContext HttpContext { get; set; } = default!;
+
+    protected override async Task OnInitializedAsync()
+    {
+        _user = await TwoFactor.GetUserAsync(HttpContext.User);
+        _twoFactorEnabled = (await TwoFactor.GetStatusAsync(_user)).Enabled;
+    }
+}

@@ -1,0 +1,15 @@
+@* Códigos de recuperação: exibidos uma única vez (guardados só como hash). *@
+<div class="status-message status-message--success" role="status">
+    <strong>Guarde estes códigos agora.</strong> Eles não serão exibidos de novo. Cada um funciona uma vez, se você perder o acesso ao aplicativo autenticador.
+</div>
+<ul class="recovery-codes" aria-label="Códigos de recuperação">
+    @foreach (var recoveryCode in Codes)
+    {
+        <li><code>@recoveryCode</code></li>
+    }
+</ul>
+
+@code {
+    [Parameter, EditorRequired]
+    public IReadOnlyList<string> Codes { get; set; } = [];
+}

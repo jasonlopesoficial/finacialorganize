@@ -1,0 +1,27 @@
+@page "/Account/Manage/ResetAuthenticator"
+@inject TwoFactorService TwoFactor
+@inject IdentityRedirectManager RedirectManager
+
+<PageTitle>Trocar aplicativo autenticador · FinancialApp</PageTitle>
+
+<h1>Trocar aplicativo autenticador</h1>
+<p>Uma nova chave será criada e a verificação em duas etapas ficará desativada até você configurar o novo aplicativo.</p>
+
+<form method="post" @formname="reset-authenticator" @onsubmit="ResetAsync" class="form-stack">
+    <AntiforgeryToken />
+    <button type="submit" class="btn btn--primary btn--block">Gerar nova chave</button>
+    <a class="btn btn--block" href="Account/Manage/TwoFactorAuthentication">Cancelar</a>
+</form>
+
+@code {
+    [CascadingParameter]
+    private HttpContext HttpContext { get; set; } = default!;
+
+    private async Task ResetAsync()
+    {
+        var user = await TwoFactor.GetUserAsync(HttpContext.User);
+        await TwoFactor.ResetAuthenticatorAsync(user, CancellationToken.None);
+        RedirectManager.RedirectToWithStatus("Account/Manage/EnableAuthenticator",
+            StatusMessageContent.Success("Nova chave criada. Configure o aplicativo para reativar a verificação."), HttpContext);
+    }
+}

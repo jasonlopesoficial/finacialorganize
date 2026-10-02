@@ -1,0 +1,6 @@
+@* Gerenciamento da conta: exige login, Static SSR (Identity precisa do HttpContext). *@
+@using System.ComponentModel.DataAnnotations
+@using FinancialApp.Web.Identity
+@attribute [Authorize]
+@attribute [ExcludeFromInteractiveRouting]
+@layout ManageLayout

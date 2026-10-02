@@ -1,0 +1,29 @@
+@page "/Account/Manage/Disable2fa"
+@inject TwoFactorService TwoFactor
+@inject IdentityRedirectManager RedirectManager
+
+<PageTitle>Desativar verificação em duas etapas · FinancialApp</PageTitle>
+
+<h1>Desativar verificação em duas etapas</h1>
+<div class="status-message status-message--error" role="alert">
+    <strong>Atenção:</strong> sem a verificação em duas etapas, só a senha protege seus dados financeiros.
+</div>
+
+<form method="post" @formname="disable-2fa" @onsubmit="DisableAsync" class="form-stack">
+    <AntiforgeryToken />
+    <button type="submit" class="btn btn--primary btn--block">Desativar</button>
+    <a class="btn btn--block" href="Account/Manage/TwoFactorAuthentication">Cancelar</a>
+</form>
+
+@code {
+    [CascadingParameter]
+    private HttpContext HttpContext { get; set; } = default!;
+
+    private async Task DisableAsync()
+    {
+        var user = await TwoFactor.GetUserAsync(HttpContext.User);
+        await TwoFactor.DisableAsync(user, CancellationToken.None);
+        RedirectManager.RedirectToWithStatus("Account/Manage/TwoFactorAuthentication",
+            StatusMessageContent.Success("Verificação em duas etapas desativada."), HttpContext);
+    }
+}

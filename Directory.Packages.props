@@ -33,6 +33,7 @@
     <PackageVersion Include="OpenTelemetry.Exporter.OpenTelemetryProtocol" Version="1.19.1" />
     <PackageVersion Include="Npgsql.OpenTelemetry" Version="10.0.3" />
     <PackageVersion Include="Microsoft.Extensions.Diagnostics.HealthChecks.EntityFrameworkCore" Version="10.0.12" />
+    <PackageVersion Include="QRCoder" Version="1.8.0" />
     <PackageVersion Include="Syncfusion.Blazor.Core" Version="35.1.37" />
     <PackageVersion Include="Syncfusion.Blazor.Themes" Version="35.1.37" />
     <PackageVersion Include="Syncfusion.Blazor.Buttons" Version="35.1.37" />

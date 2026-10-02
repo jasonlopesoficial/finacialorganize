@@ -190,3 +190,56 @@ a { color: var(--color-primary); }
   color: var(--color-text-muted);
   margin: 0 0 var(--space-6);
 }
+
+/* ---------- Conta: resumo, passos, 2FA ---------- */
+.summary-list {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: var(--space-2) var(--space-4);
+  margin: 0;
+}
+
+.summary-list dt {
+  color: var(--color-text-muted);
+  font-size: var(--font-size-sm);
+}
+
+.summary-list dd {
+  margin: 0;
+}
+
+.steps {
+  display: grid;
+  gap: var(--space-4);
+  padding-left: var(--space-6);
+}
+
+.qr-code {
+  margin-top: var(--space-3);
+  width: 12rem;
+  max-width: 100%;
+  background: #ffffff; /* QR precisa de fundo claro para leitura, também no tema escuro */
+  padding: var(--space-2);
+  border-radius: var(--radius-input);
+}
+
+.qr-code svg {
+  width: 100%;
+  height: auto;
+  display: block;
+}
+
+.shared-key {
+  font-size: var(--font-size-sm);
+  word-break: break-all;
+}
+
+.recovery-codes {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: var(--space-2);
+  list-style: none;
+  padding: 0;
+  margin: 0 0 var(--space-6);
+  font-variant-numeric: tabular-nums;
+}

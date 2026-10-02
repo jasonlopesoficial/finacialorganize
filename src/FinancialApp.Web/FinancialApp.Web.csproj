@@ -19,6 +19,7 @@
     <PackageReference Include="OpenTelemetry.Exporter.OpenTelemetryProtocol" />
     <PackageReference Include="Npgsql.OpenTelemetry" />
     <PackageReference Include="Microsoft.Extensions.Diagnostics.HealthChecks.EntityFrameworkCore" />
+    <PackageReference Include="QRCoder" />
     <PackageReference Include="Syncfusion.Blazor.Core" />
     <PackageReference Include="Syncfusion.Blazor.Themes" />
     <PackageReference Include="Syncfusion.Blazor.Buttons" />

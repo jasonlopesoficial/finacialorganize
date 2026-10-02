@@ -30,7 +30,7 @@
             <AuthorizeView>
                 <Authorized>
                     <div class="app-user">
-                        <span class="app-user__name">@context.User.Identity?.Name</span>
+                        <a class="app-user__name" href="Account/Manage">@context.User.Identity?.Name</a>
                         <form method="post" action="Account/Logout">
                             <AntiforgeryToken />
                             <button type="submit" class="btn app-user__logout">Sair</button>

@@ -61,6 +61,8 @@ public static class AuditActions
     public const string TwoFactorEnabled = "auth.2fa.enabled";
     public const string TwoFactorDisabled = "auth.2fa.disabled";
     public const string RecoveryCodesGenerated = "auth.2fa.recovery-codes-generated";
+    public const string AuthenticatorReset = "auth.2fa.authenticator-reset";
+    public const string RecoveryCodeUsed = "auth.2fa.recovery-code-used";
     public const string ConsentAccepted = "privacy.consent.accepted";
 }
 

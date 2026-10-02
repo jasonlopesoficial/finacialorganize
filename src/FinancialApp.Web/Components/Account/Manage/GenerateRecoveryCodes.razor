@@ -1,0 +1,43 @@
+@page "/Account/Manage/GenerateRecoveryCodes"
+@inject TwoFactorService TwoFactor
+@inject IdentityRedirectManager RedirectManager
+
+<PageTitle>Novos códigos de recuperação · FinancialApp</PageTitle>
+
+<h1>Novos códigos de recuperação</h1>
+
+@if (_codes is not null)
+{
+    <ShowRecoveryCodes Codes="_codes" />
+    <a class="btn btn--primary btn--block" href="Account/Manage/TwoFactorAuthentication">Concluir</a>
+}
+else
+{
+    <p>Ao gerar novos códigos, os anteriores deixam de funcionar.</p>
+    <form method="post" @formname="generate-recovery-codes" @onsubmit="GenerateAsync" class="form-stack">
+        <AntiforgeryToken />
+        <button type="submit" class="btn btn--primary btn--block">Gerar novos códigos</button>
+    </form>
+}
+
+@code {
+    private IReadOnlyList<string>? _codes;
+
+    [CascadingParameter]
+    private HttpContext HttpContext { get; set; } = default!;
+
+    protected override async Task OnInitializedAsync()
+    {
+        var user = await TwoFactor.GetUserAsync(HttpContext.User);
+        if (!(await TwoFactor.GetStatusAsync(user)).Enabled)
+        {
+            RedirectManager.RedirectTo("Account/Manage/TwoFactorAuthentication");
+        }
+    }
+
+    private async Task GenerateAsync()
+    {
+        var user = await TwoFactor.GetUserAsync(HttpContext.User);
+        _codes = await TwoFactor.RegenerateRecoveryCodesAsync(user, CancellationToken.None);
+    }
+}

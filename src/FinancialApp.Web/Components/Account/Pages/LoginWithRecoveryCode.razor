@@ -1,0 +1,62 @@
+@page "/Account/LoginWithRecoveryCode"
+@using FinancialApp.Web.Identity
+@using FinancialApp.Web.Security
+@using Microsoft.AspNetCore.RateLimiting
+@attribute [EnableRateLimiting(RateLimitPolicies.AuthLogin)]
+@inject TwoFactorService TwoFactor
+@inject IdentityRedirectManager RedirectManager
+
+<PageTitle>Código de recuperação · FinancialApp</PageTitle>
+
+<h1>Entrar com código de recuperação</h1>
+<p class="page-intro">Use um dos códigos que você guardou ao ativar a verificação em duas etapas. Cada código funciona uma vez.</p>
+
+<StatusMessage Message="_message" />
+
+<EditForm Model="Input" method="post" OnValidSubmit="VerifyAsync" FormName="login-recovery-code" class="form-stack" novalidate>
+    <DataAnnotationsValidator />
+    <div class="form-field">
+        <label for="recovery-code">Código de recuperação</label>
+        <InputText id="recovery-code" @bind-Value="Input.RecoveryCode" autocomplete="off" aria-required="true" />
+        <ValidationMessage For="() => Input.RecoveryCode" />
+    </div>
+    <button type="submit" class="btn btn--primary btn--block">Entrar</button>
+</EditForm>
+
+@code {
+    private StatusMessageContent? _message;
+
+    [SupplyParameterFromForm]
+    private InputModel Input { get; set; } = default!;
+
+    [SupplyParameterFromQuery]
+    private string? ReturnUrl { get; set; }
+
+    protected override void OnInitialized() => Input ??= new();
+
+    private async Task VerifyAsync()
+    {
+        var status = await TwoFactor.SignInWithRecoveryCodeAsync(Input.RecoveryCode, CancellationToken.None);
+        switch (status)
+        {
+            case TwoFactorLoginStatus.Succeeded:
+                RedirectManager.RedirectTo(ReturnUrl);
+                break;
+            case TwoFactorLoginStatus.LockedOut:
+                RedirectManager.RedirectTo("Account/Lockout");
+                break;
+            case TwoFactorLoginStatus.SessionExpired:
+                RedirectManager.RedirectTo("Account/Login");
+                break;
+            default:
+                _message = StatusMessageContent.Error("Código de recuperação inválido.");
+                break;
+        }
+    }
+
+    private sealed class InputModel
+    {
+        [Required(ErrorMessage = "Informe o código de recuperação.")]
+        public string RecoveryCode { get; set; } = string.Empty;
+    }
+}

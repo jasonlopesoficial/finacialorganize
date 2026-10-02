@@ -1,0 +1,15 @@
+@inherits LayoutComponentBase
+@layout AccountLayout
+
+<nav class="manage-nav" aria-label="Minha conta">
+    <NavLink href="Account/Manage" Match="NavLinkMatch.All">Perfil</NavLink>
+    <NavLink href="Account/Manage/TwoFactorAuthentication">Verificação em duas etapas</NavLink>
+    <NavLink href="Account/Manage/ChangePassword">Senha</NavLink>
+    <NavLink href="Account/Manage/Email">E-mail</NavLink>
+</nav>
+
+@Body
+
+<div class="account-links">
+    <a href="">Voltar ao painel</a>
+</div>

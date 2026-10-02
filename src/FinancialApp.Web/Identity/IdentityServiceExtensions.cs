@@ -87,6 +87,9 @@ public static class IdentityServiceExtensions
             .AddPasswordValidator<CommonPasswordValidator>()
             .AddErrorDescriber<PortugueseIdentityErrorDescriber>();
 
+        // Códigos de recuperação de 2FA guardados como hash (o padrão do Identity grava em texto puro).
+        services.Replace(ServiceDescriptor.Scoped<IUserStore<ApplicationUser>, HashedRecoveryCodeUserStore>());
+
         // Recuperação de senha (provedor padrão): 1 h (FIN-004). Confirmação de e-mail: 24 h no provedor próprio.
         services.Configure<DataProtectionTokenProviderOptions>(o => o.TokenLifespan = TimeSpan.FromHours(1));
 

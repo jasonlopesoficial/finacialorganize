@@ -1,0 +1,62 @@
+@page "/Account/Manage/TwoFactorAuthentication"
+@inject TwoFactorService TwoFactor
+@inject IdentityRedirectManager RedirectManager
+
+<PageTitle>Verificação em duas etapas · FinancialApp</PageTitle>
+
+<h1>Verificação em duas etapas</h1>
+<StatusMessage />
+
+@if (_status is not null)
+{
+    @if (_status.Enabled)
+    {
+        <p>A verificação em duas etapas está <strong>ativada</strong>. Ao entrar, pediremos o código do seu aplicativo autenticador.</p>
+
+        @if (_status.RecoveryCodesLeft <= 3)
+        {
+            <div class="status-message status-message--error" role="alert">
+                <strong>Atenção:</strong> restam @_status.RecoveryCodesLeft código(s) de recuperação.
+                <a href="Account/Manage/GenerateRecoveryCodes">Gerar novos códigos</a>
+            </div>
+        }
+
+        <div class="form-stack">
+            <a class="btn btn--primary" href="Account/Manage/GenerateRecoveryCodes">Gerar novos códigos de recuperação</a>
+            <a class="btn" href="Account/Manage/ResetAuthenticator">Trocar de aplicativo autenticador</a>
+            <a class="btn" href="Account/Manage/Disable2fa">Desativar verificação em duas etapas</a>
+            @if (_status.MachineRemembered)
+            {
+                <form method="post" @formname="forget-browser" @onsubmit="ForgetBrowserAsync">
+                    <AntiforgeryToken />
+                    <button type="submit" class="btn btn--block">Voltar a pedir o código neste navegador</button>
+                </form>
+            }
+        </div>
+    }
+    else
+    {
+        <p>Proteja seus dados financeiros: além da senha, peça um código gerado no seu celular ao entrar.</p>
+        <a class="btn btn--primary btn--block" href="Account/Manage/EnableAuthenticator">Ativar com aplicativo autenticador</a>
+    }
+}
+
+@code {
+    private TwoFactorStatus? _status;
+
+    [CascadingParameter]
+    private HttpContext HttpContext { get; set; } = default!;
+
+    protected override async Task OnInitializedAsync()
+    {
+        var user = await TwoFactor.GetUserAsync(HttpContext.User);
+        _status = await TwoFactor.GetStatusAsync(user);
+    }
+
+    private async Task ForgetBrowserAsync()
+    {
+        await TwoFactor.ForgetThisBrowserAsync();
+        RedirectManager.RedirectToCurrentPageWithStatus(
+            StatusMessageContent.Success("Pronto. Neste navegador, o código voltará a ser pedido no próximo acesso."), HttpContext);
+    }
+}

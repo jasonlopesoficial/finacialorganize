@@ -1,0 +1,76 @@
+@page "/Account/LoginWith2fa"
+@using FinancialApp.Web.Identity
+@using FinancialApp.Web.Security
+@using Microsoft.AspNetCore.RateLimiting
+@attribute [EnableRateLimiting(RateLimitPolicies.AuthLogin)]
+@inject TwoFactorService TwoFactor
+@inject IdentityRedirectManager RedirectManager
+
+<PageTitle>Verificação em duas etapas · FinancialApp</PageTitle>
+
+<h1>Verificação em duas etapas</h1>
+<p class="page-intro">Digite o código de 6 dígitos do seu aplicativo autenticador.</p>
+
+<StatusMessage Message="_message" />
+
+<EditForm Model="Input" method="post" OnValidSubmit="VerifyAsync" FormName="login-2fa" class="form-stack" novalidate>
+    <DataAnnotationsValidator />
+    <div class="form-field">
+        <label for="code">Código</label>
+        <InputText id="code" @bind-Value="Input.TwoFactorCode" autocomplete="one-time-code" inputmode="numeric" aria-required="true" />
+        <ValidationMessage For="() => Input.TwoFactorCode" />
+    </div>
+    <div class="checkbox-field">
+        <InputCheckbox id="remember-machine" @bind-Value="Input.RememberMachine" />
+        <label for="remember-machine">Não pedir o código neste navegador por 14 dias</label>
+    </div>
+    <button type="submit" class="btn btn--primary btn--block">Entrar</button>
+</EditForm>
+
+<div class="account-links">
+    <a href="@($"Account/LoginWithRecoveryCode?returnUrl={Uri.EscapeDataString(ReturnUrl ?? string.Empty)}")">Perdi o acesso ao aplicativo: usar código de recuperação</a>
+</div>
+
+@code {
+    private StatusMessageContent? _message;
+
+    [SupplyParameterFromForm]
+    private InputModel Input { get; set; } = default!;
+
+    [SupplyParameterFromQuery]
+    private string? ReturnUrl { get; set; }
+
+    [SupplyParameterFromQuery]
+    private bool RememberMe { get; set; }
+
+    protected override void OnInitialized() => Input ??= new();
+
+    private async Task VerifyAsync()
+    {
+        var status = await TwoFactor.SignInWithAuthenticatorAsync(Input.TwoFactorCode, RememberMe, Input.RememberMachine, CancellationToken.None);
+        switch (status)
+        {
+            case TwoFactorLoginStatus.Succeeded:
+                RedirectManager.RedirectTo(ReturnUrl);
+                break;
+            case TwoFactorLoginStatus.LockedOut:
+                RedirectManager.RedirectTo("Account/Lockout");
+                break;
+            case TwoFactorLoginStatus.SessionExpired:
+                RedirectManager.RedirectTo("Account/Login");
+                break;
+            default:
+                _message = StatusMessageContent.Error("Código inválido.");
+                break;
+        }
+    }
+
+    private sealed class InputModel
+    {
+        [Required(ErrorMessage = "Informe o código.")]
+        [StringLength(7, MinimumLength = 6, ErrorMessage = "O código tem 6 dígitos.")]
+        public string TwoFactorCode { get; set; } = string.Empty;
+
+        public bool RememberMachine { get; set; }
+    }
+}

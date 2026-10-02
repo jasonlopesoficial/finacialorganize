@@ -24,7 +24,7 @@
 
 ## ▶ Próxima tarefa recomendada
 
-**Fase 0 concluída (2026-10-01).** Próxima: **T-037 — 2FA TOTP e códigos de recuperação** (Fase F1). Antes de F1, revisar a seção "Decisões que bloqueiam tarefas".
+**Fase 0 concluída (2026-10-01).** Próxima: **T-038 — Alterar e-mail e senha** (Fase F1). Antes de F1, revisar a seção "Decisões que bloqueiam tarefas".
 
 ## Decisões que bloqueiam tarefas (ver `docs/ANALYSIS.md`)
 
@@ -86,7 +86,7 @@
 | T-034 | F1 | Verificação de e-mail + bloqueio de acesso sem confirmação | DONE | T-033 | `Web/Components/Account/Pages/ConfirmEmail.razor` | Integração: token expirado/reutilizado | DONE 2026-10-02 · `ConfirmEmail` (confirmado / já confirmado / inválido-expirado com 400; usuário inexistente = link inválido), `ResendEmailConfirmation` neutro com rate limit. Testes: uso único auditado, link adulterado, link expirado (validade reduzida por configuração: o provedor de token do Identity não usa TimeProvider), reenvio neutro. Bloqueio de acesso sem confirmação é garantido no login (T-035) |
 | T-035 | F1 | Login/logout, lockout, rate limiting por IP, AuditLog de sucesso/falha | DONE | T-034 | `Web/Components/Account/Pages/Login.razor` | Integração: bloqueio após 5 falhas; mensagem genérica | DONE 2026-10-02 · `LoginService`: bloqueio 5/15 min com alerta único por e-mail, mensagem genérica, hash fictício para e-mail inexistente, "não confirmado" só revelado com senha certa; auditoria de sucesso/falha/bloqueio/logout; `returnUrl` só interno; rate limit 10/min por IP (POST). Logout POST com antiforgery. Reaceite de termos (FIN-091) via `LegalConsentGate` em toda página + `/Account/AcceptTerms`. Validado no navegador (cadastro → e-mail no Mailpit → confirmação → login → painel). Corrigido envenenamento de link por cabeçalho Host (`App:PublicBaseUrl`) |
 | T-036 | F1 | Recuperação de senha + invalidação de sessões (security stamp) | DONE | T-035 | `Web/Components/Account/Pages/ForgotPassword.razor`, `ResetPassword.razor` | Integração | DONE 2026-10-02 · `PasswordRecoveryService`: pedido neutro (conta inexistente ou não confirmada não recebe e-mail), link com userId (sem redigitar e-mail), token 1 h de uso único, troca do security stamp encerra outras sessões, libera bloqueio, aviso "senha alterada" e auditoria. Testes cobrem sessão em outro dispositivo, reuso, expiração e desbloqueio |
-| T-037 | F1 | 2FA TOTP + códigos de recuperação | TODO | T-035 | `Web/Components/Account/Pages/Manage/*` | Integração | FIN-005 |
+| T-037 | F1 | 2FA TOTP + códigos de recuperação | DONE | T-035 | `Web/Components/Account/Pages/Manage/*` | Integração | DONE 2026-10-02 · `TwoFactorService` + páginas em `Account/Manage` (perfil, 2FA, ativar com QR SVG via QRCoder, desativar, novos códigos, trocar autenticador) e `LoginWith2fa`/`LoginWithRecoveryCode`. Códigos de recuperação guardados como **hash** (`HashedRecoveryCodeUserStore`; o Identity grava em texto puro). Sessão atual renovada após mudanças de 2FA (defeito do template exposto pela revalidação de 5 min). Testes com TOTP RFC 6238 próprio. Pendente: chave do autenticador em texto puro (criptografia de coluna, doc 11 §12) |
 | T-038 | F1 | Alterar e-mail (confirmação no novo, aviso no antigo) e senha | TODO | T-035 | `Web/Components/Account/Pages/Manage/*` | Integração + AuditLog | FIN-007 |
 | T-039 | F1 | Revalidação periódica do circuito Blazor (`RevalidatingServerAuthenticationStateProvider`) | TODO | T-035 | `Web/Identity/*` | Integração | Base para FIN-006 e FIN-011 |
 
