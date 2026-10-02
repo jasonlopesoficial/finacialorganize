@@ -24,7 +24,7 @@
 
 ## ▶ Próxima tarefa recomendada
 
-**Fase 0 concluída (2026-10-01).** Próxima: **T-047 — Seletor de workspace** (última da Fase F2). Antes de F1, revisar a seção "Decisões que bloqueiam tarefas".
+**Fase 0 concluída (2026-10-01).** **Fase F2 concluída (2026-10-02).** Próxima: **T-050** — início da Fase F3 (Billing com FakePaymentGateway; gateway real segue bloqueado por D1). Antes de F1, revisar a seção "Decisões que bloqueiam tarefas".
 
 ## Decisões que bloqueiam tarefas (ver `docs/ANALYSIS.md`)
 
@@ -101,7 +101,7 @@
 | T-044 | F2 | Fluxo "Escolha Individual/Familiar" + criação do workspace | DONE | T-042, T-034 | `Application/Workspaces/CreateWorkspace/*`, `Web/Components/Pages/Onboarding/ChooseWorkspaceType.razor` | Integração | DONE 2026-10-02 · `CreateWorkspaceCommand` (BR-WS-004: 1 Individual + 1 Family como Owner), `/onboarding/workspace` (Static SSR), `WorkspaceGate` no layout, preferência gravada. Evento `WorkspaceCreated` no outbox. Categorias padrão (FIN-034) e etapa de assinatura entram em F5/F3 via esse evento |
 | T-045 | F2 | Convites: enviar, aceitar, revogar, expirar (7 dias), limite de membros | DONE | T-044, T-032 | `Application/Workspaces/Invitations/*`, `Web/Components/Pages/Workspace/Members.razor` | Integração: e-mail divergente, expirado, limite | DONE 2026-10-02 · enviar/reenviar/revogar/aceitar (link ou lista no onboarding), token 256 bits com hash SHA-256, 7 dias, uso único, e-mail igual e confirmado, limite de 6 com pendentes, 20/dia, Admin só pelo Owner, cadastro com e-mail do convite travado. Aceite grava no tenant de quem convidou (`IWorkspaceScopeRunner`). Corrigidos: Ids marcados `ValueGeneratedNever` (EF emitia UPDATE para membro novo) e `AccountLinks` sem depender do NavigationManager fora do Blazor. Expiração por job: pendente (hoje expira ao consultar/enviar) |
 | T-046 | F2 | Gerenciar papéis e remover membros | DONE | T-045 | `Application/Workspaces/Members/*` | Integração + AuditLog | DONE 2026-10-02 · `ChangeMemberRole`/`RemoveMember` com regras BR-MEM-005/006/007, página `/workspace/membros` (interativa). Remoção corta o acesso na operação seguinte, mesmo com circuito aberto (testado). Registros do membro permanecem |
-| T-047 | F2 | Seletor de workspace | TODO | T-041 | `Web/Components/Layout/WorkspaceSwitcher.razor` | bUnit + integração | FIN-012 |
+| T-047 | F2 | Seletor de workspace | DONE | T-041 | `Web/Components/Layout/WorkspaceSwitcher.razor` | bUnit + integração | DONE 2026-10-02 · `WorkspaceSwitcher` no topo (select nativo acessível + "Criar novo espaço"); troca grava preferência e recarrega para circuito novo. Teste de integração (troca válida e recusa de workspace alheio); sem bUnit (componente depende do circuito). Fluxo F2 validado no navegador: onboarding → espaço familiar → membros → convite (e-mail no Mailpit) |
 | T-048 | F2 | Teste de arquitetura: toda entidade `IWorkspaceOwned` com filtro e configuração de FK composta | DONE | T-042 | `tests/FinancialApp.ArchitectureTests/TenancyRules.cs` | A própria suíte | DONE 2026-10-02 · `TenancyRules` inspeciona o modelo do EF (sem banco): filtro de tenant em toda entidade IWorkspaceOwned, WorkspaceId indexado e FKs entre entidades de workspace com WorkspaceId |
 
 ## Phase F3 — Billing com FakePaymentGateway (EPIC-003 · FIN-014–FIN-020)

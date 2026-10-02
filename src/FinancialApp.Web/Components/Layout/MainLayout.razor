@@ -28,6 +28,7 @@
         <header class="app-header">
             <SfButton CssClass="e-flat app-menu-toggle" IconCss="e-icons e-menu" OnClick="ToggleSidebar"
                       aria-label="Abrir ou fechar o menu" aria-expanded="@(_sidebarOpen ? "true" : "false")" />
+            <WorkspaceSwitcher />
             <AuthorizeView>
                 <Authorized>
                     <div class="app-user">

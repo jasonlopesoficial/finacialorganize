@@ -1,0 +1,41 @@
+@using FinancialApp.Application.Common.Abstractions
+@using FinancialApp.Web.Tenancy
+@inject CurrentWorkspace CurrentWorkspace
+@inject WorkspaceSelector Selector
+@inject ICurrentUser CurrentUser
+@inject NavigationManager NavigationManager
+
+@* FIN-012: troca de espaço financeiro. Recarrega a página para um circuito novo já no workspace escolhido. *@
+@if (CurrentWorkspace.Current is { } current)
+{
+    <div class="workspace-switcher">
+        <label for="workspace-switcher" class="visually-hidden">Espaço financeiro</label>
+        <select id="workspace-switcher" value="@current.WorkspaceId" @onchange="OnChangeAsync">
+            @foreach (var workspace in CurrentWorkspace.All)
+            {
+                <option value="@workspace.WorkspaceId">@workspace.WorkspaceName</option>
+            }
+            <option value="@NewWorkspaceValue">+ Criar novo espaço</option>
+        </select>
+    </div>
+}
+
+@code {
+    private const string NewWorkspaceValue = "new";
+
+    private async Task OnChangeAsync(Microsoft.AspNetCore.Components.ChangeEventArgs e)
+    {
+        var value = e.Value?.ToString();
+        if (value == NewWorkspaceValue)
+        {
+            NavigationManager.NavigateTo("onboarding/workspace", forceLoad: true);
+            return;
+        }
+
+        if (Guid.TryParse(value, out var workspaceId) && CurrentUser.UserId is { } userId
+            && await Selector.SwitchAsync(userId, workspaceId, CancellationToken.None))
+        {
+            NavigationManager.NavigateTo(NavigationManager.Uri, forceLoad: true);
+        }
+    }
+}

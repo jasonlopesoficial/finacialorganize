@@ -63,6 +63,16 @@
 
 .app-header {
   justify-content: space-between;
+  gap: var(--space-3);
+}
+
+::deep .workspace-switcher {
+  margin-right: auto;
+}
+
+::deep .workspace-switcher select {
+  font-weight: var(--font-weight-strong);
+  max-width: 14rem;
 }
 
 .app-user {
