@@ -1,17 +1,30 @@
 using FinancialApp.Application.Common.Abstractions;
 using FinancialApp.Infrastructure.Auditing;
+using FinancialApp.Infrastructure.Identity;
 using FinancialApp.Infrastructure.Outbox;
 using Microsoft.AspNetCore.DataProtection.EntityFrameworkCore;
+using Microsoft.AspNetCore.Identity;
+using Microsoft.AspNetCore.Identity.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore;
 
 namespace FinancialApp.Infrastructure.Persistence;
 
 /// <summary>
-/// Contexto único do MVP (docs/09-database-design.md §2). Toda entidade <c>IWorkspaceOwned</c> recebe o filtro
-/// nomeado <see cref="QueryFilters.Tenant"/>; toda <c>ISoftDeletable</c>, o filtro <see cref="QueryFilters.SoftDelete"/>.
+/// Contexto único do MVP (docs/09-database-design.md §2), incluindo o ASP.NET Core Identity no schema <c>identity</c>.
+/// A sobrecarga genérica completa é necessária para chaves Guid com passkeys (schema v3). Toda entidade
+/// <c>IWorkspaceOwned</c> recebe o filtro nomeado <see cref="QueryFilters.Tenant"/>; toda <c>ISoftDeletable</c>, o filtro <see cref="QueryFilters.SoftDelete"/>.
 /// </summary>
 public sealed class AppDbContext(DbContextOptions<AppDbContext> options, ITenantContext tenant)
-    : DbContext(options), IDataProtectionKeyContext
+    : IdentityDbContext<
+        ApplicationUser,
+        IdentityRole<Guid>,
+        Guid,
+        IdentityUserClaim<Guid>,
+        IdentityUserRole<Guid>,
+        IdentityUserLogin<Guid>,
+        IdentityRoleClaim<Guid>,
+        IdentityUserToken<Guid>,
+        IdentityUserPasskey<Guid>>(options), IDataProtectionKeyContext
 {
     public DbSet<OutboxMessage> OutboxMessages => Set<OutboxMessage>();
 
@@ -35,6 +48,10 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options, ITenant
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
+        // A versão do schema do Identity vem de IdentityOptions no provedor de serviços da aplicação
+        // (IdentitySchema.Configure). Sem elas o Identity cairia na v1 (sem passkeys) e divergiria das migrations.
+        base.OnModelCreating(modelBuilder);
+        modelBuilder.ConfigureIdentitySchema();
         modelBuilder.ApplyConfigurationsFromAssembly(typeof(AppDbContext).Assembly);
         modelBuilder.Entity<DataProtectionKey>().ToTable("data_protection_keys", Schemas.Infra);
         modelBuilder.ApplyCrossCuttingConventions(this);

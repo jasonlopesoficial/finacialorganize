@@ -1,3 +1,4 @@
+using FinancialApp.Infrastructure.Identity;
 using FinancialApp.Infrastructure.Tenancy;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Design;
@@ -16,7 +17,7 @@ internal sealed class DesignTimeDbContextFactory : IDesignTimeDbContextFactory<A
             ?? "Host=localhost;Database=financialapp;Username=financialapp";
 
         var builder = new DbContextOptionsBuilder<AppDbContext>();
-        builder.ConfigureAppDbContext(connectionString);
+        builder.ConfigureAppDbContext(connectionString).UseIdentitySchemaOptions();
         return new AppDbContext(builder.Options, new TenantContext());
     }
 }

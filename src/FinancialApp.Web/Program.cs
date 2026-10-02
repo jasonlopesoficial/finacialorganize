@@ -25,6 +25,7 @@ builder.Services.AddApi();
 builder.Services.AddHttpContextAccessor();
 builder.Services.Replace(ServiceDescriptor.Scoped<IRequestContext, HttpRequestContext>());
 builder.AddJobs();
+builder.AddAppIdentity();
 
 builder.Services.AddRazorComponents()
     .AddInteractiveServerComponents();
@@ -66,6 +67,8 @@ if (!app.Environment.IsDevelopment())
 app.UseErrorHandlingPerArea();
 app.UseHttpsRedirection();
 
+app.UseAuthentication();
+app.UseAuthorization();
 app.UseRateLimiter();
 app.UseAntiforgery();
 

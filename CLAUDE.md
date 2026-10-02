@@ -123,6 +123,8 @@ Não inventar APIs, recursos do Syncfusion, endpoints do Mercado Pago/Stripe, re
 - UI e documentação: **pt-BR** com acentuação correta. Textos de UI via `IStringLocalizer` (resources), preparando i18n.
 - IDs: `Guid` versão 7 (`Guid.CreateVersion7()`), gerados na aplicação.
 - Concorrência otimista via `xmin` (PostgreSQL) nas entidades editáveis.
+- Identity: schema **v3** (com passkeys) definido só em `IdentitySchema` (Infrastructure). O `IdentityDbContext` lê a versão de `IdentityOptions` no provedor de serviços; contextos criados fora da DI (design-time, testes) usam `UseIdentitySchemaOptions()`. O teste `Runtime_model_matches_migrations` protege contra divergência.
+- Convenções transversais do EF (`CrossCuttingConventions`) só tocam entidades do domínio; nunca chamar `modelBuilder.Entity(...)` em tipos de terceiros.
 - Soft delete (`IsDeleted`, `DeletedAt`) em entidades financeiras editáveis pelo usuário; entidades de catálogo usam `Archived`; logs/eventos de pagamento são imutáveis. Detalhes em `docs/09-database-design.md`.
 - Identificadores de documentação: requisitos `FR-###`/`NFR-###`, regras `BR-<ÁREA>-###`, histórias `FIN-###`, épicos `EPIC-###`, riscos `RSK-###`, ADRs `ADR-###`.
 - Git: Conventional Commits (`feat:`, `fix:`, `docs:`, `refactor:`, `test:`, `chore:`), commits pequenos e coesos. Não commitar sem pedido do usuário.

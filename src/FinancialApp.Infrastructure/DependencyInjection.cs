@@ -1,6 +1,7 @@
 using FinancialApp.Application.Common.Abstractions;
 using FinancialApp.Domain.Common;
 using FinancialApp.Infrastructure.Auditing;
+using FinancialApp.Infrastructure.Identity;
 using FinancialApp.Infrastructure.Outbox;
 using FinancialApp.Infrastructure.Persistence;
 using FinancialApp.Infrastructure.Persistence.Interceptors;
@@ -23,6 +24,7 @@ public static class DependencyInjection
                 $"ConnectionStrings:{ConnectionStringName} não configurada (variável ConnectionStrings__{ConnectionStringName}).");
 
         services.TryAddSingleton(TimeProvider.System);
+        services.ConfigureIdentitySchemaVersion();
         services.AddScoped<TenantContext>();
         services.AddScoped<ITenantContext>(sp => sp.GetRequiredService<TenantContext>());
         services.TryAddScoped<ICurrentUser, SystemCurrentUser>();

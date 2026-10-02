@@ -14,9 +14,18 @@ internal static class CrossCuttingConventions
     /// </summary>
     public static void ApplyCrossCuttingConventions(this ModelBuilder modelBuilder, AppDbContext context)
     {
-        foreach (var entityType in modelBuilder.Model.GetEntityTypes().Where(t => !t.IsOwned()).ToList())
+        // Só entidades do domínio: chamar modelBuilder.Entity(...) em tipos de terceiros (ex.: Identity) reconfigura
+        // mapeamentos deles (o JSON de passkeys do Identity v3 virava entidade sem chave).
+        var domainTypes = modelBuilder.Model.GetEntityTypes()
+            .Where(t => !t.IsOwned())
+            .Select(t => t.ClrType)
+            .Where(t => typeof(Entity).IsAssignableFrom(t)
+                || typeof(IWorkspaceOwned).IsAssignableFrom(t)
+                || typeof(ISoftDeletable).IsAssignableFrom(t))
+            .ToList();
+
+        foreach (var clrType in domainTypes)
         {
-            var clrType = entityType.ClrType;
             var builder = modelBuilder.Entity(clrType);
 
             if (typeof(Entity).IsAssignableFrom(clrType))

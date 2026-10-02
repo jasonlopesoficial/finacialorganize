@@ -64,7 +64,7 @@ Configuração proposta (valores ajustáveis via `IOptions`, documentados aqui):
 
 | Item | Valor proposto | Observação |
 |---|---|---|
-| Comprimento mínimo de senha | 10 caracteres | Preferir comprimento a complexidade (alinhado a NIST SP 800-63B). `RequireNonAlphanumeric = false`, `RequireUppercase = false`, `RequireDigit = false`, `RequiredUniqueChars = 4`. |
+| Comprimento mínimo de senha | **12 caracteres** (alinhado a FIN-001; implementado na T-031) | Preferir comprimento a complexidade (alinhado a NIST SP 800-63B). Lista de senhas comuns (NCSC via SecLists, recurso embutido) e bloqueio de senha que contenha o e-mail. `RequireNonAlphanumeric = false`, `RequireUppercase = false`, `RequireDigit = false`, `RequiredUniqueChars = 4`. |
 | Senhas vazadas | Verificação k-anonymity contra Have I Been Pwned (Pwned Passwords) | **NEEDS DECISION** (dependência externa; opcional na V1). |
 | Lockout | 5 tentativas → 15 min (`AllowedForNewUsers = true`) | O padrão do Identity é 5 tentativas/5 min; endurecido aqui. |
 | Confirmação de e-mail | `RequireConfirmedAccount = true` | Sem e-mail confirmado não há login. |
