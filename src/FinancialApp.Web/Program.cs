@@ -30,6 +30,7 @@ builder.AddAppIdentity();
 builder.Services.AddScoped<EmailRenderer>();
 builder.Services.AddScoped<AccountEmails>();
 builder.Services.AddScoped<RegistrationService>();
+builder.Services.AddScoped<LoginService>();
 builder.Services.AddScoped<FinancialApp.Web.Components.Account.IdentityRedirectManager>();
 
 builder.Services.AddRazorComponents()
@@ -81,6 +82,7 @@ app.MapHealthEndpoints();
 app.MapApi();
 app.MapJobs();
 app.MapStaticAssets();
+app.MapAccountEndpoints();
 app.MapRazorComponents<App>()
     .AddInteractiveServerRenderMode();
 

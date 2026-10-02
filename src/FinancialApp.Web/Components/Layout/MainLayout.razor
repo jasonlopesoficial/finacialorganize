@@ -27,7 +27,19 @@
         <header class="app-header">
             <SfButton CssClass="e-flat app-menu-toggle" IconCss="e-icons e-menu" OnClick="ToggleSidebar"
                       aria-label="Abrir ou fechar o menu" aria-expanded="@(_sidebarOpen ? "true" : "false")" />
+            <AuthorizeView>
+                <Authorized>
+                    <div class="app-user">
+                        <span class="app-user__name">@context.User.Identity?.Name</span>
+                        <form method="post" action="Account/Logout">
+                            <AntiforgeryToken />
+                            <button type="submit" class="btn app-user__logout">Sair</button>
+                        </form>
+                    </div>
+                </Authorized>
+            </AuthorizeView>
         </header>
+        <LegalConsentGate />
 
         <main id="main-content" class="app-content" tabindex="-1">
             @Body

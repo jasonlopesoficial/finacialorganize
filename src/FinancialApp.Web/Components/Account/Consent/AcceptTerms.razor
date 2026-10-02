@@ -1,0 +1,85 @@
+@page "/Account/AcceptTerms"
+@using System.Security.Claims
+@using FinancialApp.Application.Common.Messaging
+@using FinancialApp.Application.Privacy
+@using FinancialApp.Domain.Common
+@using FinancialApp.Domain.Privacy
+@inject IQueryHandler<GetPendingLegalDocumentsQuery, Result<IReadOnlyList<LegalDocumentType>>> PendingDocuments
+@inject ICommandHandler<AcceptLegalDocumentsCommand, Result> AcceptDocuments
+@inject IdentityRedirectManager RedirectManager
+
+<PageTitle>Atualizamos nossos termos · FinancialApp</PageTitle>
+
+<h1>Atualizamos nossos documentos</h1>
+<p class="page-intro">Para continuar, leia e aceite as versões atuais:</p>
+
+<ul>
+    @foreach (var document in _pending)
+    {
+        <li><a href="@LinkOf(document)" target="_blank">@NameOf(document)</a></li>
+    }
+</ul>
+
+<EditForm Model="Input" method="post" OnValidSubmit="AcceptAsync" FormName="accept-terms" class="form-stack" novalidate>
+    <DataAnnotationsValidator />
+    <div class="form-field">
+        <div class="checkbox-field">
+            <InputCheckbox id="accept" @bind-Value="Input.Accept" aria-required="true" />
+            <label for="accept">Li e aceito as versões atuais dos documentos acima.</label>
+        </div>
+        <ValidationMessage For="() => Input.Accept" />
+    </div>
+    <button type="submit" class="btn btn--primary btn--block">Continuar</button>
+</EditForm>
+
+<form method="post" action="Account/Logout" class="account-links">
+    <AntiforgeryToken />
+    <button type="submit" class="btn">Sair</button>
+</form>
+
+@code {
+    private IReadOnlyList<LegalDocumentType> _pending = [];
+
+    [CascadingParameter]
+    private HttpContext HttpContext { get; set; } = default!;
+
+    [SupplyParameterFromForm]
+    private InputModel Input { get; set; } = default!;
+
+    [SupplyParameterFromQuery]
+    private string? ReturnUrl { get; set; }
+
+    private Guid UserId => Guid.Parse(HttpContext.User.FindFirstValue(ClaimTypes.NameIdentifier)!);
+
+    protected override async Task OnInitializedAsync()
+    {
+        Input ??= new();
+        _pending = (await PendingDocuments.Handle(new GetPendingLegalDocumentsQuery(UserId), CancellationToken.None)).Value;
+        if (_pending.Count == 0 && HttpMethods.IsGet(HttpContext.Request.Method))
+        {
+            RedirectManager.RedirectTo(ReturnUrl);
+        }
+    }
+
+    private async Task AcceptAsync()
+    {
+        if (_pending.Count > 0)
+        {
+            await AcceptDocuments.Handle(new AcceptLegalDocumentsCommand(UserId, _pending), CancellationToken.None);
+        }
+
+        RedirectManager.RedirectTo(ReturnUrl);
+    }
+
+    private static string NameOf(LegalDocumentType type) =>
+        type == LegalDocumentType.TermsOfUse ? "Termos de Uso" : "Política de Privacidade";
+
+    private static string LinkOf(LegalDocumentType type) =>
+        type == LegalDocumentType.TermsOfUse ? "legal/termos" : "legal/privacidade";
+
+    private sealed class InputModel
+    {
+        [Range(typeof(bool), "true", "true", ErrorMessage = "Para continuar, aceite os documentos atualizados.")]
+        public bool Accept { get; set; }
+    }
+}

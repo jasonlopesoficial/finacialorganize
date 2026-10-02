@@ -10,7 +10,11 @@ namespace FinancialApp.IntegrationTests.Infrastructure;
 /// Sobe a aplicação real em memória apontando para o PostgreSQL do <see cref="PostgresFixture"/>. Jobs ficam
 /// desligados por padrão para o worker do outbox não competir com testes que manipulam o outbox diretamente.
 /// </summary>
-public sealed class FinancialAppFactory(PostgresFixture db, bool enableJobs = false, Action<IServiceCollection>? configureServices = null)
+public sealed class FinancialAppFactory(
+    PostgresFixture db,
+    bool enableJobs = false,
+    Action<IServiceCollection>? configureServices = null,
+    IReadOnlyDictionary<string, string>? settings = null)
     : WebApplicationFactory<Program>
 {
     public CapturingEmailSender Emails { get; } = new();
@@ -25,5 +29,9 @@ public sealed class FinancialAppFactory(PostgresFixture db, bool enableJobs = fa
         builder.UseEnvironment("Testing");
         builder.UseSetting("ConnectionStrings:Default", db.ConnectionString);
         builder.UseSetting("Jobs:Enabled", enableJobs ? "true" : "false");
+        foreach (var (key, value) in settings ?? new Dictionary<string, string>())
+        {
+            builder.UseSetting(key, value);
+        }
     }
 }

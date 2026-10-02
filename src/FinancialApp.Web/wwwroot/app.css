@@ -93,9 +93,8 @@ a { color: var(--color-primary); }
   font-size: var(--font-size-sm);
 }
 
-.form-field input[type="text"],
-.form-field input[type="email"],
-.form-field input[type="password"] {
+/* Sem depender do atributo type: InputText do Blazor não o emite por padrão. */
+.form-field input:not([type="checkbox"]):not([type="radio"]) {
   font: inherit;
   padding: var(--space-3);
   border: 1px solid var(--color-border);

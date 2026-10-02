@@ -1,0 +1,5 @@
+@* Reaceite de documentos legais: exige login (sem [AllowAnonymous]), Static SSR e layout de conta. *@
+@using System.ComponentModel.DataAnnotations
+@attribute [Authorize]
+@attribute [ExcludeFromInteractiveRouting]
+@layout AccountLayout

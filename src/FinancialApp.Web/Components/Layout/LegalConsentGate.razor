@@ -1,0 +1,38 @@
+@using System.Security.Claims
+@using FinancialApp.Application.Common.Messaging
+@using FinancialApp.Application.Privacy
+@using FinancialApp.Domain.Common
+@using FinancialApp.Domain.Privacy
+@inject IQueryHandler<GetPendingLegalDocumentsQuery, Result<IReadOnlyList<LegalDocumentType>>> PendingDocuments
+@inject NavigationManager NavigationManager
+
+@*
+    FIN-091: com nova versão dos termos/política publicada, o usuário logado precisa aceitar antes de continuar.
+    Checado em toda página do app (a sessão pode durar até 14 dias), não só no login.
+*@
+
+@code {
+    [CascadingParameter]
+    private Task<AuthenticationState>? AuthenticationState { get; set; }
+
+    protected override async Task OnInitializedAsync()
+    {
+        if (AuthenticationState is null)
+        {
+            return;
+        }
+
+        var user = (await AuthenticationState).User;
+        if (!Guid.TryParse(user.FindFirstValue(ClaimTypes.NameIdentifier), out var userId))
+        {
+            return;
+        }
+
+        var pending = await PendingDocuments.Handle(new GetPendingLegalDocumentsQuery(userId), CancellationToken.None);
+        if (pending.IsSuccess && pending.Value.Count > 0)
+        {
+            var returnUrl = NavigationManager.ToBaseRelativePath(NavigationManager.Uri);
+            NavigationManager.NavigateTo($"Account/AcceptTerms?returnUrl={Uri.EscapeDataString(returnUrl)}", forceLoad: true);
+        }
+    }
+}

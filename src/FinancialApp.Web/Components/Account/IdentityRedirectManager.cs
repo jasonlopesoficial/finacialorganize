@@ -20,15 +20,32 @@ public sealed class IdentityRedirectManager(NavigationManager navigationManager)
         MaxAge = TimeSpan.FromSeconds(5),
     };
 
-    public void RedirectTo(string? uri)
+    public void RedirectTo(string? uri) => navigationManager.NavigateTo(ToSafeRelative(uri));
+
+    /// <summary>
+    /// Só destinos internos: URL absoluta de outro host, "//host" ou "\\host" viram a página inicial
+    /// (proteção contra open redirect em <c>returnUrl</c>).
+    /// </summary>
+    public string ToSafeRelative(string? uri)
     {
-        uri ??= string.Empty;
-        if (!Uri.IsWellFormedUriString(uri, UriKind.Relative))
+        if (string.IsNullOrWhiteSpace(uri))
         {
-            uri = navigationManager.ToBaseRelativePath(uri);
+            return string.Empty;
         }
 
-        navigationManager.NavigateTo(uri);
+        if (Uri.IsWellFormedUriString(uri, UriKind.Relative))
+        {
+            var trimmed = uri.TrimStart();
+            return trimmed.StartsWith("//", StringComparison.Ordinal) || trimmed.StartsWith("\\", StringComparison.Ordinal) || trimmed.StartsWith("/\\", StringComparison.Ordinal)
+                ? string.Empty
+                : trimmed.TrimStart('/');
+        }
+
+        var absolute = navigationManager.ToAbsoluteUri(uri);
+        var baseUri = new Uri(navigationManager.BaseUri);
+        return Uri.Compare(absolute, baseUri, UriComponents.SchemeAndServer, UriFormat.Unescaped, StringComparison.OrdinalIgnoreCase) == 0
+            ? navigationManager.ToBaseRelativePath(absolute.AbsoluteUri)
+            : string.Empty;
     }
 
     public void RedirectTo(string uri, Dictionary<string, object?> queryParameters)

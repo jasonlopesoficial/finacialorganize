@@ -1,0 +1,110 @@
+@page "/Account/Login"
+@using FinancialApp.Web.Identity
+@using FinancialApp.Web.Security
+@using Microsoft.AspNetCore.Authentication
+@using Microsoft.AspNetCore.RateLimiting
+@attribute [EnableRateLimiting(RateLimitPolicies.AuthLogin)]
+@inject LoginService LoginFlow
+@inject IdentityRedirectManager RedirectManager
+
+<PageTitle>Entrar · FinancialApp</PageTitle>
+
+<h1>Entrar</h1>
+<p class="page-intro">Que bom ver você de novo.</p>
+
+<StatusMessage Message="_message" />
+
+@if (_emailNotConfirmed)
+{
+    <div class="status-message status-message--error" role="alert">
+        <strong>Confirme seu e-mail:</strong> abra o link que enviamos no cadastro para ativar sua conta.
+        <a href="Account/ResendEmailConfirmation">Enviar novo link</a>
+    </div>
+}
+
+<EditForm Model="Input" method="post" OnValidSubmit="LoginAsync" FormName="login" class="form-stack" novalidate>
+    <DataAnnotationsValidator />
+
+    <div class="form-field">
+        <label for="email">E-mail</label>
+        <InputText id="email" type="email" @bind-Value="Input.Email" autocomplete="username" aria-required="true" />
+        <ValidationMessage For="() => Input.Email" />
+    </div>
+
+    <div class="form-field">
+        <label for="password">Senha</label>
+        <InputText id="password" type="password" @bind-Value="Input.Password" autocomplete="current-password" aria-required="true" />
+        <ValidationMessage For="() => Input.Password" />
+    </div>
+
+    <div class="checkbox-field">
+        <InputCheckbox id="remember-me" @bind-Value="Input.RememberMe" />
+        <label for="remember-me">Manter conectado neste dispositivo</label>
+    </div>
+
+    <button type="submit" class="btn btn--primary btn--block">Entrar</button>
+</EditForm>
+
+<div class="account-links">
+    <a href="Account/ForgotPassword">Esqueci minha senha</a>
+    <span>Ainda não tem conta? <a href="Account/Register">Criar conta</a></span>
+</div>
+
+@code {
+    private StatusMessageContent? _message;
+    private bool _emailNotConfirmed;
+
+    [CascadingParameter]
+    private HttpContext HttpContext { get; set; } = default!;
+
+    [SupplyParameterFromForm]
+    private InputModel Input { get; set; } = default!;
+
+    [SupplyParameterFromQuery]
+    private string? ReturnUrl { get; set; }
+
+    protected override async Task OnInitializedAsync()
+    {
+        Input ??= new();
+        if (HttpMethods.IsGet(HttpContext.Request.Method))
+        {
+            // Limpa cookie externo residual (padrão do template).
+            await HttpContext.SignOutAsync(IdentityConstants.ExternalScheme);
+        }
+    }
+
+    private async Task LoginAsync()
+    {
+        var status = await LoginFlow.PasswordSignInAsync(Input.Email, Input.Password, Input.RememberMe, CancellationToken.None);
+        switch (status)
+        {
+            case LoginStatus.Succeeded:
+                RedirectManager.RedirectTo(ReturnUrl);
+                break;
+            case LoginStatus.RequiresTwoFactor:
+                RedirectManager.RedirectTo("Account/LoginWith2fa", new() { ["returnUrl"] = ReturnUrl, ["rememberMe"] = Input.RememberMe });
+                break;
+            case LoginStatus.LockedOut:
+                RedirectManager.RedirectTo("Account/Lockout");
+                break;
+            case LoginStatus.EmailNotConfirmed:
+                _emailNotConfirmed = true;
+                break;
+            default:
+                _message = StatusMessageContent.Error("E-mail ou senha inválidos.");
+                break;
+        }
+    }
+
+    private sealed class InputModel
+    {
+        [Required(ErrorMessage = "Informe seu e-mail.")]
+        [EmailAddress(ErrorMessage = "Informe um e-mail válido.")]
+        public string Email { get; set; } = string.Empty;
+
+        [Required(ErrorMessage = "Informe sua senha.")]
+        public string Password { get; set; } = string.Empty;
+
+        public bool RememberMe { get; set; }
+    }
+}

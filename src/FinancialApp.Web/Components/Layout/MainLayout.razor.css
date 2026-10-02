@@ -61,6 +61,28 @@
   }
 }
 
+.app-header {
+  justify-content: space-between;
+}
+
+.app-user {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  font-size: var(--font-size-sm);
+}
+
+.app-user__name {
+  color: var(--color-text-muted);
+}
+
+.app-user__logout {
+  background: transparent;
+  border-color: var(--color-border);
+  color: var(--color-text);
+  padding: var(--space-1) var(--space-3);
+}
+
 .app-content {
   padding: var(--space-6) var(--space-4);
   max-width: 80rem;
