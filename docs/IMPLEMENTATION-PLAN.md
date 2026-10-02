@@ -24,7 +24,7 @@
 
 ## ▶ Próxima tarefa recomendada
 
-**Fase 0 concluída (2026-10-01).** **Fase F2 concluída (2026-10-02).** Próxima: **T-050** — início da Fase F3 (Billing com FakePaymentGateway; gateway real segue bloqueado por D1). Antes de F1, revisar a seção "Decisões que bloqueiam tarefas".
+**Fase 0 concluída (2026-10-01).** Próxima: **T-051 — `IPaymentGateway` + `FakePaymentGateway`** (Fase F3). Antes de F1, revisar a seção "Decisões que bloqueiam tarefas".
 
 ## Decisões que bloqueiam tarefas (ver `docs/ANALYSIS.md`)
 
@@ -108,7 +108,7 @@
 
 | ID | Phase | Task | Status | Dependencies | Files | Tests | Notes |
 |---|---|---|---|---|---|---|---|
-| T-050 | F3 | Domain: `Subscription` (máquina de estados Trialing/Active/PastDue/Suspended/Canceled/Expired e datas), `Payment`, `PaymentEvent`, `StoredPaymentMethod` (brand, last4, validade) | TODO | T-040 | `Domain/Billing/*` | Unit: todas as transições válidas/ inválidas | ADR-007 · `13-subscription-billing.md` |
+| T-050 | F3 | Domain: `Subscription` (máquina de estados Trialing/Active/PastDue/Suspended/Canceled/Expired e datas), `Payment`, `PaymentEvent`, `StoredPaymentMethod` (brand, last4, validade) | DONE | T-040 | `Domain/Billing/*` | Unit: todas as transições válidas/ inválidas | DONE 2026-10-02 · `Subscription` (máquina de estados de 13-subscription-billing §4 com guarda de evento fora de ordem, acesso Full/ReadOnly/Blocked, lembretes de trial idempotentes), `SubscriptionStatusChange`, `Payment`, `PaymentEvent` (inbox). Schema `billing` com uma assinatura vigente por workspace e **primeiras FKs compostas** (workspace_id, id). Simplificação: sem `billing_customer` separado no MVP (ids do gateway na assinatura) |
 | T-051 | F3 | Porta `IPaymentGateway` + `FakePaymentGateway` + componente de tokenização simulada | TODO | T-050 | `Application/Abstractions/Payments/*`, `Infrastructure/Payments/Fake/*` | Unit | Nenhum PAN/CVV trafega no servidor |
 | T-052 | F3 | Termos da assinatura + início do trial | TODO | T-051, T-044 | `Application/Billing/StartTrial/*`, `Web/Components/Pages/Billing/StartTrial.razor` | Integração | FIN-014, FIN-015 |
 | T-053 | F3 | Gate de acesso por estado da assinatura (completo / somente leitura / bloqueado) | TODO | T-052 | `Web/Authorization/SubscriptionAccessHandler.cs` | Integração por estado | — |
