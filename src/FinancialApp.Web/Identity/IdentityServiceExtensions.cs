@@ -19,6 +19,16 @@ public static class IdentityServiceExtensions
         var services = builder.Services;
         var isDevelopment = builder.Environment.IsDevelopment();
 
+        services.AddScoped<AccountLinks>();
+        var urls = services.AddOptions<AppUrlOptions>().Bind(builder.Configuration.GetSection(AppUrlOptions.SectionName));
+        if (!builder.Environment.IsDevelopment() && !builder.Environment.IsEnvironment("Testing"))
+        {
+            urls.Validate(
+                    o => Uri.TryCreate(o.PublicBaseUrl, UriKind.Absolute, out var uri) && uri.Scheme == Uri.UriSchemeHttps,
+                    "App:PublicBaseUrl deve ser uma URL https absoluta fora de Development (links de e-mail).")
+                .ValidateOnStart();
+        }
+
         services.AddCascadingAuthenticationState();
         services.AddScoped<AuthenticationStateProvider, IdentityRevalidatingAuthenticationStateProvider>();
         services.AddScoped<CircuitUserAccessor>();

@@ -78,6 +78,10 @@ Eventos que **rotacionam o security stamp** (invalidando sessões em outros disp
 
 `SecurityStampValidatorOptions.ValidationInterval`: 5 minutos (padrão do Identity é 30 min). Em Blazor Server, o circuito também revalida o estado de autenticação via `RevalidatingServerAuthenticationStateProvider` (template oficial do Blazor Web App com Identity).
 
+### Links enviados por e-mail
+
+Links de confirmação, redefinição de senha e convites são montados a partir de `App:PublicBaseUrl` (obrigatória e https fora de Development; a aplicação não sobe sem ela), **nunca** do cabeçalho `Host` da requisição: um Host forjado faria o e-mail legítimo apontar para o domínio do atacante (envenenamento de link de redefinição). Coberto por teste de regressão (`EmailLinkHostTests`). Em produção, configurar também `AllowedHosts`.
+
 ## 6. Sessão e cookies
 
 | Atributo | Valor |

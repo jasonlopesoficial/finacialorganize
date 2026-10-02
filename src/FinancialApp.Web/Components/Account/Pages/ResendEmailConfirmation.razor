@@ -5,7 +5,7 @@
 @attribute [EnableRateLimiting(RateLimitPolicies.AuthRecovery)]
 @inject UserManager<ApplicationUser> UserManager
 @inject RegistrationService Registration
-@inject NavigationManager NavigationManager
+@inject AccountLinks Links
 
 <PageTitle>Reenviar confirmação · FinancialApp</PageTitle>
 
@@ -49,7 +49,7 @@ else
         var user = await UserManager.FindByEmailAsync(Input.Email.Trim());
         if (user is not null && !user.EmailConfirmed)
         {
-            await Registration.SendConfirmationAsync(user, AccountLinks.For(NavigationManager), CancellationToken.None);
+            await Registration.SendConfirmationAsync(user, Links.ForRegistration(), CancellationToken.None);
         }
 
         _sent = true;

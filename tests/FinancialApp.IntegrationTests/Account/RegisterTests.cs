@@ -120,3 +120,34 @@ public sealed class RegisterTests(PostgresFixture db) : IAsyncLifetime
         await context.Users.ExecuteUpdateAsync(u => u.SetProperty(x => x.EmailConfirmed, true), TestContext.Current.CancellationToken);
     }
 }
+
+/// <summary>Regressão: link de e-mail nunca usa o cabeçalho Host da requisição (envenenamento de link).</summary>
+public sealed class EmailLinkHostTests(PostgresFixture db) : IAsyncLifetime
+{
+    public ValueTask InitializeAsync() => new(db.ResetAsync());
+
+    public ValueTask DisposeAsync() => ValueTask.CompletedTask;
+
+    [Fact]
+    public async Task Links_use_the_configured_public_url_even_with_a_forged_host()
+    {
+        await using var factory = new FinancialAppFactory(db, settings: new Dictionary<string, string>
+        {
+            ["App:PublicBaseUrl"] = "https://app.financialapp.test",
+        });
+        var client = factory.CreateClient(new WebApplicationFactoryClientOptions { AllowAutoRedirect = false, BaseAddress = new Uri("https://evil.example.com/") });
+
+        await SsrForm.PostAsync(client, "Account/Register", "register", new Dictionary<string, string>
+        {
+            ["Input.FullName"] = "Maria Silva",
+            ["Input.Email"] = "maria@exemplo.com",
+            ["Input.Password"] = "cavalo bateria grampo correto",
+            ["Input.ConfirmPassword"] = "cavalo bateria grampo correto",
+            ["Input.AcceptTerms"] = "true",
+        }, TestContext.Current.CancellationToken);
+
+        var link = CapturingEmailSender.ActionLink(factory.Emails.LastTo("maria@exemplo.com"));
+        link.ShouldStartWith("https://app.financialapp.test/Account/ConfirmEmail");
+        link.ShouldNotContain("evil.example.com");
+    }
+}

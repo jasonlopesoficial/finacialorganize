@@ -4,7 +4,7 @@
 @using Microsoft.AspNetCore.RateLimiting
 @attribute [EnableRateLimiting(RateLimitPolicies.AuthRegister)]
 @inject RegistrationService Registration
-@inject NavigationManager NavigationManager
+@inject AccountLinks Links
 @inject IdentityRedirectManager RedirectManager
 
 <PageTitle>Criar conta · FinancialApp</PageTitle>
@@ -81,7 +81,7 @@
 
     private async Task RegisterUserAsync()
     {
-        var links = AccountLinks.For(NavigationManager);
+        var links = Links.ForRegistration();
 
         var outcome = await Registration.RegisterAsync(
             new RegistrationRequest(Input.FullName, Input.Email, Input.Password), links, CancellationToken.None);
