@@ -24,7 +24,7 @@
 
 ## ▶ Próxima tarefa recomendada
 
-**T-023 — Observabilidade (OpenTelemetry, CorrelationId, health checks).** Em seguida T-024 → T-025 → T-026 → T-027 → T-028 → T-029.
+**T-024 — API base (/api/v1, OpenAPI, ProblemDetails).** Em seguida T-025 → T-026 → T-027 → T-028 → T-029.
 
 ## Decisões que bloqueiam tarefas (ver `docs/ANALYSIS.md`)
 
@@ -67,7 +67,7 @@
 | T-020 | 0 | Tabelas transversais: `outbox_messages`, `audit_logs`, `data_protection_keys`; primeira migration `Initial` | DONE | T-019 | `Persistence/Migrations/*`, `Persistence/Configurations/*` | Migration aplica em container limpo | DONE 2026-10-01 · migration `Initial` (audit.audit_logs, infra.outbox_messages, infra.data_protection_keys). `AuditLog` ficou em Infrastructure/Auditing (registro técnico, não agregado) |
 | T-021 | 0 | Infra de testes de integração: fixture Testcontainers PostgreSQL, `WebApplicationFactory` customizada, `Respawn`/reset por teste, builders de dados | DONE | T-020 | `tests/FinancialApp.IntegrationTests/Infrastructure/*` | Teste "banco sobe e migra" | DONE 2026-10-01 · `PostgresFixture` (Testcontainers postgres:17 + Respawn) como AssemblyFixture; WebApplicationFactory entra na T-014 |
 | T-022 | 0 | Testes de arquitetura: dependências entre camadas; proibição de `DateTime.Now/UtcNow`, `float`/`double` em propriedades monetárias, `IgnoreQueryFilters` fora da allowlist, referência ao `DbContext` em `Web/Components` | DONE | T-019 | `tests/FinancialApp.ArchitectureTests/*` | A própria suíte | DONE 2026-10-01 · NetArchTest (camadas) + Mono.Cecil (IL: relógio do sistema, IgnoreQueryFilters) + reflexão (float/double no Domain). Já detectou `DateTime.Now` no template |
-| T-023 | 0 | Observabilidade: OpenTelemetry (traces, métricas, logs, exportador OTLP configurável), middleware de `CorrelationId`, redaction de dados sensíveis, `/health/live` e `/health/ready` (PostgreSQL) | TODO | T-014, T-019 | `src/FinancialApp.Web/Observability/*`, `Program.cs` | Teste: log de requisição sem campos sensíveis; health = Healthy | FIN-104 |
+| T-023 | 0 | Observabilidade: OpenTelemetry (traces, métricas, logs, exportador OTLP configurável), middleware de `CorrelationId`, redaction de dados sensíveis, `/health/live` e `/health/ready` (PostgreSQL) | DONE | T-014, T-019 | `src/FinancialApp.Web/Observability/*`, `Program.cs` | Teste: log de requisição sem campos sensíveis; health = Healthy | DONE 2026-10-01 · OTel (traces/métricas/logs; OTLP só com `OTEL_EXPORTER_OTLP_ENDPOINT`), `CorrelationIdMiddleware` (valida formato), `/health/live` e `/health/ready` (DbContext check, só status). Redaction formal (`Microsoft.Extensions.Compliance`) adiada para F1, quando houver dados pessoais em log |
 | T-024 | 0 | API base: Minimal APIs com versionamento `/api/v1`, OpenAPI nativo, ProblemDetails, mapeamento `Result` → HTTP | TODO | T-018, T-014 | `src/FinancialApp.Web/Api/*` | Teste de mapeamento de cada `ErrorType` | ADR-011 (autenticação da API) |
 | T-025 | 0 | Baseline de segurança: HTTPS/HSTS, headers (CSP, X-Content-Type-Options, Referrer-Policy, frame-ancestors), antiforgery, Rate Limiter nativo, Data Protection com chaves no banco | TODO | T-020 | `src/FinancialApp.Web/Security/*` | Teste de presença dos headers | `11-security.md` |
 | T-026 | 0 | Outbox: gravação de eventos de domínio no `SaveChanges`, processador com retentativas, handlers idempotentes | TODO | T-020 | `Infrastructure/Outbox/*` | Integração: evento gravado na mesma transação; reprocessamento não duplica | FIN-106 |

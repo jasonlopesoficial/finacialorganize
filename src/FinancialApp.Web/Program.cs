@@ -2,10 +2,13 @@ using System.Globalization;
 using FinancialApp.Application;
 using FinancialApp.Infrastructure;
 using FinancialApp.Web.Components;
+using FinancialApp.Web.Observability;
 using Microsoft.AspNetCore.Localization;
 using Syncfusion.Blazor;
 
 var builder = WebApplication.CreateBuilder(args);
+
+builder.AddObservability();
 
 builder.Services.AddApplication();
 builder.Services.AddInfrastructure(builder.Configuration);
@@ -22,6 +25,8 @@ if (!string.IsNullOrWhiteSpace(syncfusionLicense))
 {
     Syncfusion.Licensing.SyncfusionLicenseProvider.RegisterLicense(syncfusionLicense);
 }
+
+app.UseMiddleware<CorrelationIdMiddleware>();
 
 var ptBr = new CultureInfo("pt-BR");
 app.UseRequestLocalization(new RequestLocalizationOptions
@@ -42,6 +47,7 @@ app.UseHttpsRedirection();
 
 app.UseAntiforgery();
 
+app.MapHealthEndpoints();
 app.MapStaticAssets();
 app.MapRazorComponents<App>()
     .AddInteractiveServerRenderMode();
