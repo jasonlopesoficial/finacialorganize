@@ -19,6 +19,9 @@ public sealed class OutboxOptions
     public int MaxAttempts { get; set; } = 10;
 
     public TimeSpan MaxBackoff { get; set; } = TimeSpan.FromHours(1);
+
+    /// <summary>Intervalo entre consultas quando o lote anterior não veio cheio.</summary>
+    public TimeSpan PollInterval { get; set; } = TimeSpan.FromSeconds(2);
 }
 
 /// <summary>

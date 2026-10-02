@@ -3,6 +3,7 @@ using FinancialApp.Application;
 using FinancialApp.Infrastructure;
 using FinancialApp.Web.Api;
 using FinancialApp.Web.Components;
+using FinancialApp.Web.Jobs;
 using FinancialApp.Web.Observability;
 using FinancialApp.Web.Security;
 using Microsoft.AspNetCore.Localization;
@@ -16,6 +17,7 @@ builder.AddSecurity();
 builder.Services.AddApplication();
 builder.Services.AddInfrastructure(builder.Configuration);
 builder.Services.AddApi();
+builder.AddJobs();
 
 builder.Services.AddRazorComponents()
     .AddInteractiveServerComponents();
@@ -54,6 +56,7 @@ app.UseAntiforgery();
 
 app.MapHealthEndpoints();
 app.MapApi();
+app.MapJobs();
 app.MapStaticAssets();
 app.MapRazorComponents<App>()
     .AddInteractiveServerRenderMode();

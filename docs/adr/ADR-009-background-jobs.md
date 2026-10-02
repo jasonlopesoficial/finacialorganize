@@ -26,3 +26,8 @@ Há trabalho assíncrono e agendado: recorrências, faturas, snapshots, insights
 - Jobs recebem apenas identificadores (nunca dados financeiros) como argumentos, pois argumentos ficam persistidos e visíveis no dashboard.
 - Todo job deve ser idempotente e criar escopo de tenant explicitamente.
 - Fontes: https://www.hangfire.io/ · https://www.nuget.org/packages/Hangfire.PostgreSql/ · https://www.quartz-scheduler.net/
+
+## Atualização — 2026-10-01 (T-027)
+- **Spike concluído:** Hangfire.Core/AspNetCore 1.8.25 + Hangfire.PostgreSql 1.21.1 funcionam em .NET 10 (teste de integração `JobsTests` sobe o servidor no PostgreSQL e registra job recorrente com fuso `America/Sao_Paulo`). D5 resolvida.
+- **Outbox fora do Hangfire:** jobs recorrentes do Hangfire têm resolução mínima de 1 minuto, lenta para e-mails transacionais (ex.: recuperação de senha). O outbox roda em `OutboxWorker` (`BackgroundService`, intervalo de 2 s, `SKIP LOCKED`); o Hangfire fica com jobs agendados de negócio (primeiro: `outbox-cleanup`, diário às 03:00).
+- **Segurança de dependência:** `Hangfire.Core` traz `Newtonsoft.Json` 11.0.1 (GHSA-5crp-9r3c-p9vr, alta); versão corrigida fixada em `Directory.Packages.props`. A auditoria do NuGet (avisos como erro) bloqueou o build até a correção.

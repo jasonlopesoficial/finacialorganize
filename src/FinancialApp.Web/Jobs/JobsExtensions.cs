@@ -1,0 +1,64 @@
+using FinancialApp.Infrastructure;
+using FinancialApp.Infrastructure.Jobs;
+using FinancialApp.Infrastructure.Outbox;
+using Hangfire;
+using Hangfire.PostgreSql;
+
+namespace FinancialApp.Web.Jobs;
+
+/// <summary>
+/// Background jobs (ADR-009): Hangfire com storage PostgreSQL (schema <c>hangfire</c>, fora das migrations do EF)
+/// para jobs agendados, e <see cref="OutboxWorker"/> para o outbox. Desligável por <c>Jobs:Enabled</c>.
+/// </summary>
+public static class JobsExtensions
+{
+    public static WebApplicationBuilder AddJobs(this WebApplicationBuilder builder)
+    {
+        var section = builder.Configuration.GetSection(JobsOptions.SectionName);
+        builder.Services.Configure<JobsOptions>(section);
+        builder.Services.AddScoped<OutboxCleanupJob>();
+
+        if (!section.GetValue(nameof(JobsOptions.Enabled), true))
+        {
+            return builder;
+        }
+
+        var connectionString = builder.Configuration.GetConnectionString(DependencyInjection.ConnectionStringName)!;
+        builder.Services.AddHangfire(config => config
+            .SetDataCompatibilityLevel(CompatibilityLevel.Version_180)
+            .UseSimpleAssemblyNameTypeSerializer()
+            .UseRecommendedSerializerSettings()
+            .UsePostgreSqlStorage(
+                o => o.UseNpgsqlConnection(connectionString),
+                new PostgreSqlStorageOptions { SchemaName = "hangfire", PrepareSchemaIfNecessary = true }));
+        builder.Services.AddHangfireServer();
+        builder.Services.AddHostedService<OutboxWorker>();
+
+        return builder;
+    }
+
+    public static WebApplication MapJobs(this WebApplication app)
+    {
+        var options = app.Configuration.GetSection(JobsOptions.SectionName).Get<JobsOptions>() ?? new JobsOptions();
+        if (!options.Enabled)
+        {
+            return app;
+        }
+
+        var recurringJobs = app.Services.GetRequiredService<IRecurringJobManager>();
+        recurringJobs.AddOrUpdate<OutboxCleanupJob>(
+            OutboxCleanupJob.RecurringJobId,
+            job => job.RunAsync(CancellationToken.None),
+            OutboxCleanupJob.Cron,
+            new RecurringJobOptions { TimeZone = TimeZoneInfo.FindSystemTimeZoneById(options.TimeZone) });
+
+        // Painel só em Development e apenas para requisições locais (filtro padrão do Hangfire).
+        // Em outros ambientes exigirá PlatformAdmin + 2FA (fase de administração).
+        if (app.Environment.IsDevelopment())
+        {
+            app.MapHangfireDashboard("/jobs");
+        }
+
+        return app;
+    }
+}

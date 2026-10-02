@@ -24,7 +24,7 @@
 
 ## ▶ Próxima tarefa recomendada
 
-**T-027 — Hangfire + job do outbox.** Em seguida T-028 → T-029.
+**T-028 — Dockerfile.** Em seguida T-029 (CI).
 
 ## Decisões que bloqueiam tarefas (ver `docs/ANALYSIS.md`)
 
@@ -33,7 +33,7 @@
 | D1 Gateway de pagamento | T-057, T-058, T-151 | Pendente |
 | D2 Unidade de cobrança | T-050 (premissa: por Workspace) | Proposta aceita provisoriamente |
 | D3 Licença Syncfusion | Deploy em produção (T-158) | Pendente — desenvolvimento local permitido (verificar termos de trial/community) |
-| D5 Jobs (Hangfire) | T-027 | Validar por spike na própria T-027 |
+| D5 Jobs (Hangfire) | T-027 | **Resolvida** em 2026-10-01 (spike verde, ver ADR-009) |
 | D7 Cloud | T-158 | Pendente |
 | D8 Provedor de e-mail | T-152 | Pendente — dev usa SMTP local |
 | D10 Plano Familiar | T-045 (limite de membros) | Proposta: 6 membros, mesmo preço |
@@ -71,7 +71,7 @@
 | T-024 | 0 | API base: Minimal APIs com versionamento `/api/v1`, OpenAPI nativo, ProblemDetails, mapeamento `Result` → HTTP | DONE | T-018, T-014 | `src/FinancialApp.Web/Api/*` | Teste de mapeamento de cada `ErrorType` | DONE 2026-10-01 · grupo fixo `/api/v1` (sem Asp.Versioning, conforme ADR-011), `ResultHttpExtensions` (ProblemDetails com `code` e `correlationId`; `Failure` não expõe detalhe interno), `/openapi/v1.json` fora de Production. Erros em `/api` nunca caem nas páginas do Blazor. UI de documentação (Scalar) segue NEEDS VALIDATION |
 | T-025 | 0 | Baseline de segurança: HTTPS/HSTS, headers (CSP, X-Content-Type-Options, Referrer-Policy, frame-ancestors), antiforgery, Rate Limiter nativo, Data Protection com chaves no banco | DONE | T-020 | `src/FinancialApp.Web/Security/*` | Teste de presença dos headers | DONE 2026-10-01 · middleware próprio de headers (decisão: sem NetEscapades); CSP com nonce por requisição para o import map, `script-src` sem unsafe-inline; validada no navegador com 0 violações (Report-Only por padrão, **aplicada** em Development). Rate limiter nativo com políticas do §10 e 429 em ProblemDetails; Data Protection no PostgreSQL. Pendentes: criptografia das chaves em repouso (D7), ForwardedHeaders (deploy), `style-src unsafe-inline` do Syncfusion |
 | T-026 | 0 | Outbox: gravação de eventos de domínio no `SaveChanges`, processador com retentativas, handlers idempotentes | DONE | T-020 | `Infrastructure/Outbox/*` | Integração: evento gravado na mesma transação; reprocessamento não duplica | DONE 2026-10-01 · nome estável por `[DomainEventName]`; interceptor grava eventos na mesma transação; `OutboxProcessor` com `FOR UPDATE SKIP LOCKED`, tenant do evento no escopo, backoff exponencial, `outbox_handler_runs` evita reexecutar handler concluído (entrega pelo menos uma vez). Teste do interceptor com agregado real fica para F2 (primeiro agregado) |
-| T-027 | 0 | Spike + adoção de Hangfire com storage PostgreSQL (compatibilidade com .NET 10), dashboard protegido por `PlatformAdmin`; job de processamento do outbox | TODO | T-026 | `Infrastructure/Jobs/*` | Integração: job agendado executa | D5 / ADR-009. Se incompatível, fallback `BackgroundService` |
+| T-027 | 0 | Spike + adoção de Hangfire com storage PostgreSQL (compatibilidade com .NET 10), dashboard protegido por `PlatformAdmin`; job de processamento do outbox | DONE | T-026 | `Infrastructure/Jobs/*` | Integração: job agendado executa | DONE 2026-10-01 · Hangfire validado em .NET 10 (D5 resolvida); outbox em `OutboxWorker` (latência de segundos) em vez de job Hangfire — ver atualização no ADR-009; job `outbox-cleanup`; painel só em Development (local). Newtonsoft.Json vulnerável fixado em 13.0.4 |
 | T-028 | 0 | Dockerfile multi-stage (usuário não root) | TODO | T-014 | `src/FinancialApp.Web/Dockerfile`, `.dockerignore` | `docker build` | — |
 | T-029 | 0 | CI GitHub Actions: restore, build, unit, integration (Testcontainers), architecture, `dotnet list package --vulnerable`, build da imagem | TODO | T-021, T-022, T-028 | `.github/workflows/ci.yml` | Pipeline verde | FIN-102 |
 

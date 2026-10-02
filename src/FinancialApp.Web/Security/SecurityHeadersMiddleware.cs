@@ -38,7 +38,8 @@ public sealed class SecurityHeadersMiddleware(RequestDelegate next, Microsoft.Ex
     public Task InvokeAsync(HttpContext context)
     {
         var enforce = options.Value.EnforceContentSecurityPolicy;
-        var nonce = Convert.ToBase64String(RandomNumberGenerator.GetBytes(16));
+        // Hexadecimal: 128 bits sem caracteres que o Razor codificaria no atributo (+, /, =).
+        var nonce = Convert.ToHexString(RandomNumberGenerator.GetBytes(16));
         context.Items[NonceItemKey] = nonce;
         var policy = string.Format(System.Globalization.CultureInfo.InvariantCulture, ContentSecurityPolicyTemplate, nonce);
         context.Response.OnStarting(() =>
