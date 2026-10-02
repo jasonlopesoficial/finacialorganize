@@ -1,0 +1,13 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/FinancialApp.Application/FinancialApp.Application.csproj" />
+    <Project Path="src/FinancialApp.Domain/FinancialApp.Domain.csproj" />
+    <Project Path="src/FinancialApp.Infrastructure/FinancialApp.Infrastructure.csproj" />
+    <Project Path="src/FinancialApp.Web/FinancialApp.Web.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/FinancialApp.ArchitectureTests/FinancialApp.ArchitectureTests.csproj" />
+    <Project Path="tests/FinancialApp.IntegrationTests/FinancialApp.IntegrationTests.csproj" />
+    <Project Path="tests/FinancialApp.UnitTests/FinancialApp.UnitTests.csproj" />
+  </Folder>
+</Solution>

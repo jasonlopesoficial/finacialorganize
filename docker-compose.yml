@@ -1,0 +1,45 @@
+# Ambiente local de desenvolvimento.
+# Uso: cp .env.example .env && docker compose up -d postgres
+# O serviço "app" depende do Dockerfile criado na Fase 0 do plano de implementação.
+
+name: financialapp
+
+services:
+  postgres:
+    image: postgres:17
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-financialapp}
+      POSTGRES_USER: ${POSTGRES_USER:-financialapp}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Defina POSTGRES_PASSWORD no arquivo .env}
+    ports:
+      - "${POSTGRES_PORT:-5432}:5432"
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  app:
+    build:
+      context: .
+      dockerfile: src/FinancialApp.Web/Dockerfile
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      ASPNETCORE_ENVIRONMENT: ${ASPNETCORE_ENVIRONMENT:-Development}
+      ASPNETCORE_HTTP_PORTS: "8080"
+      ConnectionStrings__Default: ${ConnectionStrings__Default}
+      SYNCFUSION_LICENSE_KEY: ${SYNCFUSION_LICENSE_KEY:-}
+      Payments__Provider: ${Payments__Provider:-Fake}
+      Email__Provider: ${Email__Provider:-Smtp}
+      OTEL_SERVICE_NAME: ${OTEL_SERVICE_NAME:-financialapp-web}
+    ports:
+      - "${APP_PORT:-8080}:8080"
+
+volumes:
+  postgres-data:

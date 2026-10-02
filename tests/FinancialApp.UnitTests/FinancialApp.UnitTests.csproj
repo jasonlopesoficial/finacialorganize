@@ -1,0 +1,8 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\FinancialApp.Domain\FinancialApp.Domain.csproj" />
+    <ProjectReference Include="..\..\src\FinancialApp.Application\FinancialApp.Application.csproj" />
+  </ItemGroup>
+
+</Project>

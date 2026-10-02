@@ -1,0 +1,49 @@
+# Build
+bin/
+obj/
+out/
+publish/
+artifacts/
+*.user
+*.suo
+*.userprefs
+*.rsuser
+
+# IDEs
+.vs/
+.vscode/*
+!.vscode/extensions.json
+.idea/
+*.swp
+.DS_Store
+
+# Testes e cobertura
+TestResults/
+coverage/
+*.coverage
+*.coveragexml
+coverage*.xml
+coverage*.json
+playwright-report/
+test-results/
+
+# Pacotes
+*.nupkg
+*.snupkg
+.nuget/packages/
+
+# Secrets e ambiente — NUNCA versionar
+.env
+.env.*
+!.env.example
+appsettings.*.local.json
+secrets.json
+*.pfx
+*.p12
+*.key
+*.pem
+
+# Uploads/arquivos locais
+uploads/
+*.log
+logs/
