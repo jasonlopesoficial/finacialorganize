@@ -1,0 +1,70 @@
+@page "/Account/Manage/Email"
+@inject AccountSettingsService Settings
+@inject TwoFactorService TwoFactor
+
+<PageTitle>Alterar e-mail · FinancialApp</PageTitle>
+
+<h1>Alterar e-mail</h1>
+
+@if (_sent)
+{
+    <StatusMessage Message="StatusMessageContent.Success(SentMessage)" />
+}
+else
+{
+    <p class="page-intro">E-mail atual: <strong>@_currentEmail</strong>. O novo endereço só passa a valer depois de confirmado.</p>
+
+    <StatusMessage Message="_error" />
+
+    <EditForm Model="Input" method="post" OnValidSubmit="RequestAsync" FormName="change-email" class="form-stack" novalidate>
+        <DataAnnotationsValidator />
+        <div class="form-field">
+            <label for="new-email">Novo e-mail</label>
+            <InputText id="new-email" type="email" @bind-Value="Input.NewEmail" autocomplete="email" aria-required="true" />
+            <ValidationMessage For="() => Input.NewEmail" />
+        </div>
+        <button type="submit" class="btn btn--primary btn--block">Enviar link de confirmação</button>
+    </EditForm>
+}
+
+@code {
+    private const string SentMessage = "Enviamos um link de confirmação para o novo e-mail. A alteração só vale depois de confirmada.";
+
+    private string? _currentEmail;
+    private bool _sent;
+    private StatusMessageContent? _error;
+
+    [CascadingParameter]
+    private HttpContext HttpContext { get; set; } = default!;
+
+    [SupplyParameterFromForm]
+    private InputModel Input { get; set; } = default!;
+
+    protected override async Task OnInitializedAsync()
+    {
+        Input ??= new();
+        _currentEmail = (await TwoFactor.GetUserAsync(HttpContext.User)).Email;
+    }
+
+    private async Task RequestAsync()
+    {
+        var user = await TwoFactor.GetUserAsync(HttpContext.User);
+        var outcome = await Settings.RequestEmailChangeAsync(user, Input.NewEmail, CancellationToken.None);
+        if (outcome.Succeeded)
+        {
+            _sent = true;
+        }
+        else
+        {
+            _error = StatusMessageContent.Error(outcome.Errors[0]);
+        }
+    }
+
+    private sealed class InputModel
+    {
+        [Required(ErrorMessage = "Informe o novo e-mail.")]
+        [EmailAddress(ErrorMessage = "Informe um e-mail válido.")]
+        [StringLength(254, ErrorMessage = "E-mail muito longo.")]
+        public string NewEmail { get; set; } = string.Empty;
+    }
+}

@@ -33,6 +33,7 @@ builder.Services.AddScoped<RegistrationService>();
 builder.Services.AddScoped<LoginService>();
 builder.Services.AddScoped<PasswordRecoveryService>();
 builder.Services.AddScoped<TwoFactorService>();
+builder.Services.AddScoped<AccountSettingsService>();
 builder.Services.AddScoped<FinancialApp.Web.Components.Account.IdentityRedirectManager>();
 
 builder.Services.AddRazorComponents()

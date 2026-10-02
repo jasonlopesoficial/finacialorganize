@@ -1,0 +1,43 @@
+@page "/Account/ConfirmEmailChange"
+@using FinancialApp.Web.Identity
+@inject AccountSettingsService Settings
+
+<PageTitle>Confirmação de novo e-mail · FinancialApp</PageTitle>
+
+@if (_outcome?.Succeeded == true)
+{
+    <h1>E-mail alterado</h1>
+    <p>Seu novo e-mail já está valendo para entrar na conta.</p>
+    <a class="btn btn--primary btn--block" href="">Ir para o painel</a>
+}
+else
+{
+    <h1>Não foi possível alterar o e-mail</h1>
+    <p>@(_outcome?.Errors.FirstOrDefault() ?? "Link inválido ou expirado.") Peça uma nova alteração em "Minha conta".</p>
+    <a class="btn btn--primary btn--block" href="Account/Manage/Email">Minha conta</a>
+}
+
+@code {
+    private SettingsOutcome? _outcome;
+
+    [CascadingParameter]
+    private HttpContext HttpContext { get; set; } = default!;
+
+    [SupplyParameterFromQuery]
+    private string? UserId { get; set; }
+
+    [SupplyParameterFromQuery]
+    private string? Email { get; set; }
+
+    [SupplyParameterFromQuery]
+    private string? Code { get; set; }
+
+    protected override async Task OnInitializedAsync()
+    {
+        _outcome = await Settings.ConfirmEmailChangeAsync(UserId, Email, Code, CancellationToken.None);
+        if (!_outcome.Succeeded)
+        {
+            HttpContext.Response.StatusCode = StatusCodes.Status400BadRequest;
+        }
+    }
+}
