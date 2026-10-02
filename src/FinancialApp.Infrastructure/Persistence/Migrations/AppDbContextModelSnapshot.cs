@@ -24,6 +24,132 @@ namespace FinancialApp.Infrastructure.Persistence.Migrations
 
             NpgsqlModelBuilderExtensions.UseIdentityByDefaultColumns(modelBuilder);
 
+            modelBuilder.Entity("FinancialApp.Domain.Accounts.Account", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<string>("Color")
+                        .IsRequired()
+                        .HasMaxLength(7)
+                        .HasColumnType("character(7)")
+                        .HasColumnName("color")
+                        .IsFixedLength();
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<Guid?>("CreatedByUserId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("created_by_user_id");
+
+                    b.Property<DateTimeOffset?>("DeletedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("deleted_at");
+
+                    b.Property<string>("Icon")
+                        .IsRequired()
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)")
+                        .HasColumnName("icon");
+
+                    b.Property<bool>("IncludeInTotal")
+                        .HasColumnType("boolean")
+                        .HasColumnName("include_in_total");
+
+                    b.Property<DateOnly>("InitialBalanceDate")
+                        .HasColumnType("date")
+                        .HasColumnName("initial_balance_date");
+
+                    b.Property<bool>("IsDeleted")
+                        .HasColumnType("boolean")
+                        .HasColumnName("is_deleted");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(60)
+                        .HasColumnType("character varying(60)")
+                        .HasColumnName("name");
+
+                    b.Property<uint>("RowVersion")
+                        .IsConcurrencyToken()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("xid")
+                        .HasColumnName("xmin");
+
+                    b.Property<int>("SortOrder")
+                        .HasColumnType("integer")
+                        .HasColumnName("sort_order");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("status");
+
+                    b.Property<string>("Type")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("type");
+
+                    b.Property<DateTimeOffset?>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at");
+
+                    b.Property<Guid?>("UpdatedByUserId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("updated_by_user_id");
+
+                    b.Property<Guid>("WorkspaceId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("workspace_id");
+
+                    b.ComplexProperty(typeof(Dictionary<string, object>), "InitialBalance", "FinancialApp.Domain.Accounts.Account.InitialBalance#Money", b1 =>
+                        {
+                            b1.IsRequired();
+
+                            b1.Property<decimal>("Amount")
+                                .HasPrecision(19, 4)
+                                .HasColumnType("numeric(19,4)")
+                                .HasColumnName("initial_balance");
+
+                            b1.Property<string>("Currency")
+                                .IsRequired()
+                                .HasMaxLength(3)
+                                .HasColumnType("character(3)")
+                                .HasColumnName("initial_balance_currency")
+                                .IsFixedLength();
+                        });
+
+                    b.HasKey("Id")
+                        .HasName("pk_accounts");
+
+                    b.HasAlternateKey("WorkspaceId", "Id")
+                        .HasName("ak_accounts_workspace_id_id");
+
+                    b.HasIndex("WorkspaceId")
+                        .HasDatabaseName("ix_accounts_workspace_id");
+
+                    b.HasIndex("WorkspaceId", "Status", "SortOrder")
+                        .HasDatabaseName("ix_accounts_workspace_id_status_sort_order");
+
+                    b.ToTable("accounts", "ledger", t =>
+                        {
+                            t.HasCheckConstraint("ck_accounts_color", "color ~ '^#[0-9A-F]{6}$'");
+
+                            t.HasCheckConstraint("ck_accounts_currency", "initial_balance_currency = 'BRL'");
+
+                            t.HasCheckConstraint("ck_accounts_name_length", "char_length(name) >= 1");
+
+                            t.HasCheckConstraint("ck_accounts_status", "status IN ('Active','Archived')");
+
+                            t.HasCheckConstraint("ck_accounts_type", "type IN ('Checking','Savings','Wallet','Digital','Investment','Cash','Other')");
+                        });
+                });
+
             modelBuilder.Entity("FinancialApp.Domain.Billing.Payment", b =>
                 {
                     b.Property<Guid>("Id")
@@ -1214,6 +1340,16 @@ namespace FinancialApp.Infrastructure.Persistence.Migrations
                         .HasName("pk_user_tokens");
 
                     b.ToTable("user_tokens", "identity");
+                });
+
+            modelBuilder.Entity("FinancialApp.Domain.Accounts.Account", b =>
+                {
+                    b.HasOne("FinancialApp.Domain.Workspaces.Workspace", null)
+                        .WithMany()
+                        .HasForeignKey("WorkspaceId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_accounts_workspace_workspace_id");
                 });
 
             modelBuilder.Entity("FinancialApp.Domain.Billing.Payment", b =>

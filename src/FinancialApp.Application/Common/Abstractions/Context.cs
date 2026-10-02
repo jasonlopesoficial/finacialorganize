@@ -70,6 +70,11 @@ public static class AuditActions
     public const string InvitationAccepted = "workspace.invitation.accepted";
     public const string MemberRoleChanged = "workspace.member.role-changed";
     public const string MemberRemoved = "workspace.member.removed";
+    public const string AccountCreated = "ledger.account.created";
+    public const string AccountUpdated = "ledger.account.updated";
+    public const string AccountArchived = "ledger.account.archived";
+    public const string AccountUnarchived = "ledger.account.unarchived";
+    public const string AccountDeleted = "ledger.account.deleted";
 }
 
 /// <param name="Action">Ação estável (ver <see cref="AuditActions"/>).</param>

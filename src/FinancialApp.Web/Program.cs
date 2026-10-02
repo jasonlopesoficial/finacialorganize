@@ -3,6 +3,7 @@ using FinancialApp.Application;
 using FinancialApp.Infrastructure;
 using FinancialApp.Infrastructure.Persistence;
 using FinancialApp.Web.Api;
+using FinancialApp.Web.Api.V1;
 using FinancialApp.Web.Billing;
 using FinancialApp.Application.Common.Abstractions;
 using FinancialApp.Web.Components;
@@ -91,7 +92,7 @@ app.UseRateLimiter();
 app.UseAntiforgery();
 
 app.MapHealthEndpoints();
-app.MapApi().MapTenancyEndpoints();
+app.MapApi().MapTenancyEndpoints().MapAccountsEndpoints();
 app.MapPaymentWebhooks();
 app.MapJobs();
 app.MapStaticAssets();

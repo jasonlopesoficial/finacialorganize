@@ -24,7 +24,7 @@
 
 ## ▶ Próxima tarefa recomendada
 
-**Fases 0 a F3 concluídas (2026-10-02)**, exceto T-057/T-058 (BLOCKED por D1). Próxima: **T-060 — Contas (Fase F4)**.
+**Fases 0 a F3 concluídas (2026-10-02)**, exceto T-057/T-058 (BLOCKED por D1). Fase F4 entregue exceto T-064 (ajuste de saldo depende de transações, T-073). Próxima: **T-065 — Categorias (Fase F5)**.
 
 ## Decisões que bloqueiam tarefas (ver `docs/ANALYSIS.md`)
 
@@ -122,11 +122,11 @@
 
 | ID | Phase | Task | Status | Dependencies | Files | Tests | Notes |
 |---|---|---|---|---|---|---|---|
-| T-060 | F4 | Domain + Application: `Account` (tipos, saldo inicial, arquivamento), handlers CRUD, validadores, query de saldos | TODO | T-042, T-043 | `Domain/Accounts/*`, `Application/Accounts/*` | Unit | — |
-| T-061 | F4 | Infra: configuração EF, índices, migration `Accounts` | TODO | T-060 | `Infrastructure/Persistence/Configurations/AccountConfiguration.cs` | Integração + isolamento | — |
-| T-062 | F4 | UI: lista de contas, saldo consolidado, formulário em `SfDialog`, estado vazio | TODO | T-061, T-016 | `Web/Components/Pages/Accounts/*` | bUnit | FIN-021, FIN-022 |
-| T-063 | F4 | API `/api/v1/workspaces/{id}/accounts` + OpenAPI | TODO | T-061, T-024 | `Web/Api/V1/AccountsEndpoints.cs` | Integração: 403 por papel, 404 cross-tenant | — |
-| T-064 | F4 | Ajuste de saldo e arquivamento | TODO | T-073 | `Application/Accounts/AdjustBalance/*` | Integração | FIN-023, FIN-024 (depende de transações) |
+| T-060 | F4 | Domain + Application: `Account` (tipos, saldo inicial, arquivamento), handlers CRUD, validadores, query de saldos | DONE | T-042, T-043 | `Domain/Accounts/*`, `Application/Accounts/*` | Unit | DONE 2026-10-02 · BR-ACC-001..003/008..010. Saldo atual = previsto = saldo inicial até existirem transações (T-073 soma os lançamentos sem mudar o contrato). `WorkspaceClock` dá o "hoje" no fuso do workspace. Sem instituição (catálogo NEEDS VALIDATION) nem responsável no MVP |
+| T-061 | F4 | Infra: configuração EF, índices, migration `Accounts` | DONE | T-060 | `Infrastructure/Persistence/Configurations/LedgerConfigurations.cs` | Integração + isolamento | DONE 2026-10-02 · `ledger.accounts` com chave alternativa (workspace_id, id) para as FKs compostas futuras, CHECKs de tipo/status/cor/moeda e índice único `lower(name)` em contas não excluídas (SQL na migration) |
+| T-062 | F4 | UI: lista de contas, saldo consolidado, formulário em `SfDialog`, estado vazio | DONE | T-061, T-016 | `Web/Components/Pages/Accounts/*` | bUnit | DONE 2026-10-02 · FIN-021/022 em `/contas`: consolidado disponível e previsto do mês, formulário em `SfDialog`, valor digitado em pt-BR (`MoneyFormatter.TryParse`, unit), arquivar/reativar/excluir com confirmação; ações só para quem gerencia contas. bUnit da página não feito (Syncfusion exige JS interop): coberto por integração dos handlers e validação no navegador |
+| T-063 | F4 | API `/api/v1/workspaces/{id}/accounts` + OpenAPI | DONE | T-061, T-024 | `Web/Api/V1/AccountsEndpoints.cs` | Integração: 403 por papel, 404 cross-tenant | DONE 2026-10-02 · Primeira rota com workspace na URL: `TenantResolutionMiddleware` valida a associação e responde 404 para não membro. Enums em texto no JSON |
+| T-064 | F4 | Ajuste de saldo e arquivamento | TODO | T-073 | `Application/Accounts/AdjustBalance/*` | Integração | FIN-023, FIN-024 (depende de transações). Arquivar/reativar já entregues na T-060/T-062; falta o ajuste de saldo e a regra "com lançamentos não exclui" |
 
 ## Phase F5 — Categories (EPIC-006 · FIN-034–FIN-036)
 

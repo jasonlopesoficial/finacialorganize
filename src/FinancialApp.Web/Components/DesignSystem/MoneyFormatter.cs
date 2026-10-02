@@ -23,4 +23,33 @@ public static class MoneyFormatter
         // Espaço não separável entre símbolo e número, como no padrão pt-BR.
         return $"{sign}{symbol} {absolute}";
     }
+
+    /// <summary>
+    /// Lê um valor digitado em pt-BR ("1.250,00", "R$ 1.250,00", "-50", "−50,5"). Aceita no máximo 2 casas decimais.
+    /// Não aceita ponto como separador decimal: "1.250" é mil duzentos e cinquenta.
+    /// </summary>
+    public static bool TryParse(string? text, out decimal value)
+    {
+        value = 0m;
+        if (string.IsNullOrWhiteSpace(text))
+        {
+            return false;
+        }
+
+        var cleaned = text.Replace("R$", string.Empty, StringComparison.OrdinalIgnoreCase)
+            .Replace(MinusSign, '-')
+            .Replace("\u00A0", string.Empty, StringComparison.Ordinal)
+            .Replace(" ", string.Empty, StringComparison.Ordinal);
+        if (!decimal.TryParse(cleaned, NumberStyles.AllowLeadingSign | NumberStyles.AllowThousands | NumberStyles.AllowDecimalPoint, PtBr, out var parsed)
+            || decimal.Round(parsed, 2) != parsed)
+        {
+            return false;
+        }
+
+        value = parsed;
+        return true;
+    }
+
+    /// <summary>Valor para edição em campo de texto (sem símbolo, com separador de milhar).</summary>
+    public static string ToInput(decimal value) => value.ToString("N2", PtBr);
 }

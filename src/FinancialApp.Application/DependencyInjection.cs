@@ -16,6 +16,7 @@ public static class DependencyInjection
 
         services.AddScoped<CurrentMembership>();
         services.AddScoped<ScopedExecutionGate>();
+        services.AddScoped<FinancialApp.Application.Common.Abstractions.WorkspaceClock>();
         services.AddScoped<WorkspaceAuthorization>();
         services.AddScoped<FinancialApp.Application.Billing.ISubscriptionAccessReader, FinancialApp.Application.Billing.SubscriptionAccessReader>();
         services.AddValidatorsFromAssembly(assembly, ServiceLifetime.Scoped, includeInternalTypes: true);
