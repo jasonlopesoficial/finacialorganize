@@ -1,7 +1,9 @@
-**/bin/
-**/obj/
-**/.vs/
-**/.idea/
+# Sem barra final: "**/obj/" não é reconhecido pelo Docker e copiava o obj do host (manifesto de assets
+# com caminhos do Mac, sem blazor.web.js na imagem).
+**/bin
+**/obj
+**/.vs
+**/.idea
 **/*.user
 **/node_modules/
 .git/

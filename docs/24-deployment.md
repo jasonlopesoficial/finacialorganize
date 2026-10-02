@@ -113,3 +113,10 @@ Observações: CodeQL e secret scanning dependem do plano do GitHub para reposit
 | D9 | Error tracking | Sentry, Application Insights, Seq |
 | — | Registry de imagens | GHCR, ACR, ECR |
 | — | Dockerfile × SDK container publish | ver §3 |
+
+## Lições de build da imagem (2026-10-02)
+
+- `.dockerignore` deve usar `**/obj` e `**/bin` **sem barra final**; com barra, o Docker copiava o `obj` do host e o manifesto de assets apontava para caminhos do Mac.
+- O `dotnet publish` precisa restaurar com o código-fonte presente: o SDK só referencia os assets do framework (`_framework/blazor.web.js`) quando vê arquivos `.razor`. O restore prévio (só `.csproj`) serve apenas de cache.
+- O Dockerfile falha o build se `blazor.web*.js` não estiver publicado.
+- `App__PublicBaseUrl` define a base dos links de e-mail; no compose, `http://localhost:${APP_PORT}`.

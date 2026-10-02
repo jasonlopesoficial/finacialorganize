@@ -55,6 +55,8 @@ services:
     environment:
       ASPNETCORE_ENVIRONMENT: ${ASPNETCORE_ENVIRONMENT:-Development}
       ASPNETCORE_HTTP_PORTS: "8080"
+      # Base dos links enviados por e-mail (confirmação, senha, convites): o endereço que o navegador do usuário abre.
+      App__PublicBaseUrl: ${APP_PUBLIC_BASE_URL:-http://localhost:${APP_PORT:-8080}}
       # Dentro do compose o banco é o serviço "postgres"; montado a partir das mesmas variáveis do serviço postgres.
       ConnectionStrings__Default: "Host=postgres;Port=5432;Database=${POSTGRES_DB:-financialapp};Username=${POSTGRES_USER:-financialapp};Password=${POSTGRES_PASSWORD};GSS Encryption Mode=Disable"
       SYNCFUSION_LICENSE_KEY: ${SYNCFUSION_LICENSE_KEY:-}

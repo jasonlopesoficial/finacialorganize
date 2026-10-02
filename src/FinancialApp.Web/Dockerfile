@@ -15,9 +15,13 @@ RUN dotnet restore src/FinancialApp.Web/FinancialApp.Web.csproj
 # 2) Código e publish.
 COPY .editorconfig ./
 COPY src/ src/
-RUN dotnet publish src/FinancialApp.Web/FinancialApp.Web.csproj -c Release -o /app/publish --no-restore /p:UseAppHost=false
+# Sem --no-restore: o SDK só referencia os assets do framework (blazor.web.js) quando vê os arquivos .razor,
+# que não existiam no restore acima (feito só com os .csproj para cache). O segundo restore é rápido (cache).
+RUN dotnet publish src/FinancialApp.Web/FinancialApp.Web.csproj -c Release -o /app/publish /p:UseAppHost=false
 # O pacote de temas do Syncfusion traz todos os temas (~280 MB). Mantém só a família fluent2 (claro, escuro, alto contraste).
 RUN find /app/publish/wwwroot/_content/Syncfusion.Blazor.Themes -type f ! -name 'fluent2*' -delete
+# Guarda contra regressão: sem o script do Blazor, nenhuma página interativa funciona.
+RUN ls /app/publish/wwwroot/_framework/blazor.web*.js > /dev/null
 
 FROM mcr.microsoft.com/dotnet/aspnet:10.0 AS final
 WORKDIR /app
