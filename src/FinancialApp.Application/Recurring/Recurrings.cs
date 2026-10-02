@@ -141,7 +141,8 @@ public sealed class RecurringQueryHandler(IAppDbContext db, WorkspaceClock works
         var views = new List<RecurringView>();
         foreach (var r in items)
         {
-            var active = r.Status == RecurringStatus.Active;
+            // Defesa: série com regra inválida (dado antigo) não derruba a tela; só não projeta.
+            var active = r.Status == RecurringStatus.Active && r.Rule.Validate() is null;
             var next = active
                 ? Engine.Calculate(new RecurrenceInput(r.WorkspaceId, today, r.Amount.Currency, r.Rule, today, today.AddYears(2))).Value.Take(3).Select(o => o.Date).ToList()
                 : [];

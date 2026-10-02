@@ -27,7 +27,7 @@ public sealed class RecurringMaterializer(IAppDbContext db, InvoiceLedger ledger
     /// <returns>Lançamentos criados.</returns>
     public async Task<int> MaterializeAsync(RecurringTransaction recurring, DateOnly today, CancellationToken cancellationToken)
     {
-        if (recurring.Status != RecurringStatus.Active)
+        if (recurring.Status != RecurringStatus.Active || recurring.Rule.Validate() is not null)
         {
             return 0;
         }

@@ -24,6 +24,7 @@
 @inject ICommandHandler<FinancialApp.Application.CreditCards.CreateCardPurchaseCommand, Result<Guid>> CreateCardPurchase
 @inject ICommandHandler<FinancialApp.Application.CreditCards.UpdateCardPurchaseCommand, Result> UpdateCardPurchase
 @inject NavigationManager Navigation
+@inject ICommandHandler<FinancialApp.Application.Recurring.UpdateRecurringFromCommand, Result<Guid>> UpdateRecurringFrom
 
 <PageTitle>Lançamentos · FinancialApp</PageTitle>
 
@@ -163,6 +164,10 @@ else
                                 {
                                     <span class="tag">Automático</span>
                                 }
+                                @if (item.RecurringTransactionId is not null)
+                                {
+                                    <span class="tag" title="Lançamento de uma recorrência">↻ fixa</span>
+                                }
                             </td>
                             <td>
                                 @if (item.Type == TransactionType.Transfer)
@@ -228,6 +233,18 @@ else
                 @if (_formError is not null)
                 {
                     <div class="status-message status-message--error" role="alert">@_formError</div>
+                }
+                @if (_form.RecurringId is not null && _form.EditingId is not null)
+                {
+                    <fieldset class="form-field choice-inline">
+                        <legend>Este lançamento se repete. Aplicar a:</legend>
+                        <label><input type="radio" name="txn-scope" checked="@(!_form.ApplyToFollowing)" @onchange="() => _form.ApplyToFollowing = false" /> Somente esta</label>
+                        <label><input type="radio" name="txn-scope" checked="@_form.ApplyToFollowing" @onchange="() => _form.ApplyToFollowing = true" /> Esta e as seguintes</label>
+                    </fieldset>
+                    @if (_form.ApplyToFollowing)
+                    {
+                        <p class="field-hint">A partir de @_form.OccurrenceDate?.ToString("dd/MM/yyyy"), a recorrência passa a usar descrição, valor, conta e categoria abaixo. As anteriores não mudam.</p>
+                    }
                 }
                 @if (_form.EditingId is null)
                 {
@@ -536,6 +553,8 @@ else
                 : null)?.ToString() ?? string.Empty,
             CategoryId = item.CategoryId?.ToString() ?? string.Empty,
             CompetenceDate = item.CompetenceDate == item.Date ? null : item.CompetenceDate,
+            RecurringId = item.RecurringTransactionId,
+            OccurrenceDate = item.OccurrenceDate,
             Tags = string.Join(", ", item.Tags),
             Notes = item.Notes,
         };
@@ -562,6 +581,12 @@ else
         }
 
         var tags = (_form.Tags ?? string.Empty).Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        if (_form.ApplyToFollowing && _form.RecurringId is { } recurringId && _form.OccurrenceDate is { } from)
+        {
+            await SplitRecurrenceAsync(recurringId, from, amount);
+            return;
+        }
+
         if (_form.Kind == FormKind.Expense && _form.CardId is { } purchaseCard)
         {
             await SaveCardPurchaseAsync(purchaseCard, amount, tags);
@@ -632,6 +657,32 @@ else
         ActionAsync(
             DeleteTransaction.Handle(new DeleteTransactionCommand(item.Id), CancellationToken.None),
             item.Type == TransactionType.Transfer ? "Transferência excluída (as duas contas)." : "Lançamento excluído.");
+
+    private async Task SplitRecurrenceAsync(Guid recurringId, DateOnly from, decimal amount)
+    {
+        var categoryId = ParseGuid(_form.CategoryId);
+        if (categoryId is null)
+        {
+            _formError = "Escolha a categoria.";
+            return;
+        }
+
+        Guid? account = _form.CardId is null ? ParseGuid(_form.AccountId) : null;
+        _busy = true;
+        var result = await UpdateRecurringFrom.Handle(
+            new FinancialApp.Application.Recurring.UpdateRecurringFromCommand(recurringId, from, _form.Description, amount, categoryId.Value, account, _form.CardId, false),
+            CancellationToken.None);
+        _busy = false;
+        if (result.IsFailure)
+        {
+            _formError = ErrorText(result.Error);
+            return;
+        }
+
+        _formOpen = false;
+        _message = StatusMessageContent.Success($"Recorrência alterada a partir de {from:dd/MM/yyyy}. As anteriores continuam como estavam.");
+        await LoadAsync();
+    }
 
     private async Task SaveCardPurchaseAsync(Guid cardId, decimal amount, string[] tags)
     {
@@ -785,6 +836,12 @@ else
         public string? Notes { get; set; }
 
         public int Installments { get; set; } = 1;
+
+        public Guid? RecurringId { get; set; }
+
+        public DateOnly? OccurrenceDate { get; set; }
+
+        public bool ApplyToFollowing { get; set; }
 
         public bool IsInstallment { get; set; }
 

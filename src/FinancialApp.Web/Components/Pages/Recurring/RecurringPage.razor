@@ -1,0 +1,543 @@
+@page "/recorrencias"
+@using FinancialApp.Application.Accounts
+@using FinancialApp.Application.Categories
+@using FinancialApp.Application.Common.Messaging
+@using FinancialApp.Application.CreditCards
+@using FinancialApp.Application.Recurring
+@using FinancialApp.Domain.Categories
+@using FinancialApp.Domain.Common
+@using FinancialApp.Domain.Engines.Recurrence
+@using FinancialApp.Domain.Recurring
+@using FinancialApp.Domain.Transactions
+@using Syncfusion.Blazor.Popups
+@inject IQueryHandler<GetRecurringsQuery, Result<RecurringOverview>> GetRecurrings
+@inject IQueryHandler<GetAccountsQuery, Result<AccountsOverview>> GetAccounts
+@inject IQueryHandler<GetCreditCardsQuery, Result<CreditCardsOverview>> GetCards
+@inject IQueryHandler<GetCategoriesQuery, Result<CategoriesOverview>> GetCategories
+@inject ICommandHandler<CreateRecurringCommand, Result<Guid>> CreateRecurring
+@inject ICommandHandler<UpdateRecurringCommand, Result> UpdateRecurring
+@inject ICommandHandler<PauseRecurringCommand, Result> PauseRecurring
+@inject ICommandHandler<ResumeRecurringCommand, Result> ResumeRecurring
+@inject ICommandHandler<EndRecurringCommand, Result> EndRecurring
+@inject ICommandHandler<DeleteRecurringCommand, Result> DeleteRecurring
+
+<PageTitle>Recorrências · FinancialApp</PageTitle>
+
+<div class="row-between page-heading">
+    <PageHeader Title="Contas fixas e recorrências" Subtitle="O que se repete todo mês, para o app prever por você" />
+    @if (_overview?.CanManage == true && _overview.Items.Count > 0)
+    {
+        <button class="btn btn--primary" @onclick="OpenCreate">Nova recorrência</button>
+    }
+</div>
+
+@if (_message is not null)
+{
+    <div class="status-message @(_message.IsError ? "status-message--error" : "status-message--success")" role="@(_message.IsError ? "alert" : "status")">
+        <strong>@(_message.IsError ? "Atenção:" : "Pronto:")</strong> @_message.Text
+    </div>
+}
+
+@if (_overview is null)
+{
+    <LoadingSkeleton Label="Carregando recorrências…" />
+}
+else if (_overview.Items.Count == 0 && !_showEnded)
+{
+    <EmptyState Title="Nenhuma recorrência" Description="Cadastre aluguel, internet, assinaturas e salário uma vez só. Eles aparecem como pendentes antes do vencimento e entram nas previsões.">
+        <Action>
+            @if (_overview.CanManage)
+            {
+                <button class="btn btn--primary" @onclick="OpenCreate">Cadastrar recorrência</button>
+            }
+        </Action>
+    </EmptyState>
+}
+else
+{
+    <section class="card totals" aria-label="Recorrências deste mês">
+        <div>
+            <span class="totals__label">Receitas fixas em @MonthName</span>
+            <strong class="totals__value"><MoneyText Value="_overview.MonthlyIncome" /></strong>
+        </div>
+        <div>
+            <span class="totals__label">Despesas fixas em @MonthName</span>
+            <strong class="totals__value"><MoneyText Value="_overview.MonthlyExpense" /></strong>
+        </div>
+        <p class="field-hint">Somente recorrências ativas. Valores estimados (ex.: energia) são confirmados ao pagar.</p>
+    </section>
+
+    <section class="card table-scroll" aria-labelledby="recurring-title">
+        <div class="row-between">
+            <h2 id="recurring-title">Cadastradas</h2>
+            <div class="checkbox-field">
+                <input type="checkbox" id="show-ended" checked="@_showEnded" @onchange="ToggleEndedAsync" />
+                <label for="show-ended">Mostrar encerradas</label>
+            </div>
+        </div>
+        <table class="data-table">
+            <thead>
+                <tr>
+                    <th scope="col">Descrição</th>
+                    <th scope="col">Quando</th>
+                    <th scope="col">Próximas</th>
+                    <th scope="col">Onde</th>
+                    <th scope="col" class="numeric">Valor</th>
+                    <th scope="col">Situação</th>
+                    @if (_overview.CanManage)
+                    {
+                        <th scope="col"><span class="visually-hidden">Ações</span></th>
+                    }
+                </tr>
+            </thead>
+            <tbody>
+                @foreach (var item in _overview.Items)
+                {
+                    <tr @key="item.Id" class="@(item.Status != RecurringStatus.Active ? "is-archived" : null)">
+                        <td>
+                            @item.Description
+                            @if (item.IsEstimatedAmount)
+                            {
+                                <span class="tag">estimado</span>
+                            }
+                        </td>
+                        <td>@item.Schedule@(item.EndDate is { } end ? $" até {end:dd/MM/yyyy}" : item.MaxOccurrences is { } max ? $", {max} vezes" : null)</td>
+                        <td class="nowrap">@(item.NextOccurrences.Count == 0 ? "—" : string.Join(", ", item.NextOccurrences.Select(d => d.ToString("dd/MM"))))</td>
+                        <td>@item.SourceName</td>
+                        <td class="numeric"><MoneyText Value="item.Type == TransactionType.Income ? item.Amount : -item.Amount" ShowTone="true" ShowPlusSign="@(item.Type == TransactionType.Income)" /></td>
+                        <td><span class="status-badge status-badge--@(item.Status == RecurringStatus.Active ? "ok" : "muted")">@StatusText(item.Status)</span></td>
+                        @if (_overview.CanManage)
+                        {
+                            <td class="data-table__actions">
+                                <span class="row-actions">
+                                    @if (item.Status != RecurringStatus.Ended)
+                                    {
+                                        <button class="btn btn--small" @onclick="() => OpenEdit(item)" aria-label="@($"Editar {item.Description}")">Editar</button>
+                                        @if (item.Status == RecurringStatus.Active)
+                                        {
+                                            <button class="btn btn--small" @onclick="() => PauseAsync(item)" aria-label="@($"Pausar {item.Description}")">Pausar</button>
+                                        }
+                                        else
+                                        {
+                                            <button class="btn btn--small" @onclick="() => ResumeAsync(item)" aria-label="@($"Retomar {item.Description}")">Retomar</button>
+                                        }
+                                        <button class="btn btn--small" @onclick="() => OpenEnd(item)" aria-label="@($"Encerrar {item.Description}")">Encerrar</button>
+                                    }
+                                    <button class="btn btn--small" @onclick="() => _deleting = item" aria-label="@($"Excluir {item.Description}")">Excluir</button>
+                                </span>
+                            </td>
+                        }
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </section>
+}
+
+<SfDialog Width="min(560px, 94vw)" IsModal="true" ShowCloseIcon="true" CloseOnEscape="true" @bind-Visible="_formOpen">
+    <DialogTemplates>
+        <Header>@(_form.EditingId is null ? "Nova recorrência" : "Editar recorrência (todas as ocorrências)")</Header>
+        <Content>
+            <EditForm Model="_form" OnValidSubmit="SaveAsync" class="form-stack" FormName="recurring-form">
+                @if (_formError is not null)
+                {
+                    <div class="status-message status-message--error" role="alert">@_formError</div>
+                }
+                @if (_form.EditingId is not null)
+                {
+                    <p class="field-hint">Vale para as pendentes ainda não editadas à parte. Pagas e canceladas não mudam. Para mudar só a partir de uma data, edite a ocorrência em Lançamentos e escolha "esta e as seguintes".</p>
+                }
+                <div class="segmented" role="group" aria-label="Tipo">
+                    <button type="button" class="segmented__option" aria-pressed="@(_form.Type == TransactionType.Expense ? "true" : "false")" @onclick="() => ChangeType(TransactionType.Expense)">Despesa</button>
+                    <button type="button" class="segmented__option" aria-pressed="@(_form.Type == TransactionType.Income ? "true" : "false")" @onclick="() => ChangeType(TransactionType.Income)">Receita</button>
+                </div>
+                <div class="form-field">
+                    <label for="rec-description">Descrição</label>
+                    <InputText id="rec-description" @bind-Value="_form.Description" maxlength="200" placeholder="Ex.: Aluguel, Internet, Salário" />
+                </div>
+                <div class="form-grid">
+                    <div class="form-field">
+                        <label for="rec-amount">Valor</label>
+                        <input id="rec-amount" @bind="_form.Amount" @bind:event="oninput" inputmode="decimal" placeholder="0,00" />
+                    </div>
+                    <div class="checkbox-field checkbox-field--inline">
+                        <InputCheckbox id="rec-estimated" @bind-Value="_form.Estimated" />
+                        <label for="rec-estimated">Valor varia (estimado)</label>
+                    </div>
+                </div>
+                <div class="form-grid">
+                    <div class="form-field">
+                        <label for="rec-source">@(_form.Type == TransactionType.Expense ? "Pago com" : "Recebido em")</label>
+                        <InputSelect id="rec-source" @bind-Value="_form.Source">
+                            <option value="">Escolha…</option>
+                            <optgroup label="Contas">
+                                @foreach (var account in _accounts)
+                                {
+                                    <option value="@account.Id">@account.Name</option>
+                                }
+                            </optgroup>
+                            @if (_form.Type == TransactionType.Expense && _cards.Count > 0)
+                            {
+                                <optgroup label="Cartões de crédito">
+                                    @foreach (var card in _cards)
+                                    {
+                                        <option value="@($"card:{card.Id}")">@card.Name</option>
+                                    }
+                                </optgroup>
+                            }
+                        </InputSelect>
+                    </div>
+                    <div class="form-field">
+                        <label for="rec-category">Categoria</label>
+                        <InputSelect id="rec-category" @bind-Value="_form.CategoryId">
+                            <option value="">Escolha…</option>
+                            @foreach (var root in _form.Type == TransactionType.Income ? _categories?.Incomes ?? [] : _categories?.Expenses ?? [])
+                            {
+                                <optgroup label="@root.Name">
+                                    <option value="@root.Id">@root.Name (geral)</option>
+                                    @foreach (var child in root.Children)
+                                    {
+                                        <option value="@child.Id">@child.Name</option>
+                                    }
+                                </optgroup>
+                            }
+                        </InputSelect>
+                    </div>
+                </div>
+                <div class="form-grid">
+                    <div class="form-field">
+                        <label for="rec-frequency">Repete</label>
+                        <InputSelect id="rec-frequency" @bind-Value="_form.Frequency">
+                            <option value="@RecurrenceFrequency.Monthly">Todo mês</option>
+                            <option value="@RecurrenceFrequency.Weekly">Toda semana</option>
+                            <option value="@RecurrenceFrequency.Quarterly">A cada 3 meses</option>
+                            <option value="@RecurrenceFrequency.Yearly">Todo ano</option>
+                            <option value="@RecurrenceFrequency.Custom">Personalizado</option>
+                        </InputSelect>
+                    </div>
+                    <div class="form-field">
+                        <label for="rec-start">Primeira vez em</label>
+                        <InputDate id="rec-start" @bind-Value="_form.StartDate" />
+                    </div>
+                </div>
+                @if (_form.Frequency == RecurrenceFrequency.Custom)
+                {
+                    <div class="form-grid">
+                        <div class="form-field">
+                            <label for="rec-interval">A cada</label>
+                            <InputNumber id="rec-interval" @bind-Value="_form.Interval" min="1" max="365" />
+                        </div>
+                        <div class="form-field">
+                            <label for="rec-unit">Unidade</label>
+                            <InputSelect id="rec-unit" @bind-Value="_form.Unit">
+                                <option value="@RecurrenceUnit.Day">dias</option>
+                                <option value="@RecurrenceUnit.Week">semanas</option>
+                                <option value="@RecurrenceUnit.Month">meses</option>
+                            </InputSelect>
+                        </div>
+                    </div>
+                }
+                <fieldset class="form-field choice-inline">
+                    <legend>Termina</legend>
+                    <label><input type="radio" name="rec-end" checked="@(_form.Ending == EndingKind.Never)" @onchange="() => _form.Ending = EndingKind.Never" /> Sem data</label>
+                    <label><input type="radio" name="rec-end" checked="@(_form.Ending == EndingKind.Date)" @onchange="() => _form.Ending = EndingKind.Date" /> Em uma data</label>
+                    <label><input type="radio" name="rec-end" checked="@(_form.Ending == EndingKind.Count)" @onchange="() => _form.Ending = EndingKind.Count" /> Depois de N vezes</label>
+                </fieldset>
+                @if (_form.Ending == EndingKind.Date)
+                {
+                    <div class="form-field">
+                        <label for="rec-end-date">Última vez até</label>
+                        <InputDate id="rec-end-date" @bind-Value="_form.EndDate" />
+                    </div>
+                }
+                else if (_form.Ending == EndingKind.Count)
+                {
+                    <div class="form-field">
+                        <label for="rec-count">Quantas vezes no total</label>
+                        <InputNumber id="rec-count" @bind-Value="_form.Count" min="1" max="600" />
+                    </div>
+                }
+                <p class="field-hint" aria-live="polite">@Preview</p>
+                <div class="row-actions">
+                    <button type="submit" class="btn btn--primary" disabled="@_busy">Salvar</button>
+                    <button type="button" class="btn" @onclick="() => _formOpen = false">Cancelar</button>
+                </div>
+            </EditForm>
+        </Content>
+    </DialogTemplates>
+</SfDialog>
+
+<SfDialog Width="min(420px, 94vw)" IsModal="true" ShowCloseIcon="true" CloseOnEscape="true" Visible="_ending is not null" VisibleChanged="v => { if (!v) _ending = null; }">
+    <DialogTemplates>
+        <Header>Encerrar recorrência</Header>
+        <Content>
+            <form class="form-stack" @onsubmit="EndAsync" @onsubmit:preventDefault>
+                <p>"@_ending?.Description" deixa de ser prevista depois desta data. Pendentes posteriores são canceladas; as pagas ficam.</p>
+                <div class="form-field">
+                    <label for="end-date">Última ocorrência até</label>
+                    <input id="end-date" type="date" @bind="_endDate" />
+                </div>
+                <div class="row-actions">
+                    <button type="submit" class="btn btn--primary" disabled="@_busy">Encerrar</button>
+                    <button type="button" class="btn" @onclick="() => _ending = null">Cancelar</button>
+                </div>
+            </form>
+        </Content>
+    </DialogTemplates>
+</SfDialog>
+
+<SfDialog Width="min(420px, 94vw)" IsModal="true" ShowCloseIcon="true" CloseOnEscape="true" Visible="_deleting is not null" VisibleChanged="v => { if (!v) _deleting = null; }">
+    <DialogTemplates>
+        <Header>Excluir recorrência</Header>
+        <Content>
+            <p>Excluir "@_deleting?.Description"? Pendentes de hoje em diante são removidas; as pagas continuam no histórico.</p>
+            <div class="row-actions">
+                <button class="btn btn--danger" disabled="@_busy" @onclick="DeleteAsync">Excluir</button>
+                <button class="btn" @onclick="() => _deleting = null">Manter</button>
+            </div>
+        </Content>
+    </DialogTemplates>
+</SfDialog>
+
+@code {
+    private enum EndingKind { Never, Date, Count }
+
+    private static readonly RecurrenceEngine Engine = new();
+
+    private string MonthName => _overview!.Today.ToString("MMMM", System.Globalization.CultureInfo.GetCultureInfo("pt-BR"));
+
+    private RecurringOverview? _overview;
+    private IReadOnlyList<AccountView> _accounts = [];
+    private IReadOnlyList<CreditCardView> _cards = [];
+    private CategoriesOverview? _categories;
+    private StatusMessageContent? _message;
+    private bool _showEnded;
+    private bool _busy;
+    private bool _formOpen;
+    private string? _formError;
+    private RecurringFormModel _form = new();
+    private RecurringView? _ending;
+    private RecurringView? _deleting;
+    private DateOnly _endDate;
+
+    protected override async Task OnInitializedAsync()
+    {
+        var accounts = await GetAccounts.Handle(new GetAccountsQuery(), CancellationToken.None);
+        _accounts = accounts.IsSuccess ? accounts.Value.Accounts : [];
+        var cards = await GetCards.Handle(new GetCreditCardsQuery(), CancellationToken.None);
+        _cards = cards.IsSuccess ? cards.Value.Cards : [];
+        var categories = await GetCategories.Handle(new GetCategoriesQuery(), CancellationToken.None);
+        _categories = categories.IsSuccess ? categories.Value : null;
+        await LoadAsync();
+    }
+
+    private async Task LoadAsync()
+    {
+        var result = await GetRecurrings.Handle(new GetRecurringsQuery(_showEnded), CancellationToken.None);
+        if (result.IsSuccess)
+        {
+            _overview = result.Value;
+        }
+        else
+        {
+            _message = StatusMessageContent.Error(result.Error.Message);
+        }
+    }
+
+    private async Task ToggleEndedAsync(Microsoft.AspNetCore.Components.ChangeEventArgs e)
+    {
+        _showEnded = e.Value is true;
+        await LoadAsync();
+    }
+
+    private string Preview
+    {
+        get
+        {
+            var rule = BuildRule();
+            if (rule?.Validate() is { } problem)
+            {
+                return problem;
+            }
+
+            if (rule is null)
+            {
+                return string.Empty;
+            }
+
+            var next = Engine.Calculate(new RecurrenceInput(Guid.Empty, rule.StartDate, "BRL", rule, rule.StartDate, rule.StartDate.AddYears(3))).Value.Take(4).Select(o => o.Date.ToString("dd/MM/yyyy"));
+            return $"{RecurrenceEngine.Describe(rule)}. Próximas: {string.Join(", ", next)}.";
+        }
+    }
+
+    private RecurrenceRule? BuildRule()
+    {
+        if (_form.StartDate == default)
+        {
+            return null;
+        }
+
+        var interval = _form.Frequency == RecurrenceFrequency.Custom ? _form.Interval : 1;
+        return new RecurrenceRule(
+            _form.Frequency,
+            interval,
+            _form.StartDate,
+            _form.Ending == EndingKind.Date ? _form.EndDate : null,
+            _form.Ending == EndingKind.Count ? _form.Count : null,
+            _form.Frequency == RecurrenceFrequency.Custom ? _form.Unit : null);
+    }
+
+    private void OpenCreate()
+    {
+        _form = new RecurringFormModel { StartDate = _overview?.Today ?? default, Source = _accounts.FirstOrDefault()?.Id.ToString() ?? string.Empty };
+        _formError = null;
+        _formOpen = true;
+    }
+
+    private void OpenEdit(RecurringView item)
+    {
+        _form = new RecurringFormModel
+        {
+            EditingId = item.Id,
+            Type = item.Type,
+            Description = item.Description,
+            Amount = MoneyFormatter.ToInput(item.Amount),
+            Estimated = item.IsEstimatedAmount,
+            Source = item.CreditCardId is { } card ? $"card:{card}" : item.AccountId?.ToString() ?? string.Empty,
+            CategoryId = item.CategoryId.ToString(),
+            Frequency = item.Frequency,
+            Interval = item.Interval,
+            Unit = item.CustomUnit ?? RecurrenceUnit.Month,
+            StartDate = item.StartDate,
+            Ending = item.EndDate is not null ? EndingKind.Date : item.MaxOccurrences is not null ? EndingKind.Count : EndingKind.Never,
+            EndDate = item.EndDate,
+            Count = item.MaxOccurrences ?? 12,
+        };
+        _formError = null;
+        _formOpen = true;
+    }
+
+    private void ChangeType(TransactionType type)
+    {
+        _form.Type = type;
+        _form.CategoryId = string.Empty;
+        if (type == TransactionType.Income && _form.Source.StartsWith("card:", StringComparison.Ordinal))
+        {
+            _form.Source = _accounts.FirstOrDefault()?.Id.ToString() ?? string.Empty;
+        }
+    }
+
+    private async Task SaveAsync()
+    {
+        if (!MoneyFormatter.TryParse(_form.Amount, out var amount) || amount <= 0m)
+        {
+            _formError = "Valor inválido. Use o formato 1.800,00.";
+            return;
+        }
+
+        if (!Guid.TryParse(_form.CategoryId, out var categoryId))
+        {
+            _formError = "Escolha a categoria.";
+            return;
+        }
+
+        var rule = BuildRule();
+        if (rule is null || rule.Validate() is { } problem)
+        {
+            _formError = rule is null ? "Informe a data da primeira vez." : rule.Validate();
+            return;
+        }
+
+        Guid? card = _form.Source.StartsWith("card:", StringComparison.Ordinal) && Guid.TryParse(_form.Source[5..], out var c) ? c : null;
+        Guid? account = card is null && Guid.TryParse(_form.Source, out var a) ? a : null;
+        var fields = new RecurringFields(_form.Type, _form.Description, amount, _form.Estimated, categoryId, account, card, rule.Frequency, rule.Interval, rule.StartDate, rule.EndDate, rule.MaxOccurrences, rule.CustomUnit);
+
+        _busy = true;
+        var result = _form.EditingId is { } id
+            ? await UpdateRecurring.Handle(new UpdateRecurringCommand(id, fields), CancellationToken.None)
+            : (Result)await CreateRecurring.Handle(new CreateRecurringCommand(fields), CancellationToken.None);
+        _busy = false;
+        if (result.IsFailure)
+        {
+            _formError = result.Error is ValidationError validation ? string.Join(" ", validation.Errors.Select(e => e.Message)) : result.Error.Message;
+            return;
+        }
+
+        _formOpen = false;
+        _message = StatusMessageContent.Success(_form.EditingId is null
+            ? $"\"{_form.Description.Trim()}\" cadastrada. As próximas ocorrências já aparecem em Lançamentos como pendentes."
+            : "Recorrência atualizada. Pendentes refeitas com os novos dados.");
+        await LoadAsync();
+    }
+
+    private Task PauseAsync(RecurringView item) => RunAsync(PauseRecurring.Handle(new PauseRecurringCommand(item.Id), CancellationToken.None), $"\"{item.Description}\" pausada. Pendentes futuras saíram das previsões.");
+
+    private Task ResumeAsync(RecurringView item) => RunAsync(ResumeRecurring.Handle(new ResumeRecurringCommand(item.Id), CancellationToken.None), $"\"{item.Description}\" retomada a partir de hoje.");
+
+    private void OpenEnd(RecurringView item)
+    {
+        _ending = item;
+        _endDate = _overview!.Today;
+    }
+
+    private async Task EndAsync()
+    {
+        var item = _ending!;
+        _ending = null;
+        await RunAsync(EndRecurring.Handle(new EndRecurringCommand(item.Id, _endDate), CancellationToken.None), $"\"{item.Description}\" encerrada em {_endDate:dd/MM/yyyy}.");
+    }
+
+    private async Task DeleteAsync()
+    {
+        var item = _deleting!;
+        _deleting = null;
+        await RunAsync(DeleteRecurring.Handle(new DeleteRecurringCommand(item.Id), CancellationToken.None), $"\"{item.Description}\" excluída.");
+    }
+
+    private async Task RunAsync(Task<Result> action, string success)
+    {
+        _busy = true;
+        var result = await action;
+        _busy = false;
+        _message = result.IsSuccess ? StatusMessageContent.Success(success) : StatusMessageContent.Error(result.Error.Message);
+        await LoadAsync();
+    }
+
+    private static string StatusText(RecurringStatus status) => status switch
+    {
+        RecurringStatus.Active => "Ativa",
+        RecurringStatus.Paused => "Pausada",
+        _ => "Encerrada",
+    };
+
+    private sealed class RecurringFormModel
+    {
+        public Guid? EditingId { get; set; }
+
+        public TransactionType Type { get; set; } = TransactionType.Expense;
+
+        public string Description { get; set; } = string.Empty;
+
+        public string Amount { get; set; } = string.Empty;
+
+        public bool Estimated { get; set; }
+
+        public string Source { get; set; } = string.Empty;
+
+        public string CategoryId { get; set; } = string.Empty;
+
+        public RecurrenceFrequency Frequency { get; set; } = RecurrenceFrequency.Monthly;
+
+        public int Interval { get; set; } = 1;
+
+        public RecurrenceUnit Unit { get; set; } = RecurrenceUnit.Month;
+
+        public DateOnly StartDate { get; set; }
+
+        public EndingKind Ending { get; set; } = EndingKind.Never;
+
+        public DateOnly? EndDate { get; set; }
+
+        public int Count { get; set; } = 12;
+    }
+}

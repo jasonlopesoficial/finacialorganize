@@ -24,7 +24,7 @@
 
 ## ▶ Próxima tarefa recomendada
 
-**Fases 0 a F3 concluídas (2026-10-02)**, exceto T-057/T-058 (BLOCKED por D1). Fases F4 a F7 entregues. Próxima: **T-085 — Recorrências (Fase F8)**.
+**Fases 0 a F3 concluídas (2026-10-02)**, exceto T-057/T-058 (BLOCKED por D1). Fases F4 a F8 entregues. Próxima: **T-090 — Orçamento (Fase F9)**.
 
 ## Decisões que bloqueiam tarefas (ver `docs/ANALYSIS.md`)
 
@@ -162,10 +162,10 @@
 
 | ID | Phase | Task | Status | Dependencies | Files | Tests | Notes |
 |---|---|---|---|---|---|---|---|
-| T-085 | F8 | `RecurrenceEngine` puro (frequências, dia 31, fim por data/ocorrências) | TODO | T-017 | `Domain/Engines/Recurrence/*` | Unit extensivo | — |
-| T-086 | F8 | `RecurringTransaction` + handlers (criar, editar série "esta e seguintes", encerrar) | TODO | T-085, T-071 | `Domain/Recurring/*`, `Application/Recurring/*` | Unit + integração | FIN-049, FIN-051, FIN-052 |
-| T-087 | F8 | Job de materialização (30 dias) idempotente | TODO | T-086, T-027 | `Infrastructure/Jobs/Recurring/*` | Integração: executar 2x não duplica | FIN-050 |
-| T-088 | F8 | UI de recorrências | TODO | T-086 | `Web/Components/Pages/Recurring/*` | bUnit | — |
+| T-085 | F8 | `RecurrenceEngine` puro (frequências, dia 31, fim por data/ocorrências) | DONE | T-017 | `Domain/Engines/Recurrence/*` | Unit extensivo | DONE 2026-10-02 · `RecurrenceEngine` puro com fixtures da docs/23 §F5 (dia 31 sem deriva, trimestral, 29/02, semanal a cada 2), fim por data/ocorrências, janela parcial, `CountBefore` para dividir séries |
+| T-086 | F8 | `RecurringTransaction` + handlers (criar, editar série "esta e seguintes", encerrar) | DONE | T-085, T-071 | `Domain/Recurring/*`, `Application/Recurring/*` | Unit + integração | DONE 2026-10-02 · FIN-049/051/052, BR-REC-001..010. Editar "todas" (refaz pendentes não-exceção), "esta e as seguintes" (encerra e cria nova série; a partir da 1ª ocorrência a antiga fica vazia e encerrada), "somente esta" (exceção), pausar/retomar sem retroativo, encerrar (cancela pendentes após a data), pular (inclusive futura virtual), excluir. Marca d'água `MaterializedUntil`: ocorrência excluída pelo usuário não volta. Recorrência no cartão materializa só até hoje. Transferência recorrente e valor médio das últimas 3 (BR-REC-005) ficam para a V1 |
+| T-087 | F8 | Job de materialização (30 dias) idempotente | DONE | T-086, T-027 | `Infrastructure/Jobs/Recurring/*` | Integração: executar 2x não duplica | DONE 2026-10-02 · FIN-050. Job diário 00:30 (Brasília); horizonte = fim do mês seguinte (BR-REC-003; a FIN-050 fala em 30 dias, a regra é mais abrangente); idempotente por marca d'água + índice único (regra, data). **Correção transversal:** cada caso de uso começa com o rastreamento do DbContext limpo (`IUnitOfWorkReset` no `ScopedExecutionGate`): no Blazor o contexto vive o circuito inteiro e guardava entidades velhas ou mudanças de comandos que falharam |
+| T-088 | F8 | UI de recorrências | DONE | T-086 | `Web/Components/Pages/Recurring/*` | bUnit | DONE 2026-10-02 · `/recorrencias` (totais fixos do mês, próximas datas, prévia da regra, pausar/retomar/encerrar/excluir) e escolha "somente esta"/"esta e as seguintes" ao editar a ocorrência em Lançamentos. bUnit não feito (Syncfusion); integração + validação no contêiner |
 
 ## Phase F9 — Budget + Notificações in-app (EPIC-008, EPIC-017 · FIN-044–FIN-047, FIN-079)
 

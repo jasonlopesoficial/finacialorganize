@@ -129,6 +129,20 @@ public sealed class RecurringTests(PostgresFixture db) : IAsyncLifetime
     }
 
     [Fact]
+    public async Task Splitting_at_the_first_occurrence_replaces_the_whole_series()
+    {
+        await using var scope = Owner();
+        var old = (await Create(scope, "Aluguel", 1800m, new DateOnly(2026, 11, 5))).Value;
+
+        var renewed = (await scope.HandleAsync<UpdateRecurringFromCommand, Result<Guid>>(new UpdateRecurringFromCommand(old, new DateOnly(2026, 11, 5), "Aluguel", 1950m, _rent, _itau, null, false))).Value;
+
+        var views = (await QueryAsync(scope, new GetRecurringsQuery(IncludeEnded: true))).Value.Items;
+        views.Single(v => v.Id == old).Status.ShouldBe(RecurringStatus.Ended);
+        views.Single(v => v.Id == renewed).NextOccurrences[0].ShouldBe(new DateOnly(2026, 11, 5));
+        (await AllOccurrencesAsync()).ShouldBe([(new DateOnly(2026, 11, 5), 1950m, TransactionStatus.Pending)]);
+    }
+
+    [Fact]
     public async Task Only_this_edit_survives_an_edit_of_all()
     {
         await using var scope = Owner();

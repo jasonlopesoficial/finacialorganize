@@ -115,7 +115,9 @@ public sealed class RecurringTransaction : AggregateRoot, IWorkspaceOwned, IAudi
 
         EndDate = endDate;
         MaxOccurrences = null;
-        if (endDate < today)
+
+        // Já passou, ou termina antes da 1ª ocorrência ("esta e as seguintes" a partir da primeira): série vazia.
+        if (endDate < today || endDate < StartDate)
         {
             Status = RecurringStatus.Ended;
         }
