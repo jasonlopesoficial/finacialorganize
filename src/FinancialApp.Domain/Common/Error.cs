@@ -1,7 +1,7 @@
 namespace FinancialApp.Domain.Common;
 
 /// <summary>Erro de negócio tipado. <see cref="Code"/> é estável (ex.: "Money.CurrencyMismatch") e serve para i18n e testes.</summary>
-public sealed record Error(string Code, string Message, ErrorType Type)
+public record Error(string Code, string Message, ErrorType Type)
 {
     public static readonly Error None = new(string.Empty, string.Empty, ErrorType.Failure);
 
