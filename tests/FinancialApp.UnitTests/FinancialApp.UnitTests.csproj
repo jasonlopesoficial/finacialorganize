@@ -4,6 +4,7 @@
     <ProjectReference Include="..\..\src\FinancialApp.Domain\FinancialApp.Domain.csproj" />
     <ProjectReference Include="..\..\src\FinancialApp.Application\FinancialApp.Application.csproj" />
     <ProjectReference Include="..\..\src\FinancialApp.Web\FinancialApp.Web.csproj" />
+    <ProjectReference Include="..\..\src\FinancialApp.Infrastructure\FinancialApp.Infrastructure.csproj" />
   </ItemGroup>
 
   <ItemGroup>

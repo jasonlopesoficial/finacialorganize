@@ -32,6 +32,7 @@ public static class DependencyInjection
         services.TryAddScoped<IRequestContext, EmptyRequestContext>();
         services.AddScoped<IAuditService, AuditService>();
         services.AddScoped<IUserAccountReader, UserAccountReader>();
+        services.AddPayments(configuration);
         services.AddScoped<FinancialApp.Application.Workspaces.IWorkspaceDirectory, WorkspaceDirectory>();
         services.AddScoped<FinancialApp.Application.Workspaces.IWorkspaceScopeRunner, WorkspaceScopeRunner>();
         services.AddOptions<EmailOptions>().Bind(configuration.GetSection(EmailOptions.SectionName));
@@ -57,6 +58,25 @@ public static class DependencyInjection
                 sp.GetRequiredService<DomainEventsToOutboxInterceptor>()));
 
         return services;
+    }
+
+    /// <summary>
+    /// Gateway por configuração (<c>Payments:Provider</c>). Só o Fake existe enquanto a decisão D1 estiver aberta:
+    /// qualquer outro valor falha na inicialização em vez de cobrar de forma inesperada.
+    /// </summary>
+    private static void AddPayments(this IServiceCollection services, IConfiguration configuration)
+    {
+        var provider = configuration["Payments:Provider"] ?? "Fake";
+        if (!string.Equals(provider, "Fake", StringComparison.OrdinalIgnoreCase))
+        {
+            throw new InvalidOperationException($"Gateway de pagamento '{provider}' ainda não implementado (decisão D1 pendente). Use Payments:Provider=Fake.");
+        }
+
+        services.AddOptions<FinancialApp.Infrastructure.Payments.Fake.FakeGatewayOptions>()
+            .Bind(configuration.GetSection(FinancialApp.Infrastructure.Payments.Fake.FakeGatewayOptions.SectionName));
+        services.AddSingleton<FinancialApp.Infrastructure.Payments.Fake.FakePaymentGateway>();
+        services.AddSingleton<FinancialApp.Application.Billing.IPaymentGateway>(sp =>
+            sp.GetRequiredService<FinancialApp.Infrastructure.Payments.Fake.FakePaymentGateway>());
     }
 
     internal static DbContextOptionsBuilder ConfigureAppDbContext(this DbContextOptionsBuilder options, string connectionString) =>
