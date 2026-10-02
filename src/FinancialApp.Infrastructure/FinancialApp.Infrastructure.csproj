@@ -28,6 +28,7 @@
 
   <ItemGroup>
     <InternalsVisibleTo Include="FinancialApp.IntegrationTests" />
+    <InternalsVisibleTo Include="FinancialApp.ArchitectureTests" />
   </ItemGroup>
 
 </Project>

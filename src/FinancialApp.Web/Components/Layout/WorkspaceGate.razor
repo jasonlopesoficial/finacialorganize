@@ -1,0 +1,23 @@
+@using FinancialApp.Web.Tenancy
+@inject CurrentWorkspace CurrentWorkspace
+@inject NavigationManager NavigationManager
+
+@* Usuário autenticado sem nenhum espaço financeiro vai para a escolha do tipo (FIN-008). *@
+
+@code {
+    [CascadingParameter]
+    private Task<AuthenticationState>? AuthenticationState { get; set; }
+
+    protected override async Task OnInitializedAsync()
+    {
+        if (AuthenticationState is null || (await AuthenticationState).User.Identity?.IsAuthenticated != true)
+        {
+            return;
+        }
+
+        if (CurrentWorkspace.Current is null)
+        {
+            NavigationManager.NavigateTo("onboarding/workspace", forceLoad: true);
+        }
+    }
+}

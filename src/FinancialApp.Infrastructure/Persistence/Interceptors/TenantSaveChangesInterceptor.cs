@@ -1,5 +1,6 @@
 using FinancialApp.Application.Common.Abstractions;
 using FinancialApp.Domain.Common;
+using FinancialApp.Domain.Workspaces;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.ChangeTracking;
 using Microsoft.EntityFrameworkCore.Diagnostics;
@@ -9,6 +10,8 @@ namespace FinancialApp.Infrastructure.Persistence.Interceptors;
 /// <summary>
 /// Segunda barreira de isolamento (ADR-006): preenche o <c>WorkspaceId</c> de inclusões e <b>rejeita</b> qualquer
 /// gravação de entidade <see cref="IWorkspaceOwned"/> fora do workspace atual. Falha fechada: sem tenant, sem gravação.
+/// Única exceção: inclusões que pertencem a um <see cref="Workspace"/> criado nesta mesma gravação (o Owner do
+/// workspace novo ainda não tem tenant resolvido). Alterar ou excluir sempre exige o tenant.
 /// </summary>
 public sealed class TenantSaveChangesInterceptor(ITenantContext tenant) : SaveChangesInterceptor
 {
@@ -36,9 +39,19 @@ public sealed class TenantSaveChangesInterceptor(ITenantContext tenant) : SaveCh
             return;
         }
 
+        var workspacesBeingCreated = context.ChangeTracker.Entries<Workspace>()
+            .Where(e => e.State == EntityState.Added)
+            .Select(e => e.Entity.Id)
+            .ToHashSet();
+
         foreach (var entry in context.ChangeTracker.Entries<IWorkspaceOwned>())
         {
             if (entry.State is EntityState.Unchanged or EntityState.Detached)
+            {
+                continue;
+            }
+
+            if (entry.State == EntityState.Added && workspacesBeingCreated.Contains(entry.Entity.WorkspaceId))
             {
                 continue;
             }

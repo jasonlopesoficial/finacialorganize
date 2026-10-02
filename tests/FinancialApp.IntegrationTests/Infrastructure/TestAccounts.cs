@@ -1,7 +1,9 @@
 using FinancialApp.Application.Common.Messaging;
 using FinancialApp.Application.Privacy;
 using FinancialApp.Domain.Common;
+using FinancialApp.Domain.Workspaces;
 using FinancialApp.Infrastructure.Identity;
+using FinancialApp.Infrastructure.Persistence;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.Extensions.DependencyInjection;
@@ -12,8 +14,11 @@ public static class TestAccounts
 {
     public const string Password = "cavalo bateria grampo correto";
 
-    /// <summary>Usuário pronto para login: e-mail confirmado (opcional) e documentos legais vigentes aceitos.</summary>
-    public static async Task<ApplicationUser> CreateAsync(FinancialAppFactory factory, string email, bool confirmed = true)
+    /// <summary>
+    /// Usuário pronto para login: e-mail confirmado (opcional), documentos legais vigentes aceitos e, por padrão, um
+    /// workspace individual (sem ele o app leva ao onboarding).
+    /// </summary>
+    public static async Task<ApplicationUser> CreateAsync(FinancialAppFactory factory, string email, bool confirmed = true, bool withWorkspace = true)
     {
         using var scope = factory.Services.CreateScope();
         var users = scope.ServiceProvider.GetRequiredService<UserManager<ApplicationUser>>();
@@ -26,6 +31,14 @@ public static class TestAccounts
 
         var accept = scope.ServiceProvider.GetRequiredService<ICommandHandler<AcceptLegalDocumentsCommand, Result>>();
         await accept.Handle(new AcceptLegalDocumentsCommand(user.Id, LegalDocumentsOptions.Required), CancellationToken.None);
+
+        if (withWorkspace)
+        {
+            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            db.Add(Workspace.Create("Finanças pessoais", WorkspaceType.Individual, user.Id, user.FullName, DateTimeOffset.UtcNow).Value);
+            await db.SaveChangesAsync();
+        }
+
         return user;
     }
 

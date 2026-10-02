@@ -1,0 +1,96 @@
+@page "/onboarding/workspace"
+@using FinancialApp.Application.Common.Messaging
+@using FinancialApp.Application.Workspaces
+@using FinancialApp.Domain.Common
+@using FinancialApp.Domain.Workspaces
+@using FinancialApp.Infrastructure.Identity
+@using FinancialApp.Web.Tenancy
+@using Microsoft.AspNetCore.Identity
+@inject ICommandHandler<CreateWorkspaceCommand, Result<Guid>> CreateWorkspace
+@inject UserManager<ApplicationUser> UserManager
+@inject WorkspaceSelector Selector
+@inject IdentityRedirectManager RedirectManager
+
+<PageTitle>Como você quer organizar? · FinancialApp</PageTitle>
+
+<h1>Como você quer organizar suas finanças?</h1>
+<p class="page-intro">Você pode mudar de individual para familiar depois.</p>
+
+<StatusMessage Message="_error" />
+
+<EditForm Model="Input" method="post" OnValidSubmit="CreateAsync" FormName="choose-workspace" class="form-stack" novalidate>
+    <DataAnnotationsValidator />
+
+    <fieldset class="choice-group">
+        <legend>Tipo de espaço</legend>
+        <InputRadioGroup @bind-Value="Input.Type">
+            <label class="choice-card">
+                <InputRadio Value="WorkspaceType.Individual" />
+                <span>
+                    <strong>Finanças individuais</strong>
+                    <span class="field-hint">Só você. Ideal para organizar a vida financeira pessoal.</span>
+                </span>
+            </label>
+            <label class="choice-card">
+                <InputRadio Value="WorkspaceType.Family" />
+                <span>
+                    <strong>Finanças familiares</strong>
+                    <span class="field-hint">Convide até 5 pessoas, cada uma com o próprio login, para organizar as contas da casa.</span>
+                </span>
+            </label>
+        </InputRadioGroup>
+        <ValidationMessage For="() => Input.Type" />
+    </fieldset>
+
+    <div class="form-field">
+        <label for="name">Nome do espaço</label>
+        <InputText id="name" @bind-Value="Input.Name" aria-required="true" aria-describedby="name-hint" />
+        <span id="name-hint" class="field-hint">Exemplos: "Finanças pessoais", "Família Lopes".</span>
+        <ValidationMessage For="() => Input.Name" />
+    </div>
+
+    <button type="submit" class="btn btn--primary btn--block">Continuar</button>
+</EditForm>
+
+@code {
+    private StatusMessageContent? _error;
+
+    [CascadingParameter]
+    private HttpContext HttpContext { get; set; } = default!;
+
+    [SupplyParameterFromForm]
+    private InputModel Input { get; set; } = default!;
+
+    protected override void OnInitialized() => Input ??= new();
+
+    private async Task CreateAsync()
+    {
+        var user = await UserManager.GetUserAsync(HttpContext.User);
+        if (user is null)
+        {
+            RedirectManager.RedirectTo("Account/Login");
+            return;
+        }
+
+        var result = await CreateWorkspace.Handle(new CreateWorkspaceCommand(Input.Name, Input.Type!.Value, user.FullName), CancellationToken.None);
+        if (result.IsFailure)
+        {
+            _error = StatusMessageContent.Error(result.Error.Message);
+            return;
+        }
+
+        // Próximo acesso já abre o espaço recém-criado.
+        await Selector.RememberAsync(user.Id, result.Value);
+        RedirectManager.RedirectTo(string.Empty);
+    }
+
+    private sealed class InputModel
+    {
+        [Required(ErrorMessage = "Escolha o tipo de espaço.")]
+        public WorkspaceType? Type { get; set; }
+
+        [Required(ErrorMessage = "Informe um nome.")]
+        [StringLength(60, MinimumLength = 2, ErrorMessage = "O nome deve ter entre 2 e 60 caracteres.")]
+        public string Name { get; set; } = string.Empty;
+    }
+}

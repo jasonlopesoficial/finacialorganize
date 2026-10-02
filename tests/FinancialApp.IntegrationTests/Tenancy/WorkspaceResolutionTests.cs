@@ -18,7 +18,7 @@ public sealed class WorkspaceResolutionTests(PostgresFixture db) : IAsyncLifetim
     [Fact]
     public async Task Last_used_workspace_is_selected_among_memberships()
     {
-        var user = await CreateAsync(_factory, "lia@exemplo.com");
+        var user = await CreateAsync(_factory, "lia@exemplo.com", withWorkspace: false);
         var personal = await TestWorkspaces.CreateAsync(db, user.Id, "Pessoal", WorkspaceType.Individual);
         var family = await TestWorkspaces.CreateAsync(db, user.Id, "Família");
         await SetLastWorkspaceAsync(user.Id, family.Id);
@@ -33,8 +33,8 @@ public sealed class WorkspaceResolutionTests(PostgresFixture db) : IAsyncLifetim
     [Fact]
     public async Task Removed_membership_is_never_selected_even_if_it_was_the_last_used()
     {
-        var owner = await CreateAsync(_factory, "dono@exemplo.com");
-        var lia = await CreateAsync(_factory, "lia@exemplo.com");
+        var owner = await CreateAsync(_factory, "dono@exemplo.com", withWorkspace: false);
+        var lia = await CreateAsync(_factory, "lia@exemplo.com", withWorkspace: false);
         var personal = await TestWorkspaces.CreateAsync(db, lia.Id, "Pessoal da Lia", WorkspaceType.Individual);
         var family = await TestWorkspaces.CreateAsync(db, owner.Id, "Família", members: (lia.Id, WorkspaceRole.Member));
         await SetLastWorkspaceAsync(lia.Id, family.Id);
@@ -55,7 +55,7 @@ public sealed class WorkspaceResolutionTests(PostgresFixture db) : IAsyncLifetim
     [Fact]
     public async Task User_without_workspace_has_empty_context()
     {
-        await CreateAsync(_factory, "nova@exemplo.com");
+        await CreateAsync(_factory, "nova@exemplo.com", withWorkspace: false);
 
         var context = await GetContextAsync("nova@exemplo.com");
 

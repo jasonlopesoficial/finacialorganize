@@ -243,3 +243,39 @@ a { color: var(--color-primary); }
   margin: 0 0 var(--space-6);
   font-variant-numeric: tabular-nums;
 }
+
+/* ---------- Escolha entre opções (cartões de rádio) ---------- */
+.choice-group {
+  border: 0;
+  padding: 0;
+  margin: 0;
+  display: grid;
+  gap: var(--space-3);
+}
+
+.choice-group legend {
+  font-weight: var(--font-weight-strong);
+  font-size: var(--font-size-sm);
+  margin-bottom: var(--space-2);
+}
+
+.choice-card {
+  display: flex;
+  gap: var(--space-3);
+  align-items: flex-start;
+  padding: var(--space-4);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-card);
+  cursor: pointer;
+}
+
+.choice-card span {
+  display: grid;
+  gap: var(--space-1);
+}
+
+/* Selecionado: borda e fundo, além do próprio rádio marcado (não só cor). */
+.choice-card:has(input:checked) {
+  border-color: var(--color-primary);
+  background: color-mix(in srgb, var(--color-primary) 6%, transparent);
+}
