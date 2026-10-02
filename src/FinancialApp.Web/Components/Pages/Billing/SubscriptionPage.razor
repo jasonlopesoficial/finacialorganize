@@ -1,0 +1,198 @@
+@page "/assinatura"
+@using FinancialApp.Application.Billing
+@using FinancialApp.Application.Common.Messaging
+@using FinancialApp.Domain.Billing
+@using FinancialApp.Domain.Common
+@using FinancialApp.Infrastructure.Payments.Fake
+@inject IQueryHandler<GetSubscriptionQuery, Result<SubscriptionView>> GetSubscription
+@inject ICommandHandler<StartTrialCommand, Result> StartTrial
+@inject ICommandHandler<CancelSubscriptionCommand, Result> CancelSubscription
+@inject ICommandHandler<UpdatePaymentMethodCommand, Result> UpdatePaymentMethod
+@inject NavigationManager NavigationManager
+
+<PageTitle>Assinatura · FinancialApp</PageTitle>
+
+<PageHeader Title="Assinatura" Subtitle="Plano mensal · R$ 19,90 por espaço financeiro" />
+
+@if (_message is not null)
+{
+    <div class="status-message @(_message.IsError ? "status-message--error" : "status-message--success")" role="@(_message.IsError ? "alert" : "status")">
+        <strong>@(_message.IsError ? "Atenção:" : "Pronto:")</strong> @_message.Text
+    </div>
+}
+
+@if (_view is null)
+{
+    <LoadingSkeleton Label="Carregando assinatura…" />
+}
+else if (_view.Status is null && !_view.CanManage)
+{
+    <EmptyState Title="Assinatura ainda não ativada" Description="O proprietário deste espaço precisa ativar a assinatura para que todos possam usar o aplicativo." />
+}
+else if (_view.Status is null)
+{
+    <section class="card" aria-labelledby="trial-title">
+        <h2 id="trial-title">Comece com 30 dias grátis</h2>
+        <ul class="plain-list benefit-list">
+            <li>Nada é cobrado agora. A primeira cobrança, de <MoneyText Value="_view.Price" />, acontece só no fim do período gratuito.</li>
+            <li>Cancele quando quiser, antes do fim do período, sem custo.</li>
+            <li>O cartão é guardado pelo processador de pagamentos; aqui ficam só a bandeira e os 4 últimos dígitos.</li>
+        </ul>
+
+        <CardChooser @bind-Token="_token" Legend="Cartão para cobrança após o período gratuito" />
+
+        <div class="checkbox-field">
+            <input type="checkbox" id="accept-subscription" @bind="_accepted" />
+            <label for="accept-subscription">Concordo com a cobrança mensal de R$ 19,90 após 30 dias, com cancelamento a qualquer momento.</label>
+        </div>
+
+        <button class="btn btn--primary btn--block" disabled="@_busy" @onclick="StartTrialAsync">Começar 30 dias grátis</button>
+    </section>
+}
+else
+{
+    <section class="card" aria-labelledby="status-title">
+        <h2 id="status-title">Situação</h2>
+        <dl class="summary-list">
+            <dt>Estado</dt>
+            <dd><strong>@StatusText(_view.Status.Value)</strong></dd>
+            @if (_view.Status == SubscriptionStatus.Trialing)
+            {
+                <dt>Gratuito até</dt>
+                <dd>@Date(_view.TrialEndsAt)</dd>
+            }
+            @if (_view.Status == SubscriptionStatus.Canceled)
+            {
+                <dt>Acesso até</dt>
+                <dd>@Date(_view.AccessEndsAt)</dd>
+            }
+            @if (_view.CanManage && _view.NextBillingAt is not null)
+            {
+                <dt>Próxima cobrança</dt>
+                <dd>@Date(_view.NextBillingAt) · <MoneyText Value="_view.Price" /></dd>
+            }
+            @if (_view.CanManage)
+            {
+                <dt>Cartão</dt>
+                <dd>@_view.CardBrand •••• @_view.CardLast4</dd>
+            }
+        </dl>
+    </section>
+
+    @if (_view.CanManage && _view.Status is not SubscriptionStatus.Canceled and not SubscriptionStatus.Expired)
+    {
+        <section class="card" aria-labelledby="card-title">
+            <h2 id="card-title">Trocar cartão</h2>
+            <CardChooser @bind-Token="_newToken" Legend="Novo cartão" />
+            <button class="btn btn--small" disabled="@_busy" @onclick="UpdateCardAsync">Salvar novo cartão</button>
+        </section>
+    }
+
+    @if (_view.CanManage && _view.Payments.Count > 0)
+    {
+        <section class="card" aria-labelledby="payments-title">
+            <h2 id="payments-title">Pagamentos</h2>
+            <table class="data-table">
+                <thead><tr><th scope="col">Data</th><th scope="col">Valor</th><th scope="col">Resultado</th></tr></thead>
+                <tbody>
+                    @foreach (var payment in _view.Payments)
+                    {
+                        <tr>
+                            <td>@Date(payment.AttemptedAt)</td>
+                            <td><MoneyText Value="payment.Amount" /></td>
+                            <td>@(payment.Status == PaymentStatus.Approved ? "Aprovado" : "Recusado")</td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </section>
+    }
+
+    @if (_view.CanManage && _view.Status is SubscriptionStatus.Trialing or SubscriptionStatus.Active or SubscriptionStatus.PastDue or SubscriptionStatus.Suspended)
+    {
+        <section class="card" aria-labelledby="cancel-title">
+            <h2 id="cancel-title">Cancelar assinatura</h2>
+            @if (_confirmCancel)
+            {
+                <p>Tem certeza? Você continua com acesso até o fim do período já pago (ou do período gratuito). Seus dados não são apagados.</p>
+                <div class="row-actions">
+                    <button class="btn btn--small" disabled="@_busy" @onclick="CancelAsync">Sim, cancelar</button>
+                    <button class="btn btn--small" @onclick="() => _confirmCancel = false">Manter assinatura</button>
+                </div>
+            }
+            else
+            {
+                <button class="btn btn--small" @onclick="() => _confirmCancel = true">Cancelar assinatura</button>
+            }
+        </section>
+    }
+}
+
+@code {
+    private SubscriptionView? _view;
+    private StatusMessageContent? _message;
+    private string _token = FakePaymentGateway.TestCards[0].Token;
+    private string _newToken = FakePaymentGateway.TestCards[1].Token;
+    private bool _accepted;
+    private bool _busy;
+    private bool _confirmCancel;
+
+    protected override Task OnInitializedAsync() => LoadAsync();
+
+    private async Task LoadAsync()
+    {
+        var result = await GetSubscription.Handle(new GetSubscriptionQuery(), CancellationToken.None);
+        _view = result.IsSuccess ? result.Value : null;
+        if (result.IsFailure)
+        {
+            _message = StatusMessageContent.Error(result.Error.Message);
+        }
+    }
+
+    private async Task StartTrialAsync()
+    {
+        _busy = true;
+        var result = await StartTrial.Handle(new StartTrialCommand(_token, _accepted), CancellationToken.None);
+        _busy = false;
+        if (result.IsFailure)
+        {
+            _message = StatusMessageContent.Error(ErrorText(result.Error));
+            return;
+        }
+
+        // Recarrega: layout e gates passam a ver a assinatura ativa.
+        NavigationManager.NavigateTo(string.Empty, forceLoad: true);
+    }
+
+    private async Task UpdateCardAsync() => await RunAsync(UpdatePaymentMethod.Handle(new UpdatePaymentMethodCommand(_newToken), CancellationToken.None), "Cartão atualizado.");
+
+    private async Task CancelAsync()
+    {
+        _confirmCancel = false;
+        await RunAsync(CancelSubscription.Handle(new CancelSubscriptionCommand(), CancellationToken.None), "Assinatura cancelada. O acesso continua até o fim do período.");
+    }
+
+    private async Task RunAsync(Task<Result> action, string success)
+    {
+        _busy = true;
+        var result = await action;
+        _busy = false;
+        _message = result.IsSuccess ? StatusMessageContent.Success(success) : StatusMessageContent.Error(ErrorText(result.Error));
+        await LoadAsync();
+    }
+
+    private static string ErrorText(Error error) =>
+        error is ValidationError validation ? string.Join(" ", validation.Errors.Select(e => e.Message)) : error.Message;
+
+    private static string Date(DateTimeOffset? value) => value?.ToLocalTime().ToString("dd/MM/yyyy") ?? "—";
+
+    internal static string StatusText(SubscriptionStatus status) => status switch
+    {
+        SubscriptionStatus.Trialing => "Período gratuito",
+        SubscriptionStatus.Active => "Ativa",
+        SubscriptionStatus.PastDue => "Pagamento pendente",
+        SubscriptionStatus.Suspended => "Suspensa (somente leitura)",
+        SubscriptionStatus.Canceled => "Cancelada",
+        _ => "Expirada",
+    };
+}

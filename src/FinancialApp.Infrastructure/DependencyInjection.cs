@@ -33,6 +33,7 @@ public static class DependencyInjection
         services.AddScoped<IAuditService, AuditService>();
         services.AddScoped<IUserAccountReader, UserAccountReader>();
         services.AddPayments(configuration);
+        services.AddScoped<FinancialApp.Application.Billing.IBillingDirectory, FinancialApp.Infrastructure.Billing.BillingDirectory>();
         services.AddScoped<FinancialApp.Application.Workspaces.IWorkspaceDirectory, WorkspaceDirectory>();
         services.AddScoped<FinancialApp.Application.Workspaces.IWorkspaceScopeRunner, WorkspaceScopeRunner>();
         services.AddOptions<EmailOptions>().Bind(configuration.GetSection(EmailOptions.SectionName));

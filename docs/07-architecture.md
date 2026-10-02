@@ -437,3 +437,7 @@ HTTPS/HSTS, cookies Secure/HttpOnly, antiforgery, CSP, rate limiting nativo (`Mi
 - OpenAPI nativo no ASP.NET Core: https://learn.microsoft.com/aspnet/core/fundamentals/openapi/overview
 - Hangfire.PostgreSql (NuGet, alvo .NET Standard 2.0): https://www.nuget.org/packages/Hangfire.PostgreSql/
 - Microsoft.FeatureManagement: https://learn.microsoft.com/azure/azure-app-configuration/feature-management-dotnet-reference
+
+## Atualização — execução serializada por escopo (2026-10-02)
+
+Em Blazor Server, componentes de uma mesma página inicializam em paralelo e compartilham o `DbContext` do circuito (escopo), que não aceita operações simultâneas (erro "A second operation was started on this context instance"). Decisão: todo caso de uso passa pelo decorador `SerializedCommand/QueryHandlerDecorator`, que serializa a execução **dentro do escopo** (`ScopedExecutionGate`, com reentrância para chamadas aninhadas). Circuitos/requisições diferentes seguem em paralelo. Alternativa descartada por ora: `IDbContextFactory` com contexto por operação (exigiria refatorar todos os handlers e o Identity). Código da Web fora de handlers não deve consultar o banco de forma concorrente.

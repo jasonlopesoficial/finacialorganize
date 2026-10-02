@@ -1,0 +1,31 @@
+@using FinancialApp.Infrastructure.Payments.Fake
+@*
+    Seleção de cartão. Com o gateway simulado, escolhe-se um cartão de teste: nenhum número de cartão é digitado.
+    Com um gateway real, este componente hospeda o SDK do provedor, que gera o token no navegador (ADR-007).
+*@
+<fieldset class="choice-group">
+    <legend>@Legend</legend>
+    @foreach (var card in FakePaymentGateway.TestCards)
+    {
+        <label class="choice-card">
+            <input type="radio" name="@_name" value="@card.Token" checked="@(Token == card.Token)" @onchange="() => SelectAsync(card.Token)" />
+            <span>@card.Label</span>
+        </label>
+    }
+    <span class="field-hint">Ambiente de testes: cartões simulados, nenhuma cobrança real.</span>
+</fieldset>
+
+@code {
+    private readonly string _name = $"card-{Guid.NewGuid():N}";
+
+    [Parameter, EditorRequired]
+    public string Legend { get; set; } = string.Empty;
+
+    [Parameter]
+    public string Token { get; set; } = string.Empty;
+
+    [Parameter]
+    public EventCallback<string> TokenChanged { get; set; }
+
+    private Task SelectAsync(string token) => TokenChanged.InvokeAsync(token);
+}

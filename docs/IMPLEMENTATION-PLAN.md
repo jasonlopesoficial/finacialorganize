@@ -24,7 +24,7 @@
 
 ## ▶ Próxima tarefa recomendada
 
-**Fase 0 concluída (2026-10-01).** Próxima: **T-052/T-053 — Início do trial e gate de acesso por assinatura** (Fase F3). Antes de F1, revisar a seção "Decisões que bloqueiam tarefas".
+**Fase 0 concluída (2026-10-01).** Próxima: **T-054/T-055 — Webhooks e dunning** (Fase F3). Antes de F1, revisar a seção "Decisões que bloqueiam tarefas".
 
 ## Decisões que bloqueiam tarefas (ver `docs/ANALYSIS.md`)
 
@@ -110,11 +110,11 @@
 |---|---|---|---|---|---|---|---|
 | T-050 | F3 | Domain: `Subscription` (máquina de estados Trialing/Active/PastDue/Suspended/Canceled/Expired e datas), `Payment`, `PaymentEvent`, `StoredPaymentMethod` (brand, last4, validade) | DONE | T-040 | `Domain/Billing/*` | Unit: todas as transições válidas/ inválidas | DONE 2026-10-02 · `Subscription` (máquina de estados de 13-subscription-billing §4 com guarda de evento fora de ordem, acesso Full/ReadOnly/Blocked, lembretes de trial idempotentes), `SubscriptionStatusChange`, `Payment`, `PaymentEvent` (inbox). Schema `billing` com uma assinatura vigente por workspace e **primeiras FKs compostas** (workspace_id, id). Simplificação: sem `billing_customer` separado no MVP (ids do gateway na assinatura) |
 | T-051 | F3 | Porta `IPaymentGateway` + `FakePaymentGateway` + componente de tokenização simulada | DONE | T-050 | `Application/Abstractions/Payments/*`, `Infrastructure/Payments/Fake/*` | Unit | DONE 2026-10-02 · `IPaymentGateway` com eventos canônicos; `FakePaymentGateway` (cartões de teste por token, webhooks assinados HMAC-SHA256). `Payments:Provider` diferente de Fake falha na inicialização (D1). "Tokenização" simulada = escolher cartão de teste: nenhum PAN/CVV digitado ou trafegado |
-| T-052 | F3 | Termos da assinatura + início do trial | TODO | T-051, T-044 | `Application/Billing/StartTrial/*`, `Web/Components/Pages/Billing/StartTrial.razor` | Integração | FIN-014, FIN-015 |
-| T-053 | F3 | Gate de acesso por estado da assinatura (completo / somente leitura / bloqueado) | TODO | T-052 | `Web/Authorization/SubscriptionAccessHandler.cs` | Integração por estado | — |
+| T-052 | F3 | Termos da assinatura + início do trial | DONE | T-051, T-044 | `Application/Billing/Subscriptions.cs`, `Web/Components/Pages/Billing/SubscriptionPage.razor` | Integração | DONE 2026-10-02 · FIN-014/015. Trial de 30 dias com cartão tokenizado (escolha de cartão de teste), aceite dos termos obrigatório, um trial por pessoa (Owner), idempotência no gateway por workspace |
+| T-053 | F3 | Gate de acesso por estado da assinatura (completo / somente leitura / bloqueado) | DONE | T-052 | `Application/Common/Authorization/*`, `Web/Components/Layout/SubscriptionGate.razor` | Integração por estado | DONE 2026-10-02 · Verificado no decorator de autorização a cada operação (`SubscriptionPermissions`), não só na UI. Sem assinatura = bloqueado (redireciona para /assinatura); suspensa = somente leitura; banners por estado |
 | T-054 | F3 | Endpoint de webhook + inbox `payment_events` (único por provider+event id) + processamento assíncrono | TODO | T-052, T-027 | `Web/Api/Webhooks/*`, `Application/Billing/Webhooks/*` | Integração: duplicado, fora de ordem, assinatura inválida | FIN-016 |
 | T-055 | F3 | Jobs de dunning e e-mails de trial (7/3/1 dias) idempotentes | TODO | T-054 | `Infrastructure/Jobs/Billing/*` | Integração com `FakeTimeProvider` | FIN-019, FIN-020 |
-| T-056 | F3 | Página de assinatura: status, histórico, trocar cartão, cancelar | TODO | T-054 | `Web/Components/Pages/Billing/Subscription.razor` | bUnit + integração (Member não vê cobrança) | FIN-017, FIN-018 |
+| T-056 | F3 | Página de assinatura: status, histórico, trocar cartão, cancelar | DONE | T-054 | `Web/Components/Pages/Billing/Subscription.razor` | bUnit + integração (Member não vê cobrança) | DONE 2026-10-02 · FIN-017/018. Feito antes de T-054 (o webhook só alimenta o histórico). Member/Viewer veem só o estado |
 | T-057 | F3 | Adaptador do gateway real (pesquisa em docs oficiais, sandbox) | BLOCKED | T-051 | `Infrastructure/Payments/<Provider>/*` | Contrato + sandbox | Bloqueado por D1. Não inventar endpoints |
 | T-058 | F3 | Validação E2E no sandbox: trial → cobrança → falha → dunning → suspensão → regularização | BLOCKED | T-057 | `tests/FinancialApp.IntegrationTests/Billing/Sandbox/*` | Manual + automatizado | Bloqueado por D1 |
 

@@ -30,7 +30,8 @@ public sealed class CreateWorkspaceTests(PostgresFixture db) : IAsyncLifetime
         var created = await ChooseAsync(client, WorkspaceType.Family, "Família Lopes");
         created.StatusCode.ShouldBe(HttpStatusCode.Redirect);
 
-        (await client.GetAsync(new Uri("/", UriKind.Relative), ct)).StatusCode.ShouldBe(HttpStatusCode.OK);
+        // FIN-008: espaço novo segue para a etapa de assinatura (sem assinatura, o app leva até ela).
+        (await client.GetAsync(new Uri("/", UriKind.Relative), ct)).Headers.Location!.ToString().ShouldContain("assinatura");
         var context = await client.GetFromJsonAsync<WorkspaceContextResponse>(new Uri("api/v1/me/context", UriKind.Relative), ct);
         context!.Workspaces.ShouldHaveSingleItem().Name.ShouldBe("Família Lopes");
         context.CurrentRole.ShouldBe("Owner");

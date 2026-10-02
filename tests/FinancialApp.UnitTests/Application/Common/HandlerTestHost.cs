@@ -1,8 +1,11 @@
 using FinancialApp.Application;
+using FinancialApp.Application.Billing;
 using FinancialApp.Application.Common.Abstractions;
 using FinancialApp.Application.Workspaces;
+using FinancialApp.Domain.Billing;
 using FinancialApp.Domain.Workspaces;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using NSubstitute;
 
 namespace FinancialApp.UnitTests.Application.Common;
@@ -18,6 +21,8 @@ public sealed class HandlerTestHost : IDisposable
         services.AddSingleton(Directory);
         configure?.Invoke(services);
         services.AddApplication(typeof(HandlerTestHost).Assembly);
+        Subscriptions.GetAccessAsync(Arg.Any<CancellationToken>()).Returns(SubscriptionAccess.Full);
+        services.Replace(ServiceDescriptor.Singleton(Subscriptions));
         // Sem ValidateOnBuild: o assembly de testes tem handlers de vários testes, cada um com suas dependências.
         Provider = services.BuildServiceProvider(new ServiceProviderOptions { ValidateScopes = true });
     }
@@ -27,6 +32,9 @@ public sealed class HandlerTestHost : IDisposable
     public ICurrentUser User { get; } = Substitute.For<ICurrentUser>();
 
     public IWorkspaceDirectory Directory { get; } = Substitute.For<IWorkspaceDirectory>();
+
+    /// <summary>Acesso da assinatura (padrão: completo).</summary>
+    public ISubscriptionAccessReader Subscriptions { get; } = Substitute.For<ISubscriptionAccessReader>();
 
     public ServiceProvider Provider { get; }
 

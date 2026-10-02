@@ -1,0 +1,70 @@
+@using FinancialApp.Application.Billing
+@using FinancialApp.Application.Common.Messaging
+@using FinancialApp.Domain.Billing
+@using FinancialApp.Domain.Common
+@using FinancialApp.Web.Tenancy
+@inject IQueryHandler<GetSubscriptionQuery, Result<SubscriptionView>> GetSubscription
+@inject CurrentWorkspace CurrentWorkspace
+@inject NavigationManager NavigationManager
+@inject TimeProvider Clock
+
+@*
+    Aviso de assinatura no topo e bloqueio por estado (docs/13 §5). O backend já recusa operações não permitidas;
+    aqui só se orienta o usuário. Sem assinatura ou expirada: leva à página de assinatura.
+*@
+@if (_banner is not null)
+{
+    <div class="subscription-banner @(_banner.IsError ? "subscription-banner--alert" : null)" role="@(_banner.IsError ? "alert" : "status")">
+        <span>@_banner.Text</span>
+        @if (_view?.CanManage == true && !IsOnSubscriptionPage)
+        {
+            <a href="assinatura">Ver assinatura</a>
+        }
+    </div>
+}
+
+@code {
+    private SubscriptionView? _view;
+    private StatusMessageContent? _banner;
+
+    private bool IsOnSubscriptionPage => NavigationManager.ToBaseRelativePath(NavigationManager.Uri).StartsWith("assinatura", StringComparison.OrdinalIgnoreCase);
+
+    protected override async Task OnInitializedAsync()
+    {
+        if (CurrentWorkspace.Current is null)
+        {
+            return;
+        }
+
+        var result = await GetSubscription.Handle(new GetSubscriptionQuery(), CancellationToken.None);
+        if (result.IsFailure)
+        {
+            return;
+        }
+
+        _view = result.Value;
+        if (_view.Access == SubscriptionAccess.Blocked && !IsOnSubscriptionPage)
+        {
+            NavigationManager.NavigateTo("assinatura", forceLoad: true);
+            return;
+        }
+
+        _banner = BannerFor(_view);
+    }
+
+    private StatusMessageContent? BannerFor(SubscriptionView view)
+    {
+        var now = Clock.GetUtcNow();
+        return view.Status switch
+        {
+            SubscriptionStatus.PastDue => StatusMessageContent.Error(view.CanManage
+                ? "Pagamento recusado. Atualize o cartão para evitar a suspensão do acesso."
+                : "Há uma pendência na assinatura deste espaço. O proprietário já foi avisado."),
+            SubscriptionStatus.Suspended => StatusMessageContent.Error("Assinatura suspensa: o espaço está em modo somente leitura até a regularização."),
+            SubscriptionStatus.Canceled => StatusMessageContent.Success($"Assinatura cancelada. O acesso continua até {view.AccessEndsAt?.ToLocalTime():dd/MM/yyyy}."),
+            SubscriptionStatus.Trialing when view.TrialEndsAt is { } end && end - now <= TimeSpan.FromDays(7) =>
+                StatusMessageContent.Success($"Período gratuito termina em {Math.Max(1, (int)Math.Ceiling((end - now).TotalDays))} dia(s)."),
+            _ => null,
+        };
+    }
+}

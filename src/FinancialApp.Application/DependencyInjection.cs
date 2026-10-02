@@ -15,12 +15,14 @@ public static class DependencyInjection
         assembly ??= typeof(DependencyInjection).Assembly;
 
         services.AddScoped<CurrentMembership>();
+        services.AddScoped<ScopedExecutionGate>();
         services.AddScoped<WorkspaceAuthorization>();
+        services.AddScoped<FinancialApp.Application.Billing.ISubscriptionAccessReader, FinancialApp.Application.Billing.SubscriptionAccessReader>();
         services.AddValidatorsFromAssembly(assembly, ServiceLifetime.Scoped, includeInternalTypes: true);
 
-        // Ordem de execução: autorização → validação → handler.
-        services.AddHandlers(assembly, typeof(ICommandHandler<,>), typeof(ValidationCommandHandlerDecorator<,>), typeof(AuthorizationCommandHandlerDecorator<,>));
-        services.AddHandlers(assembly, typeof(IQueryHandler<,>), typeof(ValidationQueryHandlerDecorator<,>), typeof(AuthorizationQueryHandlerDecorator<,>));
+        // Ordem de execução: serialização no escopo → autorização → validação → handler.
+        services.AddHandlers(assembly, typeof(ICommandHandler<,>), typeof(ValidationCommandHandlerDecorator<,>), typeof(AuthorizationCommandHandlerDecorator<,>), typeof(SerializedCommandHandlerDecorator<,>));
+        services.AddHandlers(assembly, typeof(IQueryHandler<,>), typeof(ValidationQueryHandlerDecorator<,>), typeof(AuthorizationQueryHandlerDecorator<,>), typeof(SerializedQueryHandlerDecorator<,>));
         services.AddDomainEventHandlers(assembly);
 
         return services;
@@ -43,7 +45,7 @@ public static class DependencyInjection
         return services;
     }
 
-    private static void AddHandlers(this IServiceCollection services, Assembly assembly, Type handlerInterface, Type validation, Type authorization)
+    private static void AddHandlers(this IServiceCollection services, Assembly assembly, Type handlerInterface, Type validation, Type authorization, Type serialization)
     {
         var registrations = assembly.GetTypes()
             .Where(t => t is { IsAbstract: false, IsInterface: false, IsGenericTypeDefinition: false })
@@ -56,10 +58,12 @@ public static class DependencyInjection
             services.AddScoped(implementation);
             var closedValidation = validation.MakeGenericType(service.GetGenericArguments());
             var closedAuthorization = authorization.MakeGenericType(service.GetGenericArguments());
+            var closedSerialization = serialization.MakeGenericType(service.GetGenericArguments());
             services.AddScoped(service, sp =>
             {
                 var validated = ActivatorUtilities.CreateInstance(sp, closedValidation, sp.GetRequiredService(implementation));
-                return ActivatorUtilities.CreateInstance(sp, closedAuthorization, validated);
+                var authorized = ActivatorUtilities.CreateInstance(sp, closedAuthorization, validated);
+                return ActivatorUtilities.CreateInstance(sp, closedSerialization, authorized);
             });
         }
     }

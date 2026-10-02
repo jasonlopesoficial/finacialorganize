@@ -35,7 +35,9 @@ public static class TestAccounts
         if (withWorkspace)
         {
             var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
-            db.Add(Workspace.Create("Finanças pessoais", WorkspaceType.Individual, user.Id, user.FullName, DateTimeOffset.UtcNow).Value);
+            var workspace = Workspace.Create("Finanças pessoais", WorkspaceType.Individual, user.Id, user.FullName, DateTimeOffset.UtcNow).Value;
+            db.Add(workspace);
+            db.Add(TestWorkspaces.TrialFor(workspace.Id, user.Id));
             await db.SaveChangesAsync();
         }
 

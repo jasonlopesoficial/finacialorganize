@@ -362,3 +362,25 @@ select {
   background: var(--color-surface);
   color: var(--color-text);
 }
+
+/* ---------- Aviso de assinatura (topo do app) ---------- */
+.subscription-banner {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: var(--space-2);
+  padding: var(--space-3) var(--space-4);
+  font-size: var(--font-size-sm);
+  background: color-mix(in srgb, var(--color-info) 10%, var(--color-surface));
+  border-bottom: 1px solid var(--color-border);
+}
+
+.subscription-banner--alert {
+  background: color-mix(in srgb, var(--color-negative) 10%, var(--color-surface));
+  color: var(--color-text);
+  font-weight: var(--font-weight-strong);
+}
+
+.benefit-list li {
+  padding: var(--space-2) 0;
+}

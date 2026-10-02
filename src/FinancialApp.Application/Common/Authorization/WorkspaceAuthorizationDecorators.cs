@@ -15,8 +15,12 @@ internal sealed class WorkspaceAuthorization(
     ITenantContext tenant,
     ICurrentUser currentUser,
     IWorkspaceDirectory directory,
-    CurrentMembership membership)
+    CurrentMembership membership,
+    FinancialApp.Application.Billing.ISubscriptionAccessReader subscriptions)
 {
+    public static readonly Error SubscriptionReadOnly = Error.Forbidden("Subscription.ReadOnly", "A assinatura está suspensa: o espaço está em modo somente leitura até a regularização do pagamento.");
+    public static readonly Error SubscriptionRequired = Error.Forbidden("Subscription.Required", "É preciso uma assinatura ativa para usar este espaço.");
+
     public static readonly Error NoWorkspace = Error.Forbidden("Workspace.NotSelected", "Nenhum espaço financeiro selecionado.");
     public static readonly Error NotMember = Error.Forbidden("Workspace.AccessDenied", "Você não tem acesso a este espaço financeiro.");
     public static readonly Error MissingPermission = Error.Forbidden("Workspace.PermissionDenied", "Seu papel neste espaço não permite esta ação.");
@@ -43,7 +47,19 @@ internal sealed class WorkspaceAuthorization(
         }
 
         membership.Role = role;
-        return RolePermissions.Allows(role.Value, permission.Value) ? null : MissingPermission;
+        if (!RolePermissions.Allows(role.Value, permission.Value))
+        {
+            return MissingPermission;
+        }
+
+        // Estado real da assinatura vem do banco (webhooks/jobs), nunca do front-end.
+        var access = await subscriptions.GetAccessAsync(cancellationToken);
+        if (SubscriptionPermissions.Allows(access, permission.Value))
+        {
+            return null;
+        }
+
+        return access == FinancialApp.Domain.Billing.SubscriptionAccess.ReadOnly ? SubscriptionReadOnly : SubscriptionRequired;
     }
 }
 

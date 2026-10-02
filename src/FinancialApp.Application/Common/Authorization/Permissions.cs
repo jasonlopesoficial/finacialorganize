@@ -8,6 +8,8 @@ namespace FinancialApp.Application.Common.Authorization;
 /// </summary>
 public enum Permission
 {
+    /// <summary>Ver o estado da assinatura (todos os papéis, em qualquer estado da assinatura).</summary>
+    SubscriptionView,
     WorkspaceView,
     TransactionsWrite,
     TransactionsDelete,
@@ -39,6 +41,7 @@ public static class RolePermissions
         [WorkspaceRole.Admin] = [.. Enum.GetValues<Permission>().Except([Permission.AdminsManage, Permission.BillingManage, Permission.WorkspaceDelete])],
         [WorkspaceRole.Member] =
         [
+            Permission.SubscriptionView,
             Permission.WorkspaceView,
             Permission.TransactionsWrite,
             Permission.TransactionsDelete,
@@ -48,10 +51,29 @@ public static class RolePermissions
             Permission.GoalsContribute,
             Permission.ImportsRun,
         ],
-        [WorkspaceRole.Viewer] = [Permission.WorkspaceView, Permission.SimulationsRun],
+        [WorkspaceRole.Viewer] = [Permission.SubscriptionView, Permission.WorkspaceView, Permission.SimulationsRun],
     };
 
     public static bool Allows(WorkspaceRole role, Permission permission) => Matrix[role].Contains(permission);
+}
+
+/// <summary>
+/// O que cada nível de acesso da assinatura permite (docs/13 §5). Suspensa: só leitura, exportação e regularização.
+/// Expirada ou sem assinatura: só assinatura e exportação (LGPD).
+/// </summary>
+public static class SubscriptionPermissions
+{
+    private static readonly HashSet<Permission> AlwaysAllowed = [Permission.SubscriptionView, Permission.BillingManage, Permission.DataExport];
+
+    private static readonly HashSet<Permission> ReadOnlyAllowed =
+        [.. AlwaysAllowed, Permission.WorkspaceView, Permission.SimulationsRun, Permission.AuditView, Permission.MembersManage, Permission.AdminsManage, Permission.SettingsManage];
+
+    public static bool Allows(FinancialApp.Domain.Billing.SubscriptionAccess access, Permission permission) => access switch
+    {
+        FinancialApp.Domain.Billing.SubscriptionAccess.Full => true,
+        FinancialApp.Domain.Billing.SubscriptionAccess.ReadOnly => ReadOnlyAllowed.Contains(permission),
+        _ => AlwaysAllowed.Contains(permission),
+    };
 }
 
 /// <summary>Declara que o caso de uso roda no workspace atual e exige a permissão informada.</summary>

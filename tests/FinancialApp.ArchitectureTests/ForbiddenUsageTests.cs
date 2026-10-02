@@ -14,7 +14,11 @@ public sealed class ForbiddenUsageTests
     /// Tipos autorizados a chamar <c>IgnoreQueryFilters</c>. <c>WorkspaceDirectory</c> é o único que ignora o filtro de
     /// tenant (consultas por natureza entre workspaces, sempre restritas ao usuário ou ao token).
     /// </summary>
-    private static readonly HashSet<string> IgnoreQueryFiltersAllowlist = ["FinancialApp.Infrastructure.Tenancy.WorkspaceDirectory"];
+    private static readonly HashSet<string> IgnoreQueryFiltersAllowlist =
+    [
+        "FinancialApp.Infrastructure.Tenancy.WorkspaceDirectory",
+        "FinancialApp.Infrastructure.Billing.BillingDirectory",
+    ];
 
     [Fact]
     public void System_clock_is_never_read_directly()
