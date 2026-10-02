@@ -3,10 +3,12 @@
   <ItemGroup>
     <ProjectReference Include="..\..\src\FinancialApp.Domain\FinancialApp.Domain.csproj" />
     <ProjectReference Include="..\..\src\FinancialApp.Application\FinancialApp.Application.csproj" />
+    <ProjectReference Include="..\..\src\FinancialApp.Web\FinancialApp.Web.csproj" />
   </ItemGroup>
 
   <ItemGroup>
     <PackageReference Include="NSubstitute" />
+    <PackageReference Include="bunit" />
     <PackageReference Include="Microsoft.Extensions.DependencyInjection" />
   </ItemGroup>
 

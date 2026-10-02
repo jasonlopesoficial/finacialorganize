@@ -1,0 +1,12 @@
+.money {
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.money--positive {
+  color: var(--color-positive);
+}
+
+.money--negative {
+  color: var(--color-negative);
+}

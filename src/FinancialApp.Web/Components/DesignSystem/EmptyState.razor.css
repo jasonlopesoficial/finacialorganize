@@ -1,0 +1,13 @@
+.empty-state {
+  padding: var(--space-8) var(--space-6);
+  background: var(--color-surface);
+  border: 1px dashed var(--color-border);
+  border-radius: var(--radius-card);
+  text-align: center;
+}
+
+.empty-state p {
+  max-width: 36rem;
+  margin: 0 auto var(--space-4);
+  color: var(--color-text-muted);
+}

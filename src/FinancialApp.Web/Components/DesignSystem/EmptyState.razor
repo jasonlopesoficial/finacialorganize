@@ -1,0 +1,25 @@
+@*
+    Estado vazio com orientação: o usuário nunca vê uma tela vazia sem saber o próximo passo (Prompt §61).
+    Sempre: o que é esta área, por que está vazia e uma ação principal.
+*@
+<section class="empty-state" aria-labelledby="@_titleId">
+    <h2 id="@_titleId">@Title</h2>
+    <p>@Description</p>
+    @if (Action is not null)
+    {
+        <div class="empty-state__action">@Action</div>
+    }
+</section>
+
+@code {
+    private readonly string _titleId = $"empty-{Guid.NewGuid():N}";
+
+    [Parameter, EditorRequired]
+    public string Title { get; set; } = string.Empty;
+
+    [Parameter, EditorRequired]
+    public string Description { get; set; } = string.Empty;
+
+    [Parameter]
+    public RenderFragment? Action { get; set; }
+}

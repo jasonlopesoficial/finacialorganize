@@ -1,0 +1,31 @@
+@*
+    Exibe valor monetário em pt-BR (ex.: "R$ 1.234,56"). Valores negativos usam sinal de menos explícito
+    além da cor, para não depender só de cor (WCAG 1.4.1). Algarismos tabulares alinham colunas.
+*@
+<span class="money @ToneClass" data-testid="money">@Formatted</span>
+
+@code {
+    [Parameter, EditorRequired]
+    public decimal Value { get; set; }
+
+    /// <summary>Código ISO 4217. Apenas BRL é exibido com símbolo no MVP.</summary>
+    [Parameter]
+    public string Currency { get; set; } = "BRL";
+
+    /// <summary>Colore positivo/negativo (receitas × despesas). Desligado por padrão: saldo não é "bom" ou "ruim".</summary>
+    [Parameter]
+    public bool ShowTone { get; set; }
+
+    /// <summary>Prefixa "+" em valores positivos (útil em variações).</summary>
+    [Parameter]
+    public bool ShowPlusSign { get; set; }
+
+    private string Formatted => MoneyFormatter.Format(Value, Currency, ShowPlusSign);
+
+    private string ToneClass => !ShowTone ? string.Empty : Value switch
+    {
+        > 0m => "money--positive",
+        < 0m => "money--negative",
+        _ => string.Empty,
+    };
+}

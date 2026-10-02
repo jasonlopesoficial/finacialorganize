@@ -1,0 +1,67 @@
+/*
+ * Design tokens (docs/03-user-journeys.md, "Design System"). Fonte única de cores, tipografia e espaçamento.
+ * Componentes usam somente var(--…); nunca valores literais. Contraste alvo: WCAG 2.2 AA.
+ */
+:root {
+  color-scheme: light;
+
+  /* Cores */
+  --color-primary: #1f5e5b;
+  --color-primary-contrast: #ffffff;
+  --color-surface: #ffffff;
+  --color-background: #f5f7f6;
+  --color-border: #dde3e1;
+  --color-text: #1a2422;
+  --color-text-muted: #55625f;
+  --color-positive: #2e7d4f;
+  --color-negative: #b3412e;
+  --color-warning: #9a6700;
+  --color-info: #2f5d9a;
+  --color-focus: #2f5d9a;
+
+  /* Tipografia */
+  --font-family: "Segoe UI", system-ui, -apple-system, "Helvetica Neue", Arial, sans-serif;
+  --font-size-xs: 0.75rem;
+  --font-size-sm: 0.875rem;
+  --font-size-md: 1rem;
+  --font-size-lg: 1.25rem;
+  --font-size-xl: 1.5rem;
+  --font-size-2xl: 2rem;
+  --font-size-3xl: 2.5rem;
+  --font-weight-regular: 400;
+  --font-weight-strong: 600;
+
+  /* Espaçamento (escala de 4 px) */
+  --space-1: 0.25rem;
+  --space-2: 0.5rem;
+  --space-3: 0.75rem;
+  --space-4: 1rem;
+  --space-6: 1.5rem;
+  --space-8: 2rem;
+  --space-12: 3rem;
+  --space-16: 4rem;
+
+  /* Forma e elevação */
+  --radius-card: 8px;
+  --radius-input: 6px;
+  --shadow-1: 0 1px 2px rgb(16 24 22 / 8%);
+  --shadow-2: 0 4px 12px rgb(16 24 22 / 10%);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    color-scheme: dark;
+    --color-primary: #5fb3ac;
+    --color-primary-contrast: #0e1514;
+    --color-surface: #16201f;
+    --color-background: #0e1514;
+    --color-border: #2a3634;
+    --color-text: #e6edeb;
+    --color-text-muted: #9aa8a5;
+    --color-positive: #6cc292;
+    --color-negative: #f08a75;
+    --color-warning: #e3b341;
+    --color-info: #7fa8e0;
+    --color-focus: #7fa8e0;
+  }
+}

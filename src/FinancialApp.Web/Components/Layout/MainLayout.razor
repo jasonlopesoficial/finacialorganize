@@ -1,23 +1,48 @@
-﻿@inherits LayoutComponentBase
+@inherits LayoutComponentBase
 
-<div class="page">
-    <div class="sidebar">
-        <NavMenu />
-    </div>
+<a class="skip-link" href="#main-content">Pular para o conteúdo</a>
 
-    <main>
-        <div class="top-row px-4">
-            <a href="https://learn.microsoft.com/aspnet/core/" target="_blank">About</a>
-        </div>
+@*
+    Menu sobreposto (Over) e deslocamento do conteúdo controlado por CSS próprio (.app-main--shifted, ≥ 1024px):
+    comportamento determinístico e independente do modo Push do componente. Largura casa com o CSS.
+*@
+<SfSidebar Width="240px"
+           Type="SidebarType.Over"
+           @bind-IsOpen="_sidebarOpen"
+           MediaQuery="(min-width: 1024px)"
+           class="app-sidebar">
+    <ChildContent>
+        <nav class="app-nav" aria-label="Navegação principal">
+            <div class="app-brand">FinancialApp</div>
+            <ul>
+                <li><NavLink href="" Match="NavLinkMatch.All">Início</NavLink></li>
+            </ul>
+        </nav>
+    </ChildContent>
+</SfSidebar>
 
-        <article class="content px-4">
+@* O SfSidebar grava margem inline no elemento irmão; o contêiner externo absorve isso e o interno recebe o deslocamento. *@
+<div class="app-main-host">
+    <div class="app-main @(_sidebarOpen ? "app-main--shifted" : null)">
+        <header class="app-header">
+            <SfButton CssClass="e-flat app-menu-toggle" IconCss="e-icons e-menu" OnClick="ToggleSidebar"
+                      aria-label="Abrir ou fechar o menu" aria-expanded="@(_sidebarOpen ? "true" : "false")" />
+        </header>
+
+        <main id="main-content" class="app-content" tabindex="-1">
             @Body
-        </article>
-    </main>
+        </main>
+    </div>
 </div>
 
-<div id="blazor-error-ui" data-nosnippet>
-    An unhandled error has occurred.
-    <a href="." class="reload">Reload</a>
-    <span class="dismiss">🗙</span>
+<div id="blazor-error-ui" role="alert" data-nosnippet>
+    Ocorreu um erro inesperado.
+    <a href="." class="reload">Recarregar</a>
+    <span class="dismiss" aria-label="Fechar">×</span>
 </div>
+
+@code {
+    private bool _sidebarOpen = true;
+
+    private void ToggleSidebar() => _sidebarOpen = !_sidebarOpen;
+}
