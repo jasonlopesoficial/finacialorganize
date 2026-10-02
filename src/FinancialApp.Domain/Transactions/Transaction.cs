@@ -93,6 +93,13 @@ public sealed class Transaction : AggregateRoot, IWorkspaceOwned, IAuditable, IS
 
     public int? InstallmentNumber { get; private set; }
 
+    /// <summary>Ocorrência de uma recorrência (BR-TXN-018): regra, data prevista e se foi editada à parte (BR-REC-006).</summary>
+    public Guid? RecurringTransactionId { get; private set; }
+
+    public DateOnly? OccurrenceDate { get; private set; }
+
+    public bool IsRecurrenceException { get; private set; }
+
     public TransferDirection? TransferDirection { get; private set; }
 
     /// <summary>Membro a quem a movimentação pertence (BR-TXN-014); relatórios por membro usam este campo.</summary>
@@ -261,6 +268,47 @@ public sealed class Transaction : AggregateRoot, IWorkspaceOwned, IAuditable, IS
         };
         var applied = transaction.ApplyCommon(description, amount, purchaseDate, competenceDate, notes);
         return applied.IsFailure ? applied.Error : transaction;
+    }
+
+    /// <summary>
+    /// Ocorrência materializada de uma recorrência em conta: pendente, com data = data prevista (BR-REC-003).
+    /// </summary>
+    public static Result<Transaction> CreateOccurrence(
+        Guid workspaceId,
+        Guid recurringId,
+        DateOnly occurrenceDate,
+        TransactionType type,
+        string description,
+        decimal amount,
+        Guid accountId,
+        Guid categoryId,
+        Guid? responsibleMemberId)
+    {
+        var created = CreateEntry(workspaceId, type, description, amount, occurrenceDate, null, TransactionStatus.Pending, accountId, categoryId, responsibleMemberId, null, TransactionSource.Recurring);
+        if (created.IsSuccess)
+        {
+            created.Value.RecurringTransactionId = Guard.NotEmpty(recurringId);
+            created.Value.OccurrenceDate = occurrenceDate;
+        }
+
+        return created;
+    }
+
+    /// <summary>Liga uma compra no cartão gerada por recorrência (ex.: assinatura de streaming) à regra.</summary>
+    public void LinkToRecurrence(Guid recurringId, DateOnly occurrenceDate)
+    {
+        RecurringTransactionId = Guard.NotEmpty(recurringId);
+        OccurrenceDate = occurrenceDate;
+        Source = TransactionSource.Recurring;
+    }
+
+    /// <summary>BR-REC-006: editada "somente esta": a regra não a altera mais.</summary>
+    public void MarkRecurrenceException()
+    {
+        if (RecurringTransactionId is not null)
+        {
+            IsRecurrenceException = true;
+        }
     }
 
     /// <summary>

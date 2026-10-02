@@ -298,6 +298,29 @@ public sealed class TransactionTests(PostgresFixture db) : IAsyncLifetime
     }
 
     [Fact]
+    public async Task Long_lived_scope_sees_changes_made_elsewhere_and_failed_commands_leave_nothing_behind()
+    {
+        // Simula um circuito Blazor: o mesmo escopo (e DbContext) atende vários comandos ao longo do tempo.
+        await using var circuit = Owner();
+        var id = (await Expense(circuit, "Mercado", 100m, _today, paid: false)).Value;
+        (await circuit.HandleAsync<UpdateTransactionCommand, Result>(new UpdateTransactionCommand(id, "Mercado", 110m, _today, _itau, _groceries))).IsSuccess.ShouldBeTrue();
+
+        await using (var other = Owner())
+        {
+            (await other.HandleAsync<UpdateTransactionCommand, Result>(new UpdateTransactionCommand(id, "Mercado do bairro", 120m, _today, _itau, _groceries))).IsSuccess.ShouldBeTrue();
+        }
+
+        (await circuit.HandleAsync<UpdateTransactionCommand, Result>(new UpdateTransactionCommand(id, "Mercado", 130m, _today, _itau, _groceries))).IsSuccess.ShouldBeTrue("sem dados velhos rastreados no escopo");
+
+        // Comando que falha depois de mexer em memória não pode ter a mudança gravada pelo próximo.
+        (await circuit.HandleAsync<UpdateTransactionCommand, Result>(new UpdateTransactionCommand(id, "Inválido", 1m, _today, _itau, _salary))).IsFailure.ShouldBeTrue();
+        (await circuit.HandleAsync<PayTransactionCommand, Result>(new PayTransactionCommand(id))).IsSuccess.ShouldBeTrue();
+        var saved = (await QueryAsync(circuit, new GetTransactionQuery(id))).Value;
+        saved.Amount.ShouldBe(130m);
+        saved.Description.ShouldBe("Mercado");
+    }
+
+    [Fact]
     public async Task Api_creates_pays_and_hides_other_workspaces()
     {
         using var client = Client(_factory);

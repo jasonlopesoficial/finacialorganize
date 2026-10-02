@@ -18,6 +18,7 @@ public sealed class ForbiddenUsageTests
     [
         "FinancialApp.Infrastructure.Tenancy.WorkspaceDirectory",
         "FinancialApp.Infrastructure.Billing.BillingDirectory",
+        "FinancialApp.Infrastructure.Recurring.RecurringDirectory",
     ];
 
     [Fact]

@@ -247,6 +247,9 @@ public sealed class TransactionCommandHandlers(
             return updated.Error;
         }
 
+        // BR-REC-006: ocorrência editada "somente esta" deixa de seguir a regra.
+        transaction.MarkRecurrenceException();
+
         var tagged = await TagAsync(transaction, command.Tags, cancellationToken);
         if (tagged.IsFailure)
         {

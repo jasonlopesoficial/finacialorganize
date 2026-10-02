@@ -51,6 +51,11 @@ public static class JobsExtensions
         var recurringJobs = app.Services.GetRequiredService<IRecurringJobManager>();
         var schedule = new RecurringJobOptions { TimeZone = TimeZoneInfo.FindSystemTimeZoneById(options.TimeZone) };
         recurringJobs.AddOrUpdate<OutboxCleanupJob>(OutboxCleanupJob.RecurringJobId, job => job.RunAsync(CancellationToken.None), OutboxCleanupJob.Cron, schedule);
+        recurringJobs.AddOrUpdate<FinancialApp.Infrastructure.Jobs.Recurring.RecurringMaterializationJob>(
+            FinancialApp.Infrastructure.Jobs.Recurring.RecurringMaterializationJob.RecurringJobId,
+            job => job.RunAsync(CancellationToken.None),
+            FinancialApp.Infrastructure.Jobs.Recurring.RecurringMaterializationJob.Cron,
+            schedule);
         recurringJobs.AddOrUpdate<SubscriptionDailyCheckJob>(
             SubscriptionDailyCheckJob.RecurringJobId,
             job => job.RunAsync(CancellationToken.None),

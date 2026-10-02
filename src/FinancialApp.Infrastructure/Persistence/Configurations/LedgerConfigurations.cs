@@ -107,6 +107,7 @@ internal sealed class TransactionConfiguration : IEntityTypeConfiguration<Financ
             t.HasCheckConstraint("ck_transactions_card_has_invoice", "credit_card_id IS NULL OR credit_card_invoice_id IS NOT NULL");
             t.HasCheckConstraint("ck_transactions_installment_pair", "(installment_plan_id IS NULL) = (installment_number IS NULL)");
             t.HasCheckConstraint("ck_transactions_installment_number", "installment_number IS NULL OR installment_number >= 1");
+            t.HasCheckConstraint("ck_transactions_recurrence_pair", "(recurring_transaction_id IS NULL) = (occurrence_date IS NULL)");
         });
         builder.HasKey(x => x.Id);
         builder.HasAlternateKey(x => new { x.WorkspaceId, x.Id });
@@ -151,6 +152,10 @@ internal sealed class TransactionConfiguration : IEntityTypeConfiguration<Financ
             .HasPrincipalKey(p => new { p.WorkspaceId, p.Id })
             .OnDelete(DeleteBehavior.Restrict);
         builder.Property(x => x.InstallmentNumber).HasColumnType("smallint");
+        builder.HasOne<FinancialApp.Domain.Recurring.RecurringTransaction>().WithMany()
+            .HasForeignKey(x => new { x.WorkspaceId, x.RecurringTransactionId })
+            .HasPrincipalKey(r => new { r.WorkspaceId, r.Id })
+            .OnDelete(DeleteBehavior.Restrict);
 
         builder.HasMany(x => x.Tags).WithOne()
             .HasForeignKey(l => new { l.WorkspaceId, l.TransactionId })
@@ -167,6 +172,9 @@ internal sealed class TransactionConfiguration : IEntityTypeConfiguration<Financ
         builder.HasIndex(x => new { x.WorkspaceId, x.CreditCardInvoiceId }).HasFilter("NOT is_deleted").HasDatabaseName("ix_transactions_invoice");
         builder.HasIndex(x => new { x.WorkspaceId, x.CreditCardId }).HasFilter("NOT is_deleted AND status <> 'Canceled'").HasDatabaseName("ix_transactions_card_limit");
         builder.HasIndex(x => new { x.InstallmentPlanId, x.InstallmentNumber }).IsUnique().HasFilter("installment_plan_id IS NOT NULL AND NOT is_deleted").HasDatabaseName("ux_transactions_installment");
+
+        // BR-REC-004: idempotência da materialização.
+        builder.HasIndex(x => new { x.RecurringTransactionId, x.OccurrenceDate }).IsUnique().HasFilter("recurring_transaction_id IS NOT NULL AND NOT is_deleted").HasDatabaseName("ux_transactions_occurrence");
     }
 }
 

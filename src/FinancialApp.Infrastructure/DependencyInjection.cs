@@ -50,9 +50,12 @@ public static class DependencyInjection
         services.AddOptions<FinancialApp.Infrastructure.Jobs.Billing.BillingOptions>()
             .Bind(configuration.GetSection(FinancialApp.Infrastructure.Jobs.Billing.BillingOptions.SectionName));
         services.AddScoped<FinancialApp.Infrastructure.Jobs.Billing.SubscriptionDailyCheckJob>();
+        services.AddScoped<FinancialApp.Application.Recurring.IRecurringDirectory, FinancialApp.Infrastructure.Recurring.RecurringDirectory>();
+        services.AddScoped<FinancialApp.Infrastructure.Jobs.Recurring.RecurringMaterializationJob>();
         services.AddOptions<OutboxOptions>().Bind(configuration.GetSection(OutboxOptions.SectionName));
 
         services.AddScoped<IAppDbContext>(sp => sp.GetRequiredService<AppDbContext>());
+        services.AddScoped<FinancialApp.Application.Common.Messaging.IUnitOfWorkReset>(sp => sp.GetRequiredService<AppDbContext>());
         services.AddOptions<FinancialApp.Application.Privacy.LegalDocumentsOptions>()
             .Bind(configuration.GetSection(FinancialApp.Application.Privacy.LegalDocumentsOptions.SectionName));
 

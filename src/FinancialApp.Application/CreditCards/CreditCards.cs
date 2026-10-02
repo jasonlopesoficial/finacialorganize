@@ -461,6 +461,8 @@ public sealed class CardPurchaseHandlers(
             return updated.Error;
         }
 
+        transaction.MarkRecurrenceException();
+
         if (command.Tags is not null)
         {
             var tags = await support.ResolveTagsAsync(command.Tags, cancellationToken);

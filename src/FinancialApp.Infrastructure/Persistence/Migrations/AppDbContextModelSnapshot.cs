@@ -998,6 +998,181 @@ namespace FinancialApp.Infrastructure.Persistence.Migrations
                         });
                 });
 
+            modelBuilder.Entity("FinancialApp.Domain.Recurring.RecurringTransaction", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<Guid?>("AccountId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("account_id");
+
+                    b.Property<Guid>("CategoryId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("category_id");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<Guid?>("CreatedByUserId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("created_by_user_id");
+
+                    b.Property<Guid?>("CreditCardId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("credit_card_id");
+
+                    b.Property<string>("CustomUnit")
+                        .HasMaxLength(10)
+                        .HasColumnType("character varying(10)")
+                        .HasColumnName("custom_unit");
+
+                    b.Property<DateTimeOffset?>("DeletedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("deleted_at");
+
+                    b.Property<string>("Description")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("description");
+
+                    b.Property<DateOnly?>("EndDate")
+                        .HasColumnType("date")
+                        .HasColumnName("end_date");
+
+                    b.Property<string>("Frequency")
+                        .IsRequired()
+                        .HasMaxLength(10)
+                        .HasColumnType("character varying(10)")
+                        .HasColumnName("frequency");
+
+                    b.Property<short>("Interval")
+                        .HasColumnType("smallint")
+                        .HasColumnName("interval");
+
+                    b.Property<bool>("IsDeleted")
+                        .HasColumnType("boolean")
+                        .HasColumnName("is_deleted");
+
+                    b.Property<bool>("IsEstimatedAmount")
+                        .HasColumnType("boolean")
+                        .HasColumnName("is_estimated_amount");
+
+                    b.Property<DateOnly?>("MaterializedUntil")
+                        .HasColumnType("date")
+                        .HasColumnName("materialized_until");
+
+                    b.Property<short?>("MaxOccurrences")
+                        .HasColumnType("smallint")
+                        .HasColumnName("max_occurrences");
+
+                    b.Property<Guid?>("ResponsibleMemberId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("responsible_member_id");
+
+                    b.Property<uint>("RowVersion")
+                        .IsConcurrencyToken()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("xid")
+                        .HasColumnName("xmin");
+
+                    b.Property<DateOnly>("StartDate")
+                        .HasColumnType("date")
+                        .HasColumnName("start_date");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(10)
+                        .HasColumnType("character varying(10)")
+                        .HasColumnName("status");
+
+                    b.Property<string>("Type")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("type");
+
+                    b.Property<DateTimeOffset?>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at");
+
+                    b.Property<Guid?>("UpdatedByUserId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("updated_by_user_id");
+
+                    b.Property<Guid>("WorkspaceId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("workspace_id");
+
+                    b.ComplexProperty(typeof(Dictionary<string, object>), "Amount", "FinancialApp.Domain.Recurring.RecurringTransaction.Amount#Money", b1 =>
+                        {
+                            b1.IsRequired();
+
+                            b1.Property<decimal>("Amount")
+                                .HasPrecision(19, 4)
+                                .HasColumnType("numeric(19,4)")
+                                .HasColumnName("amount");
+
+                            b1.Property<string>("Currency")
+                                .IsRequired()
+                                .HasMaxLength(3)
+                                .HasColumnType("character(3)")
+                                .HasColumnName("currency")
+                                .IsFixedLength();
+                        });
+
+                    b.HasKey("Id")
+                        .HasName("pk_recurring_transactions");
+
+                    b.HasAlternateKey("WorkspaceId", "Id")
+                        .HasName("ak_recurring_transactions_workspace_id_id");
+
+                    b.HasIndex("WorkspaceId")
+                        .HasDatabaseName("ix_recurring_transactions_workspace_id");
+
+                    b.HasIndex("Status", "MaterializedUntil")
+                        .HasDatabaseName("ix_recurring_transactions_status_materialized_until")
+                        .HasFilter("status = 'Active' AND NOT is_deleted");
+
+                    b.HasIndex("WorkspaceId", "AccountId")
+                        .HasDatabaseName("ix_recurring_transactions_workspace_id_account_id");
+
+                    b.HasIndex("WorkspaceId", "CategoryId")
+                        .HasDatabaseName("ix_recurring_transactions_workspace_id_category_id");
+
+                    b.HasIndex("WorkspaceId", "CreditCardId")
+                        .HasDatabaseName("ix_recurring_transactions_workspace_id_credit_card_id");
+
+                    b.HasIndex("WorkspaceId", "ResponsibleMemberId")
+                        .HasDatabaseName("ix_recurring_transactions_workspace_id_responsible_member_id");
+
+                    b.ToTable("recurring_transactions", "planning", t =>
+                        {
+                            t.HasCheckConstraint("ck_recurring_amount", "amount > 0");
+
+                            t.HasCheckConstraint("ck_recurring_custom_unit", "(frequency = 'Custom') = (custom_unit IS NOT NULL)");
+
+                            t.HasCheckConstraint("ck_recurring_end", "end_date IS NULL OR end_date >= start_date - 1");
+
+                            t.HasCheckConstraint("ck_recurring_end_xor_count", "end_date IS NULL OR max_occurrences IS NULL");
+
+                            t.HasCheckConstraint("ck_recurring_frequency", "frequency IN ('Weekly','Monthly','Quarterly','Yearly','Custom')");
+
+                            t.HasCheckConstraint("ck_recurring_interval", "interval BETWEEN 1 AND 365");
+
+                            t.HasCheckConstraint("ck_recurring_max", "max_occurrences IS NULL OR max_occurrences > 0");
+
+                            t.HasCheckConstraint("ck_recurring_source", "(account_id IS NULL) <> (credit_card_id IS NULL)");
+
+                            t.HasCheckConstraint("ck_recurring_status", "status IN ('Active','Paused','Ended')");
+
+                            t.HasCheckConstraint("ck_recurring_type", "type IN ('Income','Expense')");
+                        });
+                });
+
             modelBuilder.Entity("FinancialApp.Domain.Transactions.Tag", b =>
                 {
                     b.Property<Guid>("Id")
@@ -1112,10 +1287,22 @@ namespace FinancialApp.Infrastructure.Persistence.Migrations
                         .HasColumnType("boolean")
                         .HasColumnName("is_deleted");
 
+                    b.Property<bool>("IsRecurrenceException")
+                        .HasColumnType("boolean")
+                        .HasColumnName("is_recurrence_exception");
+
                     b.Property<string>("Notes")
                         .HasMaxLength(2000)
                         .HasColumnType("character varying(2000)")
                         .HasColumnName("notes");
+
+                    b.Property<DateOnly?>("OccurrenceDate")
+                        .HasColumnType("date")
+                        .HasColumnName("occurrence_date");
+
+                    b.Property<Guid?>("RecurringTransactionId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("recurring_transaction_id");
 
                     b.Property<Guid?>("ResponsibleMemberId")
                         .HasColumnType("uuid")
@@ -1197,6 +1384,11 @@ namespace FinancialApp.Infrastructure.Persistence.Migrations
                         .HasDatabaseName("ux_transactions_installment")
                         .HasFilter("installment_plan_id IS NOT NULL AND NOT is_deleted");
 
+                    b.HasIndex("RecurringTransactionId", "OccurrenceDate")
+                        .IsUnique()
+                        .HasDatabaseName("ux_transactions_occurrence")
+                        .HasFilter("recurring_transaction_id IS NOT NULL AND NOT is_deleted");
+
                     b.HasIndex("WorkspaceId", "CategoryId")
                         .HasDatabaseName("ix_transactions_workspace_id_category_id");
 
@@ -1214,6 +1406,9 @@ namespace FinancialApp.Infrastructure.Persistence.Migrations
 
                     b.HasIndex("WorkspaceId", "InstallmentPlanId")
                         .HasDatabaseName("ix_transactions_workspace_id_installment_plan_id");
+
+                    b.HasIndex("WorkspaceId", "RecurringTransactionId")
+                        .HasDatabaseName("ix_transactions_workspace_id_recurring_transaction_id");
 
                     b.HasIndex("WorkspaceId", "ResponsibleMemberId")
                         .HasDatabaseName("ix_transactions_workspace_id_responsible_member_id");
@@ -1243,6 +1438,8 @@ namespace FinancialApp.Infrastructure.Persistence.Migrations
                             t.HasCheckConstraint("ck_transactions_installment_number", "installment_number IS NULL OR installment_number >= 1");
 
                             t.HasCheckConstraint("ck_transactions_installment_pair", "(installment_plan_id IS NULL) = (installment_number IS NULL)");
+
+                            t.HasCheckConstraint("ck_transactions_recurrence_pair", "(recurring_transaction_id IS NULL) = (occurrence_date IS NULL)");
 
                             t.HasCheckConstraint("ck_transactions_shape", "(type = 'Income' AND account_id IS NOT NULL AND credit_card_id IS NULL AND transfer_group_id IS NULL) OR (type IN ('Expense','Refund') AND ((account_id IS NOT NULL) <> (credit_card_id IS NOT NULL)) AND transfer_group_id IS NULL) OR (type = 'Transfer' AND account_id IS NOT NULL AND credit_card_id IS NULL AND category_id IS NULL AND transfer_group_id IS NOT NULL AND transfer_direction IN ('Out','In')) OR (type = 'CardPayment' AND account_id IS NOT NULL AND credit_card_id IS NOT NULL AND credit_card_invoice_id IS NOT NULL AND category_id IS NULL)");
 
@@ -2229,6 +2426,45 @@ namespace FinancialApp.Infrastructure.Persistence.Migrations
                         .HasConstraintName("fk_consent_records_users_user_id");
                 });
 
+            modelBuilder.Entity("FinancialApp.Domain.Recurring.RecurringTransaction", b =>
+                {
+                    b.HasOne("FinancialApp.Domain.Workspaces.Workspace", null)
+                        .WithMany()
+                        .HasForeignKey("WorkspaceId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_recurring_transactions_workspace_workspace_id");
+
+                    b.HasOne("FinancialApp.Domain.Accounts.Account", null)
+                        .WithMany()
+                        .HasForeignKey("WorkspaceId", "AccountId")
+                        .HasPrincipalKey("WorkspaceId", "Id")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("fk_recurring_transactions_accounts_workspace_id_account_id");
+
+                    b.HasOne("FinancialApp.Domain.Categories.Category", null)
+                        .WithMany()
+                        .HasForeignKey("WorkspaceId", "CategoryId")
+                        .HasPrincipalKey("WorkspaceId", "Id")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_recurring_transactions_categories_workspace_id_category_id");
+
+                    b.HasOne("FinancialApp.Domain.CreditCards.CreditCard", null)
+                        .WithMany()
+                        .HasForeignKey("WorkspaceId", "CreditCardId")
+                        .HasPrincipalKey("WorkspaceId", "Id")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("fk_recurring_transactions_credit_cards_workspace_id_credit_car");
+
+                    b.HasOne("FinancialApp.Domain.Workspaces.WorkspaceMember", null)
+                        .WithMany()
+                        .HasForeignKey("WorkspaceId", "ResponsibleMemberId")
+                        .HasPrincipalKey("WorkspaceId", "Id")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("fk_recurring_transactions_workspace_member_workspace_id_respon");
+                });
+
             modelBuilder.Entity("FinancialApp.Domain.Transactions.Tag", b =>
                 {
                     b.HasOne("FinancialApp.Domain.Workspaces.Workspace", null)
@@ -2282,6 +2518,13 @@ namespace FinancialApp.Infrastructure.Persistence.Migrations
                         .HasPrincipalKey("WorkspaceId", "Id")
                         .OnDelete(DeleteBehavior.Restrict)
                         .HasConstraintName("fk_transactions_installment_plans_workspace_id_installment_pla");
+
+                    b.HasOne("FinancialApp.Domain.Recurring.RecurringTransaction", null)
+                        .WithMany()
+                        .HasForeignKey("WorkspaceId", "RecurringTransactionId")
+                        .HasPrincipalKey("WorkspaceId", "Id")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("fk_transactions_recurring_transactions_workspace_id_recurring_");
 
                     b.HasOne("FinancialApp.Domain.Workspaces.WorkspaceMember", null)
                         .WithMany()

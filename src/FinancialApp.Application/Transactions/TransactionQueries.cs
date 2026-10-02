@@ -56,7 +56,9 @@ public sealed record TransactionListItem(
     Guid? CreditCardId = null,
     string? CreditCardName = null,
     int? InstallmentNumber = null,
-    int? InstallmentCount = null);
+    int? InstallmentCount = null,
+    Guid? RecurringTransactionId = null,
+    DateOnly? OccurrenceDate = null);
 
 /// <param name="Income">Receitas do recorte (sem transferências, canceladas e ajustes de saldo).</param>
 /// <param name="Expense">Despesas do recorte (sem transferências, canceladas e ajustes de saldo).</param>
@@ -277,7 +279,9 @@ public sealed class TransactionQueryHandlers(IAppDbContext db, TransactionSuppor
                 t.CreditCardId,
                 t.CreditCardId is { } cid2 ? cards.GetValueOrDefault(cid2) : null,
                 t.InstallmentNumber,
-                t.InstallmentPlanId is { } pid2 ? plans.GetValueOrDefault(pid2) : null);
+                t.InstallmentPlanId is { } pid2 ? plans.GetValueOrDefault(pid2) : null,
+                t.RecurringTransactionId,
+                t.OccurrenceDate);
         })];
     }
 }

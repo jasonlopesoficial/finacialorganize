@@ -24,8 +24,11 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options, ITenant
         IdentityUserLogin<Guid>,
         IdentityRoleClaim<Guid>,
         IdentityUserToken<Guid>,
-        IdentityUserPasskey<Guid>>(options), IDataProtectionKeyContext, IAppDbContext
+        IdentityUserPasskey<Guid>>(options), IDataProtectionKeyContext, IAppDbContext, FinancialApp.Application.Common.Messaging.IUnitOfWorkReset
 {
+    /// <summary>Descarta entidades rastreadas (início de cada caso de uso; ver <c>ScopedExecutionGate</c>).</summary>
+    public void Reset() => ChangeTracker.Clear();
+
     public DbSet<OutboxMessage> OutboxMessages => Set<OutboxMessage>();
 
     public DbSet<AuditLog> AuditLogs => Set<AuditLog>();
