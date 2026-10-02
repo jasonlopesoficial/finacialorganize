@@ -10,8 +10,27 @@
 @inject UserManager<ApplicationUser> UserManager
 @inject WorkspaceSelector Selector
 @inject IdentityRedirectManager RedirectManager
+@inject IWorkspaceDirectory Directory
+@inject ICommandHandler<AcceptInvitationCommand, Result<Guid>> AcceptInvitation
+@inject TimeProvider Clock
 
 <PageTitle>Como você quer organizar? · FinancialApp</PageTitle>
+
+@if (_invitations.Count > 0)
+{
+    <section class="invitations" aria-labelledby="invitations-title">
+        <h2 id="invitations-title">Você tem convites</h2>
+        @foreach (var invitation in _invitations)
+        {
+            <form method="post" @formname="@($"accept-{invitation.InvitationId:N}")" @onsubmit="() => AcceptAsync(invitation.InvitationId)" class="invitation-item">
+                <AntiforgeryToken />
+                <span><strong>@invitation.WorkspaceName</strong></span>
+                <button type="submit" class="btn btn--primary">Aceitar</button>
+            </form>
+        }
+        <p class="field-hint">Ou crie seu próprio espaço abaixo.</p>
+    </section>
+}
 
 <h1>Como você quer organizar suas finanças?</h1>
 <p class="page-intro">Você pode mudar de individual para familiar depois.</p>
@@ -54,6 +73,7 @@
 
 @code {
     private StatusMessageContent? _error;
+    private IReadOnlyList<PendingInvitation> _invitations = [];
 
     [CascadingParameter]
     private HttpContext HttpContext { get; set; } = default!;
@@ -61,7 +81,29 @@
     [SupplyParameterFromForm]
     private InputModel Input { get; set; } = default!;
 
-    protected override void OnInitialized() => Input ??= new();
+    protected override async Task OnInitializedAsync()
+    {
+        Input ??= new();
+        var user = await UserManager.GetUserAsync(HttpContext.User);
+        if (user?.Email is not null && user.EmailConfirmed)
+        {
+            _invitations = await Directory.GetPendingInvitationsForEmailAsync(user.Email, Clock.GetUtcNow(), CancellationToken.None);
+        }
+    }
+
+    private async Task AcceptAsync(Guid invitationId)
+    {
+        var result = await AcceptInvitation.Handle(new AcceptInvitationCommand(invitationId), CancellationToken.None);
+        if (result.IsFailure)
+        {
+            _error = StatusMessageContent.Error(result.Error.Message);
+            return;
+        }
+
+        var user = await UserManager.GetUserAsync(HttpContext.User);
+        await Selector.RememberAsync(user!.Id, result.Value);
+        RedirectManager.RedirectTo(string.Empty);
+    }
 
     private async Task CreateAsync()
     {

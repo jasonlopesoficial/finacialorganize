@@ -29,6 +29,7 @@ public sealed class FinancialAppFactory(
         builder.UseEnvironment("Testing");
         builder.UseSetting("ConnectionStrings:Default", db.ConnectionString);
         builder.UseSetting("Jobs:Enabled", enableJobs ? "true" : "false");
+        builder.UseSetting("App:PublicBaseUrl", "https://localhost/");
         foreach (var (key, value) in settings ?? new Dictionary<string, string>())
         {
             builder.UseSetting(key, value);

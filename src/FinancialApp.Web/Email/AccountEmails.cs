@@ -71,6 +71,19 @@ public sealed partial class AccountEmails(EmailRenderer renderer, IEmailSender s
         [$"O e-mail de acesso da sua conta foi alterado para {newEmailMasked}."],
         Footnote: "Se não foi você, entre em contato com o suporte imediatamente."), ct);
 
+    public Task SendInvitationAsync(string to, string workspaceName, string inviterName, string url, CancellationToken ct) => SendAsync(to, new EmailContent(
+        $"{inviterName} convidou você para \"{workspaceName}\"",
+        "Organize as finanças da família junto, cada pessoa com o próprio login.",
+        $"Convite para \"{workspaceName}\"",
+        [
+            $"{inviterName} convidou você para participar do espaço financeiro \"{workspaceName}\".",
+            "Para aceitar, entre (ou crie sua conta) com este mesmo e-mail. Cada pessoa usa o próprio login; ninguém precisa compartilhar senha.",
+            "O convite vale por 7 dias.",
+        ],
+        "Ver convite",
+        url,
+        "Se você não esperava este convite, ignore esta mensagem."), ct);
+
     private async Task SendAsync(string to, EmailContent content, CancellationToken ct)
     {
         try

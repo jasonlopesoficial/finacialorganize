@@ -1,0 +1,213 @@
+@page "/workspace/membros"
+@using FinancialApp.Application.Common.Messaging
+@using FinancialApp.Application.Workspaces
+@using FinancialApp.Domain.Common
+@using FinancialApp.Domain.Workspaces
+@inject IQueryHandler<GetMembersQuery, Result<MembersOverview>> GetMembers
+@inject ICommandHandler<SendInvitationCommand, Result<Guid>> SendInvitation
+@inject ICommandHandler<ResendInvitationCommand, Result> ResendInvitation
+@inject ICommandHandler<RevokeInvitationCommand, Result> RevokeInvitation
+@inject ICommandHandler<ChangeMemberRoleCommand, Result> ChangeRole
+@inject ICommandHandler<RemoveMemberCommand, Result> RemoveMember
+
+<PageTitle>Membros · FinancialApp</PageTitle>
+
+@if (_overview is null)
+{
+    <LoadingSkeleton Label="Carregando membros…" />
+}
+else
+{
+    <PageHeader Title="Membros" Subtitle="@($"{_overview.WorkspaceName} · {_overview.Members.Count + _overview.PendingInvitations.Count} de {_overview.MaxMembers} vagas usadas")" />
+
+    @if (_message is not null)
+    {
+        <div class="status-message @(_message.IsError ? "status-message--error" : "status-message--success")" role="@(_message.IsError ? "alert" : "status")">
+            <strong>@(_message.IsError ? "Atenção:" : "Pronto:")</strong> @_message.Text
+        </div>
+    }
+
+    <section class="card" aria-labelledby="members-title">
+        <h2 id="members-title">Quem participa</h2>
+        <table class="data-table">
+            <thead>
+                <tr><th scope="col">Nome</th><th scope="col">Papel</th><th scope="col"><span class="visually-hidden">Ações</span></th></tr>
+            </thead>
+            <tbody>
+                @foreach (var member in _overview.Members)
+                {
+                    <tr>
+                        <td>@member.DisplayName @(member.IsMe ? "(você)" : null)</td>
+                        <td>
+                            @if (CanManage(member))
+                            {
+                                <label class="visually-hidden" for="role-@member.MemberId">Papel de @member.DisplayName</label>
+                                <select id="role-@member.MemberId" value="@member.Role" @onchange="e => ChangeRoleAsync(member, e.Value?.ToString())">
+                                    @foreach (var role in AssignableRoles)
+                                    {
+                                        <option value="@role">@RoleName(role)</option>
+                                    }
+                                </select>
+                            }
+                            else
+                            {
+                                @RoleName(member.Role)
+                            }
+                        </td>
+                        <td class="data-table__actions">
+                            @if (CanManage(member))
+                            {
+                                <button class="btn btn--small" @onclick="() => RemoveAsync(member)">Remover</button>
+                            }
+                        </td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </section>
+
+    @if (ManagesMembers)
+    {
+        @if (_overview.PendingInvitations.Count > 0)
+        {
+            <section class="card" aria-labelledby="pending-title">
+                <h2 id="pending-title">Convites pendentes</h2>
+                <ul class="plain-list">
+                    @foreach (var invitation in _overview.PendingInvitations)
+                    {
+                        <li class="row-between">
+                            <span>@invitation.Email · @RoleName(invitation.Role) · expira em @invitation.ExpiresAt.ToLocalTime().ToString("dd/MM")</span>
+                            <span class="row-actions">
+                                <button class="btn btn--small" @onclick="() => ResendAsync(invitation.InvitationId)">Reenviar</button>
+                                <button class="btn btn--small" @onclick="() => RevokeAsync(invitation.InvitationId)">Cancelar</button>
+                            </span>
+                        </li>
+                    }
+                </ul>
+            </section>
+        }
+
+        @if (_overview.Type == WorkspaceType.Family)
+        {
+            <section class="card" aria-labelledby="invite-title">
+                <h2 id="invite-title">Convidar pessoa</h2>
+                <p class="field-hint">Cada pessoa entra com o próprio login. Nunca compartilhe sua senha.</p>
+                <EditForm Model="_invite" OnValidSubmit="InviteAsync" class="form-stack" FormName="invite-member">
+                    <div class="form-field">
+                        <label for="invite-email">E-mail</label>
+                        <InputText id="invite-email" type="email" @bind-Value="_invite.Email" autocomplete="off" />
+                    </div>
+                    <div class="form-field">
+                        <label for="invite-role">Papel</label>
+                        <InputSelect id="invite-role" @bind-Value="_invite.Role">
+                            @foreach (var role in AssignableRoles)
+                            {
+                                <option value="@role">@RoleName(role)</option>
+                            }
+                        </InputSelect>
+                    </div>
+                    <div class="form-field">
+                        <label for="invite-relationship">Relação</label>
+                        <InputSelect id="invite-relationship" @bind-Value="_invite.Relationship">
+                            <option value="@MemberRelationship.Spouse">Cônjuge</option>
+                            <option value="@MemberRelationship.Partner">Companheiro(a)</option>
+                            <option value="@MemberRelationship.Adult">Adulto da família</option>
+                            <option value="@MemberRelationship.Other">Outra</option>
+                        </InputSelect>
+                    </div>
+                    <button type="submit" class="btn btn--primary" disabled="@_busy">Enviar convite</button>
+                </EditForm>
+            </section>
+        }
+        else
+        {
+            <EmptyState Title="Espaço individual" Description="Espaços individuais não têm convidados. Para organizar as finanças com a família, crie um espaço familiar." />
+        }
+    }
+}
+
+@code {
+    private static readonly WorkspaceRole[] AllInvitableRoles = [WorkspaceRole.Admin, WorkspaceRole.Member, WorkspaceRole.Viewer];
+
+    private MembersOverview? _overview;
+    private StatusMessageContent? _message;
+    private InviteModel _invite = new();
+    private bool _busy;
+
+    private bool ManagesMembers => _overview?.MyRole is WorkspaceRole.Owner or WorkspaceRole.Admin;
+
+    private IEnumerable<WorkspaceRole> AssignableRoles =>
+        _overview?.MyRole == WorkspaceRole.Owner ? AllInvitableRoles : AllInvitableRoles.Where(r => r != WorkspaceRole.Admin);
+
+    protected override Task OnInitializedAsync() => LoadAsync();
+
+    private async Task LoadAsync()
+    {
+        var result = await GetMembers.Handle(new GetMembersQuery(), CancellationToken.None);
+        if (result.IsSuccess)
+        {
+            _overview = result.Value;
+        }
+        else
+        {
+            _message = StatusMessageContent.Error(result.Error.Message);
+        }
+    }
+
+    private bool CanManage(MemberView member) =>
+        ManagesMembers && !member.IsMe && member.Role != WorkspaceRole.Owner
+        && (_overview!.MyRole == WorkspaceRole.Owner || member.Role != WorkspaceRole.Admin);
+
+    private async Task InviteAsync()
+    {
+        _busy = true;
+        var result = await SendInvitation.Handle(new SendInvitationCommand(_invite.Email, _invite.Role, _invite.Relationship), CancellationToken.None);
+        _busy = false;
+        await AfterAsync(result, $"Convite enviado para {_invite.Email}.");
+        if (result.IsSuccess)
+        {
+            _invite = new();
+        }
+    }
+
+    private async Task ResendAsync(Guid id) => await AfterAsync(await ResendInvitation.Handle(new ResendInvitationCommand(id), CancellationToken.None), "Convite reenviado com novo link.");
+
+    private async Task RevokeAsync(Guid id) => await AfterAsync(await RevokeInvitation.Handle(new RevokeInvitationCommand(id), CancellationToken.None), "Convite cancelado.");
+
+    private async Task ChangeRoleAsync(MemberView member, string? value)
+    {
+        if (Enum.TryParse<WorkspaceRole>(value, out var role) && role != member.Role)
+        {
+            await AfterAsync(await ChangeRole.Handle(new ChangeMemberRoleCommand(member.MemberId, role), CancellationToken.None), $"Papel de {member.DisplayName} alterado.");
+        }
+    }
+
+    private async Task RemoveAsync(MemberView member) =>
+        await AfterAsync(await RemoveMember.Handle(new RemoveMemberCommand(member.MemberId), CancellationToken.None), $"{member.DisplayName} foi removido(a). O que essa pessoa registrou continua no espaço.");
+
+    private async Task AfterAsync(Result result, string success)
+    {
+        _message = result.IsSuccess ? StatusMessageContent.Success(success) : StatusMessageContent.Error(ErrorText(result.Error));
+        await LoadAsync();
+    }
+
+    private static string ErrorText(Error error) =>
+        error is ValidationError validation ? string.Join(" ", validation.Errors.Select(e => e.Message)) : error.Message;
+
+    private static string RoleName(WorkspaceRole role) => role switch
+    {
+        WorkspaceRole.Owner => "Proprietário(a)",
+        WorkspaceRole.Admin => "Administrador(a)",
+        WorkspaceRole.Member => "Membro",
+        _ => "Visualizador(a)",
+    };
+
+    private sealed class InviteModel
+    {
+        public string Email { get; set; } = string.Empty;
+
+        public WorkspaceRole Role { get; set; } = WorkspaceRole.Member;
+
+        public MemberRelationship Relationship { get; set; } = MemberRelationship.Spouse;
+    }
+}

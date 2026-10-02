@@ -36,7 +36,11 @@
 
     <div class="form-field">
         <label for="email">E-mail</label>
-        <InputText id="email" type="email" @bind-Value="Input.Email" autocomplete="username" aria-required="true" />
+        <InputText id="email" type="email" @bind-Value="Input.Email" autocomplete="username" aria-required="true" readonly="@(InvitedEmail is not null)" />
+        @if (InvitedEmail is not null)
+        {
+            <span class="field-hint">E-mail do convite. Use este endereço para entrar no espaço da família.</span>
+        }
         <ValidationMessage For="() => Input.Email" />
     </div>
 
@@ -77,7 +81,20 @@
     [SupplyParameterFromForm]
     private InputModel Input { get; set; } = default!;
 
-    protected override void OnInitialized() => Input ??= new();
+    [SupplyParameterFromQuery(Name = "email")]
+    private string? InvitedEmail { get; set; }
+
+    protected override void OnInitialized()
+    {
+        Input ??= new();
+        if (InvitedEmail is not null && HttpMethods.IsGet(HttpContext.Request.Method))
+        {
+            Input.Email = InvitedEmail;
+        }
+    }
+
+    [CascadingParameter]
+    private HttpContext HttpContext { get; set; } = default!;
 
     private async Task RegisterUserAsync()
     {

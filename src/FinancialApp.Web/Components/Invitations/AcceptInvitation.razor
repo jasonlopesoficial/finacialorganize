@@ -1,0 +1,90 @@
+@page "/convite"
+@using FinancialApp.Application.Common.Messaging
+@using FinancialApp.Application.Workspaces
+@using FinancialApp.Domain.Common
+@using FinancialApp.Web.Tenancy
+@inject IWorkspaceDirectory Directory
+@inject ICommandHandler<AcceptInvitationByTokenCommand, Result<Guid>> Accept
+@inject WorkspaceSelector Selector
+@inject IdentityRedirectManager RedirectManager
+@inject TimeProvider Clock
+
+<PageTitle>Convite · FinancialApp</PageTitle>
+
+@if (_invitation is null || !_invitation.IsPendingAt(Clock.GetUtcNow()))
+{
+    <h1>Convite inválido</h1>
+    <p>Este convite não existe, já foi usado, foi cancelado ou expirou (validade de 7 dias). Peça um novo convite a quem enviou.</p>
+}
+else
+{
+    <h1>Você foi convidado</h1>
+    <p>Convite para participar de <strong>@_workspaceName</strong> como @RoleName(_invitation.Role).</p>
+
+    <StatusMessage Message="_error" />
+
+    @if (HttpContext.User.Identity?.IsAuthenticated == true)
+    {
+        <form method="post" @formname="accept-invitation" @onsubmit="AcceptAsync" class="form-stack">
+            <AntiforgeryToken />
+            <input type="hidden" name="token" value="@Token" />
+            <button type="submit" class="btn btn--primary btn--block">Aceitar convite</button>
+        </form>
+    }
+    else
+    {
+        <p class="field-hint">Para aceitar, entre ou crie sua conta com o e-mail <strong>@_invitation.Email</strong>.</p>
+        <div class="form-stack">
+            <a class="btn btn--primary btn--block" href="@($"Account/Login?returnUrl={Uri.EscapeDataString($"convite?token={Token}")}")">Já tenho conta: entrar</a>
+            <a class="btn btn--block" href="@($"Account/Register?email={Uri.EscapeDataString(_invitation.Email)}")">Criar minha conta</a>
+        </div>
+    }
+}
+
+@code {
+    private FinancialApp.Domain.Workspaces.Invitation? _invitation;
+    private string? _workspaceName;
+    private StatusMessageContent? _error;
+
+    [CascadingParameter]
+    private HttpContext HttpContext { get; set; } = default!;
+
+    [SupplyParameterFromQuery(Name = "token")]
+    private string? Token { get; set; }
+
+    protected override async Task OnInitializedAsync()
+    {
+        if (string.IsNullOrWhiteSpace(Token))
+        {
+            return;
+        }
+
+        _invitation = await Directory.FindInvitationByTokenHashAsync(InvitationTokens.Hash(Token.Trim()), CancellationToken.None);
+        if (_invitation is not null)
+        {
+            _workspaceName = await Directory.GetWorkspaceNameAsync(_invitation.WorkspaceId, CancellationToken.None);
+        }
+    }
+
+    private async Task AcceptAsync()
+    {
+        var result = await Accept.Handle(new AcceptInvitationByTokenCommand(Token ?? string.Empty), CancellationToken.None);
+        if (result.IsFailure)
+        {
+            _error = StatusMessageContent.Error(result.Error.Message);
+            return;
+        }
+
+        var userId = HttpContext.User.UserId()!.Value;
+        await Selector.RememberAsync(userId, result.Value);
+        RedirectManager.RedirectTo(string.Empty);
+    }
+
+    internal static string RoleName(FinancialApp.Domain.Workspaces.WorkspaceRole role) => role switch
+    {
+        FinancialApp.Domain.Workspaces.WorkspaceRole.Admin => "administrador(a)",
+        FinancialApp.Domain.Workspaces.WorkspaceRole.Member => "membro",
+        FinancialApp.Domain.Workspaces.WorkspaceRole.Viewer => "visualizador(a)",
+        _ => "proprietário(a)",
+    };
+}

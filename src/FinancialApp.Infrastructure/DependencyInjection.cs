@@ -31,7 +31,9 @@ public static class DependencyInjection
         services.TryAddScoped<ICurrentUser, SystemCurrentUser>();
         services.TryAddScoped<IRequestContext, EmptyRequestContext>();
         services.AddScoped<IAuditService, AuditService>();
+        services.AddScoped<IUserAccountReader, UserAccountReader>();
         services.AddScoped<FinancialApp.Application.Workspaces.IWorkspaceDirectory, WorkspaceDirectory>();
+        services.AddScoped<FinancialApp.Application.Workspaces.IWorkspaceScopeRunner, WorkspaceScopeRunner>();
         services.AddOptions<EmailOptions>().Bind(configuration.GetSection(EmailOptions.SectionName));
         services.TryAddScoped<IEmailSender, SmtpEmailSender>();
 

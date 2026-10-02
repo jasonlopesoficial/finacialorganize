@@ -38,6 +38,7 @@ builder.Services.AddScoped<TwoFactorService>();
 builder.Services.AddScoped<AccountSettingsService>();
 builder.Services.AddScoped<CurrentWorkspace>();
 builder.Services.AddScoped<WorkspaceSelector>();
+builder.Services.AddScoped<FinancialApp.Application.Workspaces.IInvitationNotifier, InvitationNotifier>();
 builder.Services.TryAddEnumerable(ServiceDescriptor.Scoped<CircuitHandler, TenantCircuitHandler>());
 builder.Services.AddScoped<FinancialApp.Web.Components.Account.IdentityRedirectManager>();
 

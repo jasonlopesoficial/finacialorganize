@@ -30,6 +30,10 @@ internal static class CrossCuttingConventions
 
             if (typeof(Entity).IsAssignableFrom(clrType))
             {
+                // Ids são Guid v7 gerados na aplicação. Sem ValueGeneratedNever, o EF trata entidades novas
+                // descobertas por navegação (ex.: membro adicionado ao Workspace) como existentes e emite UPDATE.
+                builder.Property(nameof(Entity.Id)).ValueGeneratedNever();
+
                 // Npgsql mapeia uint + IsRowVersion para a coluna de sistema xmin.
                 builder.Property<uint>(RowVersion).IsRowVersion();
             }

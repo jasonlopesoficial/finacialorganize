@@ -64,6 +64,12 @@ public static class AuditActions
     public const string AuthenticatorReset = "auth.2fa.authenticator-reset";
     public const string RecoveryCodeUsed = "auth.2fa.recovery-code-used";
     public const string ConsentAccepted = "privacy.consent.accepted";
+    public const string InvitationSent = "workspace.invitation.sent";
+    public const string InvitationResent = "workspace.invitation.resent";
+    public const string InvitationRevoked = "workspace.invitation.revoked";
+    public const string InvitationAccepted = "workspace.invitation.accepted";
+    public const string MemberRoleChanged = "workspace.member.role-changed";
+    public const string MemberRemoved = "workspace.member.removed";
 }
 
 /// <param name="Action">Ação estável (ver <see cref="AuditActions"/>).</param>
@@ -79,3 +85,11 @@ public sealed record AuditEntry(
     IReadOnlyDictionary<string, string>? Metadata = null,
     bool Succeeded = true,
     Guid? ActorUserId = null);
+
+public sealed record UserAccountInfo(Guid UserId, string Email, bool EmailConfirmed, string FullName);
+
+/// <summary>Leitura dos dados de conta necessários a casos de uso (sem expor o Identity à Application).</summary>
+public interface IUserAccountReader
+{
+    Task<UserAccountInfo?> GetAsync(Guid userId, CancellationToken cancellationToken);
+}
