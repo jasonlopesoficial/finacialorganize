@@ -1,4 +1,5 @@
 @page "/dividas"
+@using System.Globalization
 @using FinancialApp.Application.Accounts
 @using FinancialApp.Application.Common.Messaging
 @using FinancialApp.Application.Debts
@@ -94,104 +95,106 @@ else
 
     @if (_overview.Active.Count > 0)
     {
-        <section class="card cash-flow__section" aria-labelledby="active-title">
-            <h2 id="active-title">Em aberto</h2>
-            <div class="table-scroll">
-                <table class="data-table data-table--stack">
-                    <thead>
-                        <tr>
-                            <th scope="col">Credor</th>
-                            <th scope="col" class="numeric">Saldo</th>
-                            <th scope="col">Juros</th>
-                            <th scope="col" class="numeric">Parcela</th>
-                            <th scope="col">Próximo vencimento</th>
-                            <th scope="col">Situação</th>
-                            <th scope="col">Quitação prevista</th>
-                            <th scope="col"><span class="visually-hidden">Ações</span></th>
-                        </tr>
-                    </thead>
-                    <tbody>
-                        @foreach (var debt in _overview.Active)
+        <section class="debt-section" aria-labelledby="active-title">
+            <div class="panel-head section-head">
+                <h2 id="active-title">Em aberto</h2>
+                <span class="panel-head__hint">@_overview.Active.Count @(_overview.Active.Count == 1 ? "dívida" : "dívidas")</span>
+            </div>
+            <ul class="debt-grid">
+                @foreach (var debt in _overview.Active)
+                {
+                    <li class="card debt @(debt.IsDelinquent ? "debt--late" : null)">
+                        <div class="debt__head">
+                            <span class="debt__icon" aria-hidden="true"><Icon Name="debt" Size="22" /></span>
+                            <span class="debt__id">
+                                <a class="debt__name" href="@($"dividas/{debt.Id}")">@debt.Creditor</a>
+                                <span class="debt__type">@DebtTexts.ShortTypeName(debt.Type)</span>
+                            </span>
+                            @if (debt.IsDelinquent)
+                            {
+                                <span class="status-badge status-badge--alert">@(debt.DaysDelinquent == 1 ? "1 dia de atraso" : $"{debt.DaysDelinquent} dias de atraso")</span>
+                            }
+                            else
+                            {
+                                <span class="status-badge status-badge--ok">Em dia</span>
+                            }
+                        </div>
+
+                        <span class="debt__label">Saldo devedor@(debt.BalanceIsEstimated ? " (estimado)" : null)</span>
+                        <HeroAmount Value="debt.CurrentBalance" Class="debt__balance" />
+                        @if (PaidShare(debt) is { } paid)
                         {
-                            <tr>
-                                <td data-label="Credor">
-                                    <a href="@($"dividas/{debt.Id}")"><strong>@debt.Creditor</strong></a>
-                                    <br /><span class="field-hint">@DebtTexts.ShortTypeName(debt.Type)</span>
-                                </td>
-                                <td class="numeric nowrap" data-label="Saldo">
-                                    <MoneyText Value="debt.CurrentBalance" />
-                                    @if (debt.BalanceIsEstimated)
-                                    {
-                                        <br /><span class="field-hint" title="Pagamentos sem separação de juros: confira o saldo no extrato">estimado</span>
-                                    }
-                                </td>
-                                <td data-label="Juros">@DebtTexts.RateText(debt)</td>
-                                <td class="numeric nowrap" data-label="Parcela">
-                                    @if (debt.MonthlyPayment > 0m)
-                                    {
-                                        <MoneyText Value="debt.MonthlyPayment" />
-                                    }
-                                    else
-                                    {
-                                        <span>—</span>
-                                    }
-                                </td>
-                                <td class="nowrap" data-label="Próximo vencimento">@(debt.NextDueDate?.ToString("dd/MM/yyyy") ?? "—")</td>
-                                <td data-label="Situação">
-                                    @if (debt.IsDelinquent)
-                                    {
-                                        <span class="status-badge status-badge--alert">@(debt.DaysDelinquent == 1 ? "1 dia de atraso" : $"{debt.DaysDelinquent} dias de atraso")</span>
-                                    }
-                                    else
-                                    {
-                                        <span class="status-badge status-badge--ok">Em dia</span>
-                                    }
-                                    @if (debt.HasIncompleteData)
-                                    {
-                                        <br /><span class="status-badge status-badge--muted" title="Sem taxa ou sem parcela: as simulações usam premissas explícitas">Dados incompletos</span>
-                                    }
-                                </td>
-                                <td class="nowrap" data-label="Quitação prevista">
+                            <div class="debt__progress" role="img" aria-label="@($"{paid:0}% do valor original já pago")">
+                                <span class="debt__track"><span style="width: @(paid.ToString("0.#", CultureInfo.InvariantCulture))%"></span></span>
+                                <span class="debt__progress-text">@($"{paid:0}%") do valor original já pago</span>
+                            </div>
+                        }
+
+                        <dl class="debt__facts">
+                            <div><dt>Juros</dt><dd>@DebtTexts.RateText(debt)</dd></div>
+                            <div><dt>Parcela</dt><dd>@if (debt.MonthlyPayment > 0m) { <MoneyText Value="debt.MonthlyPayment" /> } else { <span>—</span> }</dd></div>
+                            <div><dt>Próximo vencimento</dt><dd>@(debt.NextDueDate?.ToString("dd/MM/yyyy") ?? "—")</dd></div>
+                            <div>
+                                <dt>Quitação prevista</dt>
+                                <dd>
                                     @if (debt.ProjectedPayoffMonth is { } payoff)
                                     {
                                         @DebtTexts.MonthYear(payoff)
                                     }
                                     else if (debt.NeverPaysOffWithMinimum)
                                     {
-                                        <span class="status-badge status-badge--alert" title="Os juros do mês são maiores que o pagamento">Não quita só com a parcela</span>
+                                        <span class="money--negative" title="Os juros do mês são maiores que o pagamento">Não quita só com a parcela</span>
                                     }
                                     else
                                     {
                                         <span>—</span>
                                     }
-                                </td>
-                                <td>
-                                    @if (_overview.CanManage)
-                                    {
-                                        <div class="row-actions row-actions--nowrap">
-                                            <button class="btn btn--small" @onclick="() => OpenPayment(debt)">Pagar</button>
-                                            <button class="btn btn--small" @onclick="() => OpenBalance(debt)">Saldo</button>
-                                            <button class="btn btn--small" @onclick="() => OpenEdit(debt)">Editar</button>
-                                        </div>
-                                    }
-                                </td>
-                            </tr>
+                                </dd>
+                            </div>
+                        </dl>
+                        @if (debt.HasIncompleteData)
+                        {
+                            <span class="status-badge status-badge--muted" title="Sem taxa ou sem parcela: as simulações usam premissas explícitas">Dados incompletos</span>
                         }
-                    </tbody>
-                </table>
-            </div>
-            <p class="field-hint">Quitação prevista pagando só a parcela ou o mínimo, com a taxa informada. Para acelerar, veja <a href="dividas/planejar">Planejar quitação</a>.</p>
+
+                        @if (_overview.CanManage)
+                        {
+                            <div class="row-actions debt__actions">
+                                <button class="btn btn--small btn--primary" @onclick="() => OpenPayment(debt)">Pagar</button>
+                                <button class="btn btn--small" @onclick="() => OpenBalance(debt)">Saldo</button>
+                                <button class="btn btn--small" @onclick="() => OpenEdit(debt)">Editar</button>
+                            </div>
+                        }
+                    </li>
+                }
+            </ul>
+
+            <a class="plan-cta" href="dividas/planejar">
+                <span class="plan-cta__icon" aria-hidden="true"><Icon Name="target" Size="24" /></span>
+                <span>
+                    <strong>Quer sair das dívidas mais rápido?</strong>
+                    <span>A quitação prevista considera só a parcela ou o mínimo. Compare estratégias e veja quanto juros dá para economizar.</span>
+                </span>
+                <span class="plan-cta__go">Planejar quitação <Icon Name="chevron-right" Size="16" /></span>
+            </a>
         </section>
     }
 
     @if (_overview.PaidOff.Count > 0)
     {
-        <section class="card cash-flow__section" aria-labelledby="paid-title">
-            <h2 id="paid-title">Quitadas 🎉</h2>
-            <ul class="plain-list">
+        <section class="card" aria-labelledby="paid-title">
+            <div class="panel-head"><h2 id="paid-title">Quitadas 🎉</h2></div>
+            <ul class="item-list">
                 @foreach (var debt in _overview.PaidOff)
                 {
-                    <li><a href="@($"dividas/{debt.Id}")">@debt.Creditor</a> · quitada em @debt.PaidOffOn?.ToString("dd/MM/yyyy")</li>
+                    <li class="item-row">
+                        <span class="item-row__icon item-row__icon--positive"><Icon Name="check" Size="20" /></span>
+                        <span class="item-row__main">
+                            <a class="item-row__title" href="@($"dividas/{debt.Id}")">@debt.Creditor</a>
+                            <span class="item-row__meta">Quitada em @debt.PaidOffOn?.ToString("dd/MM/yyyy")</span>
+                        </span>
+                        <span></span>
+                    </li>
                 }
             </ul>
         </section>
@@ -423,6 +426,12 @@ else
 </SfDialog>
 
 @code {
+    /// <summary>Fração do valor original já paga, só para a barra de progresso (exibição).</summary>
+    private static decimal? PaidShare(DebtView debt) =>
+        debt.OriginalAmount is > 0m and var original && debt.CurrentBalance <= original
+            ? Math.Round((original - debt.CurrentBalance) / original * 100m, 1, MidpointRounding.AwayFromZero)
+            : null;
+
     private DebtsOverview? _overview;
     private IReadOnlyList<AccountView> _accounts = [];
     private IReadOnlyList<RecurringView> _recurrings = [];

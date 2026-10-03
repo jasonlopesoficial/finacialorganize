@@ -58,69 +58,58 @@ else
         <p class="field-hint">Soma das contas ativas marcadas para compor o saldo disponível. Investimentos ficam de fora por padrão.</p>
     </section>
 
-    <section class="card" aria-labelledby="accounts-title">
-        <div class="row-between">
-            <h2 id="accounts-title">Suas contas</h2>
-            <div class="checkbox-field">
-                <input type="checkbox" id="show-archived" checked="@_showArchived" @onchange="ToggleArchivedAsync" />
-                <label for="show-archived">Mostrar arquivadas</label>
-            </div>
+    <div class="panel-head section-head">
+        <h2 id="accounts-title">Suas contas</h2>
+        <div class="checkbox-field">
+            <input type="checkbox" id="show-archived" checked="@_showArchived" @onchange="ToggleArchivedAsync" />
+            <label for="show-archived">Mostrar arquivadas</label>
         </div>
-        <table class="data-table data-table--stack">
-            <thead>
-                <tr>
-                    <th scope="col">Conta</th>
-                    <th scope="col">Tipo</th>
-                    <th scope="col" class="numeric">Saldo atual</th>
-                    <th scope="col" class="numeric">Previsto</th>
+    </div>
+
+    <ul class="acct-grid" aria-labelledby="accounts-title">
+        @foreach (var account in _overview.Accounts)
+        {
+            <li class="card acct @(account.Status == AccountStatus.Archived ? "is-archived" : null)" style="--acct-color: @account.Color">
+                <div class="acct__head">
+                    <span class="acct__icon" aria-hidden="true"><Icon Name="@UiIcon(account.Type)" Size="22" /></span>
+                    <span class="acct__id">
+                        <a class="acct__name" href="@($"lancamentos?conta={account.Id}")">@account.Name</a>
+                        <span class="acct__type">@AccountTexts.TypeName(account.Type)</span>
+                    </span>
+                </div>
+                <div class="acct__tags">
+                    @if (account.Status == AccountStatus.Archived)
+                    {
+                        <span class="tag">Arquivada</span>
+                    }
+                    @if (!account.IncludeInTotal)
+                    {
+                        <span class="tag">Fora do disponível</span>
+                    }
+                </div>
+                <span class="acct__label">Saldo atual</span>
+                <HeroAmount Value="account.CurrentBalance" Class="@($"acct__balance {(account.CurrentBalance < 0m ? "is-negative" : null)}")" />
+                <span class="acct__projected">Previsto até @_overview.ProjectedUntil.ToString("dd/MM"): <strong><MoneyText Value="account.ProjectedBalance" /></strong></span>
+                <div class="row-actions acct__actions">
+                    <a class="btn btn--small" href="@($"lancamentos?conta={account.Id}")">Lançamentos</a>
                     @if (_overview.CanManage)
                     {
-                        <th scope="col"><span class="visually-hidden">Ações</span></th>
-                    }
-                </tr>
-            </thead>
-            <tbody>
-                @foreach (var account in _overview.Accounts)
-                {
-                    <tr class="@(account.Status == AccountStatus.Archived ? "is-archived" : null)">
-                        <td data-label="Conta">
-                            <span class="account-dot" style="background-color: @account.Color" aria-hidden="true"></span>
-                            <a href="@($"lancamentos?conta={account.Id}")">@account.Name</a>
-                            @if (account.Status == AccountStatus.Archived)
-                            {
-                                <span class="tag">Arquivada</span>
-                            }
-                            @if (!account.IncludeInTotal)
-                            {
-                                <span class="tag">Fora do disponível</span>
-                            }
-                        </td>
-                        <td data-label="Tipo">@AccountTexts.TypeName(account.Type)</td>
-                        <td class="numeric" data-label="Saldo atual"><MoneyText Value="account.CurrentBalance" /></td>
-                        <td class="numeric" data-label="Previsto"><MoneyText Value="account.ProjectedBalance" /></td>
-                        @if (_overview.CanManage)
+                        @if (account.Status == AccountStatus.Active)
                         {
-                            <td class="data-table__actions">
-                                <span class="row-actions">
-                                    @if (account.Status == AccountStatus.Active)
-                                    {
-                                        <button class="btn btn--small" @onclick="() => OpenAdjust(account)">Ajustar saldo</button>
-                                        <button class="btn btn--small" @onclick="() => OpenEdit(account)">Editar</button>
-                                        <button class="btn btn--small" @onclick="() => ArchiveAsync(account)">Arquivar</button>
-                                    }
-                                    else
-                                    {
-                                        <button class="btn btn--small" @onclick="() => UnarchiveAsync(account)">Reativar</button>
-                                    }
-                                    <button class="btn btn--small" @onclick="() => _pendingDelete = account">Excluir</button>
-                                </span>
-                            </td>
+                            <button class="btn btn--small" @onclick="() => OpenAdjust(account)">Ajustar saldo</button>
+                            <button class="btn btn--small" @onclick="() => OpenEdit(account)">Editar</button>
+                            <button class="btn btn--small" @onclick="() => ArchiveAsync(account)">Arquivar</button>
                         }
-                    </tr>
-                }
-            </tbody>
-        </table>
-    </section>
+                        else
+                        {
+                            <button class="btn btn--small" @onclick="() => UnarchiveAsync(account)">Reativar</button>
+                        }
+                        <button class="btn btn--small btn--danger" @onclick="() => _pendingDelete = account">Excluir</button>
+                    }
+                </div>
+            </li>
+        }
+    </ul>
 }
 
 <SfDialog Width="min(520px, 94vw)" IsModal="true" ShowCloseIcon="true" CloseOnEscape="true" @bind-Visible="_formOpen">
@@ -223,6 +212,15 @@ else
 </SfDialog>
 
 @code {
+    private static string UiIcon(AccountType type) => type switch
+    {
+        AccountType.Savings => "piggy",
+        AccountType.Wallet or AccountType.Other => "wallet",
+        AccountType.Investment => "trend",
+        AccountType.Cash => "cash",
+        _ => "bank",
+    };
+
     private AccountView? _adjusting;
     private string _adjustValue = string.Empty;
     private AccountsOverview? _overview;

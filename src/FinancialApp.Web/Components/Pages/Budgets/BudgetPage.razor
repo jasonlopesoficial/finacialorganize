@@ -6,7 +6,6 @@
 @using FinancialApp.Domain.Categories
 @using FinancialApp.Domain.Common
 @using FinancialApp.Domain.Engines.Budget
-@using Syncfusion.Blazor.ProgressBar
 @using Syncfusion.Blazor.Popups
 @inject IQueryHandler<GetBudgetQuery, Result<BudgetView>> GetBudget
 @inject IQueryHandler<GetCategoriesQuery, Result<CategoriesOverview>> GetCategories
@@ -62,96 +61,77 @@ else
     }
     else
     {
-        <section class="card totals" aria-label="Resumo do orçamento">
-            <div>
-                <span class="totals__label">Planejado</span>
-                <strong class="totals__value"><MoneyText Value="_view.TotalPlanned" /></strong>
-            </div>
-            <div>
-                <span class="totals__label">Realizado</span>
-                <strong class="totals__value"><MoneyText Value="_view.TotalActual" /></strong>
-            </div>
-            <div>
-                <span class="totals__label">@(_view.TotalRemaining >= 0m ? "Ainda pode gastar" : "Acima do planejado")</span>
-                <strong class="totals__value"><MoneyText Value="Math.Abs(_view.TotalRemaining)" /></strong>
-            </div>
+        <section class="budget-hero" aria-label="Resumo do orçamento">
             @if (_view.TotalUsedPercent is { } total)
             {
-                <div class="budget-progress budget-progress--wide">
-                    <SfProgressBar Type="ProgressType.Linear" Value="@Bar(total)" Minimum="0" Maximum="100" Height="16" TrackThickness="8" ProgressThickness="8" ProgressColor="@ColorOf(BudgetEngine.StateOf(total))" CornerRadius="CornerType.Round"></SfProgressBar>
-                    <span>@Percent(total) do planejado</span>
+                <div class="budget-hero__ring">
+                    <Donut Slices="@RingSlices(total, BudgetEngine.StateOf(total))" Label="@($"{Percent(total)} do planejado usado")"
+                           CenterTop="usado" CenterValue="@Percent(total)" Class="budget-ring" />
                 </div>
             }
-            <p class="field-hint">
-                Pelo mês de competência, pagas e pendentes, inclusive cartão (parcela no mês da fatura). Pagamento de fatura e transferências não contam.
-                @if (_view.IncomeReference > 0m)
-                {
-                    <span>Receitas do mês: <MoneyText Value="_view.IncomeReference" /> · @(_view.Unallocated >= 0m ? "não alocado" : "planejado acima da renda"): <MoneyText Value="Math.Abs(_view.Unallocated)" />.</span>
-                }
-            </p>
+            <div class="budget-hero__figures">
+                <div>
+                    <span class="budget-hero__label">@(_view.TotalRemaining >= 0m ? "Ainda pode gastar" : "Acima do planejado")</span>
+                    <HeroAmount Value="Math.Abs(_view.TotalRemaining)" Class="budget-hero__amount" />
+                </div>
+                <dl class="budget-hero__pairs">
+                    <div><dt>Planejado</dt><dd><MoneyText Value="_view.TotalPlanned" /></dd></div>
+                    <div><dt>Realizado</dt><dd><MoneyText Value="_view.TotalActual" /></dd></div>
+                    @if (_view.IncomeReference > 0m)
+                    {
+                        <div><dt>Receitas do mês</dt><dd><MoneyText Value="_view.IncomeReference" /></dd></div>
+                        <div><dt>@(_view.Unallocated >= 0m ? "Não alocado" : "Planejado acima da renda")</dt><dd><MoneyText Value="Math.Abs(_view.Unallocated)" /></dd></div>
+                    }
+                </dl>
+            </div>
         </section>
+        <p class="field-hint section-note">Pelo mês de competência, pagas e pendentes, inclusive cartão (parcela no mês da fatura). Pagamento de fatura e transferências não contam.</p>
 
         @foreach (var warning in _view.Warnings)
         {
             <div class="status-message status-message--error" role="status">@warning</div>
         }
 
-        <section class="card table-scroll" aria-labelledby="items-title">
-            <h2 id="items-title">Por categoria</h2>
+        <section class="card" aria-labelledby="items-title">
+            <div class="panel-head"><h2 id="items-title">Por categoria</h2><span class="panel-head__hint">@_view.Items.Count @(_view.Items.Count == 1 ? "categoria" : "categorias")</span></div>
             @if (_view.Items.Count == 0)
             {
                 <p>Nenhuma categoria orçada ainda. Adicione abaixo.</p>
             }
             else
             {
-                <table class="data-table data-table--stack budget-table">
-                    <thead>
-                        <tr>
-                            <th scope="col">Categoria</th>
-                            <th scope="col" class="numeric">Planejado</th>
-                            <th scope="col" class="numeric">Realizado</th>
-                            <th scope="col" class="numeric">Restante</th>
-                            <th scope="col">Uso</th>
+                <ul class="bud-list">
+                    @foreach (var item in _view.Items)
+                    {
+                        <li @key="item.ItemId" class="bud @(item.ParentItemId is null ? null : "bud--sub")">
+                            <span class="txn__icon" style="--txn-color: @item.Color" aria-hidden="true">@(string.IsNullOrEmpty(item.CategoryName) ? "?" : item.CategoryName[..1].ToUpperInvariant())</span>
+                            <div class="bud__main">
+                                <div class="bud__head">
+                                    <span class="bud__name">
+                                        @item.CategoryName
+                                        @if (item.ParentItemId is null && item.ParentName is not null)
+                                        {
+                                            <span class="bud__parent">@item.ParentName</span>
+                                        }
+                                    </span>
+                                    <span class="bud__numbers"><strong><MoneyText Value="item.Actual" /></strong> de <MoneyText Value="item.Planned" /></span>
+                                </div>
+                                <div class="bud__track" aria-hidden="true"><span class="budget-bars__fill budget-bars__fill--@ToneOf(item.State)" style="width: @(Bar(item.UsedPercent).ToString("0.#", CultureInfo.InvariantCulture))%"></span></div>
+                                <div class="bud__foot">
+                                    <span class="budget-bars__pct--@ToneOf(item.State)">@Percent(item.UsedPercent) · @StateText(item.State)</span>
+                                    <span>@(item.Remaining >= 0m ? "Restam " : "Passou ")<MoneyText Value="Math.Abs(item.Remaining)" /></span>
+                                </div>
+                            </div>
                             @if (_view.CanManage)
                             {
-                                <th scope="col"><span class="visually-hidden">Ações</span></th>
+                                <span class="txn__actions row-actions">
+                                    <button class="icon-button" @onclick="() => OpenEdit(item)" aria-label="@($"Alterar planejado de {item.CategoryName}")" title="Alterar"><Icon Name="edit" Size="18" /></button>
+                                    <button class="icon-button" @onclick="() => RemoveAsync(item)" aria-label="@($"Remover {item.CategoryName} do orçamento")" title="Remover"><Icon Name="close" Size="18" /></button>
+                                </span>
                             }
-                        </tr>
-                    </thead>
-                    <tbody>
-                        @foreach (var item in _view.Items)
-                        {
-                            <tr @key="item.ItemId" class="@(item.ParentItemId is null ? null : "is-subitem")">
-                                <td data-label="Categoria">
-                                    <span class="account-dot" style="background-color: @item.Color" aria-hidden="true"></span>
-                                    @(item.ParentItemId is null ? item.CategoryName : $"↳ {item.CategoryName}")
-                                    @if (item.ParentItemId is null && item.ParentName is not null)
-                                    {
-                                        <span class="field-hint"> (@item.ParentName)</span>
-                                    }
-                                </td>
-                                <td class="numeric" data-label="Planejado"><MoneyText Value="item.Planned" /></td>
-                                <td class="numeric" data-label="Realizado"><MoneyText Value="item.Actual" /></td>
-                                <td class="numeric" data-label="Restante"><MoneyText Value="item.Remaining" ShowTone="@(item.Remaining < 0m)" /></td>
-                                <td data-label="Uso">
-                                    <div class="budget-progress">
-                                        <SfProgressBar Type="ProgressType.Linear" Value="@Bar(item.UsedPercent)" Minimum="0" Maximum="100" Height="12" TrackThickness="6" ProgressThickness="6" ProgressColor="@ColorOf(item.State)" CornerRadius="CornerType.Round"></SfProgressBar>
-                                        <span class="nowrap">@Percent(item.UsedPercent) · @StateText(item.State)</span>
-                                    </div>
-                                </td>
-                                @if (_view.CanManage)
-                                {
-                                    <td class="data-table__actions">
-                                        <span class="row-actions">
-                                            <button class="btn btn--small" @onclick="() => OpenEdit(item)" aria-label="@($"Alterar planejado de {item.CategoryName}")">Alterar</button>
-                                            <button class="btn btn--small" @onclick="() => RemoveAsync(item)" aria-label="@($"Remover {item.CategoryName} do orçamento")">Remover</button>
-                                        </span>
-                                    </td>
-                                }
-                            </tr>
-                        }
-                    </tbody>
-                </table>
+                        </li>
+                    }
+                </ul>
             }
 
             @if (_view.CanManage)
@@ -372,11 +352,25 @@ else
         _ => "dentro do previsto",
     };
 
+    private static string ToneOf(BudgetItemState state) => state switch
+    {
+        BudgetItemState.Exceeded or BudgetItemState.Critical => "negative",
+        BudgetItemState.Warning or BudgetItemState.Attention => "warning",
+        _ => "positive",
+    };
+
+    /// <summary>Anel do resumo: parte usada (na cor do estado) e o que resta do planejado.</summary>
+    private static IReadOnlyList<(string Color, decimal Value)> RingSlices(decimal usedPercent, BudgetItemState state)
+    {
+        var used = Math.Min(Math.Max(usedPercent, 0m), 100m);
+        return [(ColorOf(state), used), ("#e6ecea", 100m - used)];
+    }
+
     private static string ColorOf(BudgetItemState state) => state switch
     {
         BudgetItemState.Exceeded => "#B42318",
         BudgetItemState.Critical => "#C2410C",
-        BudgetItemState.Warning or BudgetItemState.Attention => "#B45309",
-        _ => "#1F6F5C",
+        BudgetItemState.Warning or BudgetItemState.Attention => "#E0A32E",
+        _ => "#0E6B5C",
     };
 }
