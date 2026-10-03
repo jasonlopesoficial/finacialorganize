@@ -17,23 +17,26 @@ public sealed class SecurityHeadersOptions
 /// Cabeçalhos de segurança de docs/11-security.md §9, aplicados a todas as respostas. Gera um nonce de CSP por
 /// requisição (<see cref="NonceItemKey"/>) para o único script inline necessário: o import map do Blazor.
 /// </summary>
-public sealed class SecurityHeadersMiddleware(RequestDelegate next, Microsoft.Extensions.Options.IOptions<SecurityHeadersOptions> options)
+public sealed class SecurityHeadersMiddleware(RequestDelegate next, Microsoft.Extensions.Options.IOptions<SecurityHeadersOptions> options, IConfiguration configuration)
 {
     public const string NonceItemKey = "csp-nonce";
 
     // Syncfusion injeta estilos inline ('unsafe-inline' em style-src — NEEDS VALIDATION para remover).
-    // Domínios do gateway de pagamento entram quando D1 for decidido.
+    // Stripe (ADR-015): domínios da documentação "Content Security Policy" da Stripe, só com Payments:Provider=Stripe.
     private const string ContentSecurityPolicyTemplate =
         "default-src 'self'; " +
-        "script-src 'self' 'nonce-{0}'; " +
+        "script-src 'self' 'nonce-{0}'{1}; " +
         "style-src 'self' 'unsafe-inline'; " +
-        "img-src 'self' data: blob:; " +
+        "img-src 'self' data: blob:{2}; " +
         "font-src 'self' data:; " +
-        "connect-src 'self'; " +
+        "connect-src 'self'{3}; " +
+        "frame-src {4}; " +
         "frame-ancestors 'none'; " +
         "base-uri 'self'; " +
         "form-action 'self'; " +
         "object-src 'none'";
+
+    private readonly bool _stripe = string.Equals(configuration["Payments:Provider"], "Stripe", StringComparison.OrdinalIgnoreCase);
 
     public Task InvokeAsync(HttpContext context)
     {
@@ -41,7 +44,9 @@ public sealed class SecurityHeadersMiddleware(RequestDelegate next, Microsoft.Ex
         // Hexadecimal: 128 bits sem caracteres que o Razor codificaria no atributo (+, /, =).
         var nonce = Convert.ToHexString(RandomNumberGenerator.GetBytes(16));
         context.Items[NonceItemKey] = nonce;
-        var policy = string.Format(System.Globalization.CultureInfo.InvariantCulture, ContentSecurityPolicyTemplate, nonce);
+        var policy = _stripe
+            ? string.Format(System.Globalization.CultureInfo.InvariantCulture, ContentSecurityPolicyTemplate, nonce, " https://js.stripe.com https://*.js.stripe.com", " https://*.stripe.com", " https://api.stripe.com", "https://js.stripe.com https://*.js.stripe.com https://hooks.stripe.com")
+            : string.Format(System.Globalization.CultureInfo.InvariantCulture, ContentSecurityPolicyTemplate, nonce, string.Empty, string.Empty, string.Empty, "'none'");
         context.Response.OnStarting(() =>
         {
             var headers = context.Response.Headers;

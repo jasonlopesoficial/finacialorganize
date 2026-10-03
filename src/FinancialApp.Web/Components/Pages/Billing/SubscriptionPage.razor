@@ -42,7 +42,7 @@ else if (_view.Status is null)
             <li>O cartão é guardado pelo processador de pagamentos; aqui ficam só a bandeira e os 4 últimos dígitos.</li>
         </ul>
 
-        <CardChooser @bind-Token="_token" Legend="Cartão para cobrança após o período gratuito" />
+        <CardChooser @ref="_trialCard" Legend="Cartão para cobrança após o período gratuito" />
 
         <div class="checkbox-field">
             <input type="checkbox" id="accept-subscription" @bind="_accepted" />
@@ -86,7 +86,7 @@ else
     {
         <section class="card" aria-labelledby="card-title">
             <h2 id="card-title">Trocar cartão</h2>
-            <CardChooser @bind-Token="_newToken" Legend="Novo cartão" />
+            <CardChooser @ref="_newCard" FakeCardIndex="1" Legend="Novo cartão" />
             <button class="btn btn--small" disabled="@_busy" @onclick="UpdateCardAsync">Salvar novo cartão</button>
         </section>
     }
@@ -148,8 +148,8 @@ else
 @code {
     private SubscriptionView? _view;
     private StatusMessageContent? _message;
-    private string _token = FakePaymentGateway.TestCards[0].Token;
-    private string _newToken = FakePaymentGateway.TestCards[1].Token;
+    private CardChooser? _trialCard;
+    private CardChooser? _newCard;
     private bool _accepted;
     private bool _busy;
     private bool _confirmCancel;
@@ -189,7 +189,15 @@ else
     private async Task StartTrialAsync()
     {
         _busy = true;
-        var result = await StartTrial.Handle(new StartTrialCommand(_token, _accepted), CancellationToken.None);
+        var (token, cardError) = await _trialCard!.CreateTokenAsync();
+        if (token is null)
+        {
+            _busy = false;
+            _message = StatusMessageContent.Error(cardError!);
+            return;
+        }
+
+        var result = await StartTrial.Handle(new StartTrialCommand(token, _accepted), CancellationToken.None);
         _busy = false;
         if (result.IsFailure)
         {
@@ -201,7 +209,19 @@ else
         NavigationManager.NavigateTo(string.Empty, forceLoad: true);
     }
 
-    private async Task UpdateCardAsync() => await RunAsync(UpdatePaymentMethod.Handle(new UpdatePaymentMethodCommand(_newToken), CancellationToken.None), "Cartão atualizado.");
+    private async Task UpdateCardAsync()
+    {
+        _busy = true;
+        var (token, cardError) = await _newCard!.CreateTokenAsync();
+        if (token is null)
+        {
+            _busy = false;
+            _message = StatusMessageContent.Error(cardError!);
+            return;
+        }
+
+        await RunAsync(UpdatePaymentMethod.Handle(new UpdatePaymentMethodCommand(token), CancellationToken.None), "Cartão atualizado.");
+    }
 
     private async Task CancelAsync()
     {

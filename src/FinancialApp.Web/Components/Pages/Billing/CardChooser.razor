@@ -1,31 +1,117 @@
+@using FinancialApp.Application.Billing
+@using FinancialApp.Domain.Billing
 @using FinancialApp.Infrastructure.Payments.Fake
+@using FinancialApp.Infrastructure.Payments.Stripe
+@using Microsoft.Extensions.Options
+@implements IAsyncDisposable
+@inject IPaymentGateway Gateway
+@inject IOptions<StripeOptions> StripeOptions
+@inject IJSRuntime JS
 @*
-    Seleção de cartão. Com o gateway simulado, escolhe-se um cartão de teste: nenhum número de cartão é digitado.
-    Com um gateway real, este componente hospeda o SDK do provedor, que gera o token no navegador (ADR-007).
+    Seleção de cartão (ADR-007, ADR-015). Com a Stripe, o Payment Element roda num iframe da Stripe: número e CVV
+    nunca passam por esta aplicação; o servidor recebe só o id do PaymentMethod. Com o gateway simulado,
+    escolhe-se um cartão de teste.
 *@
 <fieldset class="choice-group">
     <legend>@Legend</legend>
-    @foreach (var card in FakePaymentGateway.TestCards)
+    @if (_stripe)
     {
-        <label class="choice-card">
-            <input type="radio" name="@_name" value="@card.Token" checked="@(Token == card.Token)" @onchange="() => SelectAsync(card.Token)" />
-            <span>@card.Label</span>
-        </label>
+        <div id="@_containerId" class="stripe-card" aria-busy="@(!_ready)"></div>
+        @if (_loadError is not null)
+        {
+            <span class="field-error" role="alert">@_loadError</span>
+        }
+        <span class="field-hint">Dados do cartão processados pela Stripe. Aqui ficam só a bandeira e os 4 últimos dígitos.</span>
     }
-    <span class="field-hint">Ambiente de testes: cartões simulados, nenhuma cobrança real.</span>
+    else
+    {
+        @foreach (var card in FakePaymentGateway.TestCards)
+        {
+            <label class="choice-card">
+                <input type="radio" name="@_containerId" value="@card.Token" checked="@(_fakeToken == card.Token)" @onchange="() => _fakeToken = card.Token" />
+                <span>@card.Label</span>
+            </label>
+        }
+        <span class="field-hint">Ambiente de testes: cartões simulados, nenhuma cobrança real.</span>
+    }
 </fieldset>
 
 @code {
-    private readonly string _name = $"card-{Guid.NewGuid():N}";
+    private readonly string _containerId = $"card-{Guid.NewGuid():N}";
+    private bool _stripe;
+    private bool _ready;
+    private string? _loadError;
+    private string _fakeToken = FakePaymentGateway.TestCards[0].Token;
+    private IJSObjectReference? _module;
 
     [Parameter, EditorRequired]
     public string Legend { get; set; } = string.Empty;
 
+    /// <summary>Cartão de teste pré-selecionado (só com o gateway simulado).</summary>
     [Parameter]
-    public string Token { get; set; } = string.Empty;
+    public int FakeCardIndex { get; set; }
 
-    [Parameter]
-    public EventCallback<string> TokenChanged { get; set; }
+    protected override void OnInitialized()
+    {
+        _stripe = Gateway.Provider == PaymentProvider.Stripe;
+        _fakeToken = FakePaymentGateway.TestCards[Math.Clamp(FakeCardIndex, 0, FakePaymentGateway.TestCards.Count - 1)].Token;
+    }
 
-    private Task SelectAsync(string token) => TokenChanged.InvokeAsync(token);
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!firstRender || !_stripe)
+        {
+            return;
+        }
+
+        try
+        {
+            _module = await JS.InvokeAsync<IJSObjectReference>("import", "./js/stripe-card.js");
+            await _module.InvokeVoidAsync("mount", _containerId, StripeOptions.Value.PublishableKey);
+            _ready = true;
+        }
+        catch (JSException)
+        {
+            _loadError = "Não foi possível carregar o formulário do cartão. Recarregue a página.";
+        }
+
+        StateHasChanged();
+    }
+
+    /// <summary>Gera o token no navegador. Devolve o token ou a mensagem de erro para exibir.</summary>
+    public async Task<(string? Token, string? Error)> CreateTokenAsync()
+    {
+        if (!_stripe)
+        {
+            return (_fakeToken, null);
+        }
+
+        if (_module is null || !_ready)
+        {
+            return (null, "O formulário do cartão ainda não carregou.");
+        }
+
+        var result = await _module.InvokeAsync<StripeTokenResult>("createPaymentMethod", _containerId);
+        return result.Id is { Length: > 0 } id ? (id, null) : (null, result.Error ?? "Confira os dados do cartão.");
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        if (_module is null)
+        {
+            return;
+        }
+
+        try
+        {
+            await _module.InvokeVoidAsync("unmount", _containerId);
+            await _module.DisposeAsync();
+        }
+        catch (JSDisconnectedException)
+        {
+            // Circuito encerrado: o navegador já descartou a página.
+        }
+    }
+
+    private sealed record StripeTokenResult(string? Id, string? Error);
 }

@@ -214,6 +214,17 @@ input[type="radio"] {
   line-height: 1.5;
 }
 
+.field-error {
+  color: var(--color-negative);
+  font-size: var(--font-size-xs);
+}
+
+/* Payment Element da Stripe: reserva a altura do iframe para a página não pular ao carregar. */
+.stripe-card {
+  min-height: 9rem;
+  padding-block: var(--space-2);
+}
+
 .form-stack {
   gap: var(--space-5);
 }
