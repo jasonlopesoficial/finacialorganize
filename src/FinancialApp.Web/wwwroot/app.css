@@ -984,3 +984,100 @@ select {
 .notification__meta {
   color: var(--color-text-muted, #5b6470);
 }
+
+/* Painel inicial */
+.dashboard-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 20rem), 1fr));
+  gap: var(--space-4, 1rem);
+}
+
+.dashboard-panel {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2, 0.5rem);
+}
+
+.dashboard-panel--wide {
+  grid-column: 1 / -1;
+}
+
+.dashboard-panel__title {
+  margin: 0;
+  font-size: var(--font-size-md, 1rem);
+  color: var(--color-text-muted, #5b6470);
+  font-weight: var(--font-weight-strong, 600);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.dashboard-panel__value {
+  font-size: var(--font-size-3xl, 2rem);
+}
+
+.dashboard-panel p {
+  margin: 0;
+}
+
+.compact-list li {
+  padding: var(--space-1, 0.25rem) 0;
+}
+
+.dashboard-card + .dashboard-card {
+  border-top: 1px solid var(--color-border, #d0d5dd);
+  padding-top: var(--space-2, 0.5rem);
+}
+
+.budget-row {
+  display: grid;
+  grid-template-columns: minmax(8rem, 1fr) 2fr auto;
+  align-items: center;
+  gap: var(--space-3, 0.75rem);
+  padding: var(--space-1, 0.25rem) 0;
+}
+
+.checklist {
+  margin-bottom: var(--space-4, 1rem);
+}
+
+.checklist h2 {
+  margin: 0;
+}
+
+.checklist__items {
+  list-style: none;
+  margin: var(--space-3, 0.75rem) 0;
+  padding: 0;
+}
+
+.checklist__item {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2, 0.5rem) var(--space-3, 0.75rem);
+  padding: var(--space-1, 0.25rem) var(--space-2, 0.5rem);
+  border-radius: var(--radius-input, 8px);
+}
+
+.checklist__item--next {
+  background: color-mix(in srgb, var(--color-primary, #1f6f5c) 8%, transparent);
+}
+
+.checklist__mark {
+  width: 1.25rem;
+  text-align: center;
+  font-weight: var(--font-weight-strong, 600);
+}
+
+.checklist__item--done .checklist__mark {
+  color: var(--color-positive, #15803d);
+}
+
+.checklist__item--unavailable,
+.checklist__item--skipped {
+  color: var(--color-text-muted, #5b6470);
+}
+
+.checklist__label {
+  flex: 1;
+}

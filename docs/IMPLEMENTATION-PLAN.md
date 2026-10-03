@@ -24,7 +24,7 @@
 
 ## ▶ Próxima tarefa recomendada
 
-**Fases 0 a F3 concluídas (2026-10-02)**, exceto T-057/T-058 (BLOCKED por D1). Fases F4 a F9 entregues. Próxima: **T-095 — Dashboard (Fase F10)**.
+**Fases 0 a F3 concluídas (2026-10-02)**, exceto T-057/T-058 (BLOCKED por D1). Fases F4 a F10 entregues; marco MVP-α aguardando revisão jurídica e convite a testadores (T-098, ver `docs/MVP-ALPHA-REVIEW.md`). Próxima: **T-100 — Fluxo de caixa (Fase F11)**.
 
 ## Decisões que bloqueiam tarefas (ver `docs/ANALYSIS.md`)
 
@@ -181,10 +181,10 @@
 
 | ID | Phase | Task | Status | Dependencies | Files | Tests | Notes |
 |---|---|---|---|---|---|---|---|
-| T-095 | F10 | Query agregada do dashboard (saldo, mês, próximas contas, faturas, orçamento) | TODO | T-073, T-084, T-091 | `Application/Dashboard/*` | Integração + teste de desempenho (5.000 transações, p95 < 1,5 s) | — |
-| T-096 | F10 | Checklist de primeiro acesso | TODO | T-095 | `Application/Onboarding/Checklist/*`, `Web/Components/Pages/Dashboard/OnboardingChecklist.razor` | Integração | FIN-095 |
-| T-097 | F10 | UI do dashboard (wireframe de `03-user-journeys.md`), estados vazios, `SfSkeleton` | TODO | T-095 | `Web/Components/Pages/Dashboard/*` | bUnit + Playwright | FIN-112 |
-| T-098 | F10 | **Marco MVP-α**: revisão de DoD, teste exploratório, convite a testadores | TODO | T-097, T-056, T-088, T-094 | — | Suíte completa verde | — |
+| T-095 | F10 | Query agregada do dashboard (saldo, mês, próximas contas, faturas, orçamento) | DONE | T-073, T-084, T-091 | `Application/Dashboard/*` | Integração + teste de desempenho (5.000 transações, p95 < 1,5 s) | DONE 2026-10-02 · `GetDashboardQuery`: saldo disponível, mês por competência (sem transferências, pagamentos de fatura e ajustes), próximas contas 7 dias (atrasadas primeiro), cartões com fatura atual e 2 seguintes, resumo do orçamento. Teste de desempenho com 5.000 lançamentos abaixo de 1,5 s |
+| T-096 | F10 | Checklist de primeiro acesso | DONE | T-095 | `Application/Onboarding/Checklist/*`, `Web/Components/Pages/Dashboard/OnboardingChecklist.razor` | Integração | DONE 2026-10-02 · FIN-095. Progresso **derivado dos dados reais**; itens de fases futuras (perfil, dívidas, diagnóstico) aparecem como "em breve" e não contam; "Não uso cartão"; ocultar checklist. Tabela `planning.onboarding_checklists` só guarda escolhas |
+| T-097 | F10 | UI do dashboard (wireframe de `03-user-journeys.md`), estados vazios, `SfSkeleton` | DONE | T-095 | `Web/Components/Pages/Dashboard/*` | bUnit + Playwright | DONE 2026-10-02 · FIN-112. Painel com saudação no fuso de Brasília, checklist no topo, estados vazios orientados em todos os painéis, skeleton no carregamento, atalhos para lançar receita/despesa. **Desvio:** grade CSS em vez de `SfDashboardLayout` reordenável (V1). Previsão de fechamento/projeção/saúde/metas/insights entram nas fases próprias |
+| T-098 | F10 | **Marco MVP-α**: revisão de DoD, teste exploratório, convite a testadores | IN PROGRESS | T-097, T-056, T-088, T-094 | — | Suíte completa verde | 2026-10-02 · Revisão da DoD e roteiro exploratório em `docs/MVP-ALPHA-REVIEW.md`. Pendentes, por decisão do responsável: revisão jurídica mínima (NEEDS LEGAL VALIDATION) e convite aos testadores |
 
 ## Phase F11 — Cash Flow básico (EPIC-012 · FIN-064–FIN-066, FIN-113)
 

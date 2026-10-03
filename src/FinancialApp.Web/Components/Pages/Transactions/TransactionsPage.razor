@@ -421,6 +421,10 @@ else
     [SupplyParameterFromQuery(Name = "compra")]
     public Guid? PurchaseCardFromQuery { get; set; }
 
+    /// <summary>Abre o formulário de novo lançamento já no tipo (<c>despesa</c> ou <c>receita</c>), vindo do painel.</summary>
+    [SupplyParameterFromQuery(Name = "novo")]
+    public string? NewKindFromQuery { get; set; }
+
     private IReadOnlyList<FinancialApp.Application.CreditCards.CreditCardView> _cards = [];
 
     private TransactionPage? _page;
@@ -483,6 +487,11 @@ else
         {
             OpenCreate();
             _form.AccountId = $"card:{cardId}";
+        }
+        else if (NewKindFromQuery is "despesa" or "receita" && _accounts.Count > 0)
+        {
+            OpenCreate();
+            ChangeKind(NewKindFromQuery == "receita" ? FormKind.Income : FormKind.Expense);
         }
     }
 

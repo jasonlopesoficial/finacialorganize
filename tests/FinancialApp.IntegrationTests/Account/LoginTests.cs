@@ -28,7 +28,7 @@ public sealed partial class LoginTests(PostgresFixture db) : IAsyncLifetime
 
         login.StatusCode.ShouldBe(HttpStatusCode.Redirect);
         home.StatusCode.ShouldBe(HttpStatusCode.OK);
-        (await SsrForm.ReadHtmlAsync(home, ct)).ShouldContain("Seu painel ainda está vazio");
+        (await SsrForm.ReadHtmlAsync(home, ct)).ShouldContain("Seu progresso", Case.Sensitive, "usuário novo vê o checklist de primeiro acesso no painel");
         await using var context = db.CreateContext();
         (await context.AuditLogs.AnyAsync(a => a.Action == AuditActions.LoginSucceeded && a.ActorUserId == user.Id, ct)).ShouldBeTrue();
     }

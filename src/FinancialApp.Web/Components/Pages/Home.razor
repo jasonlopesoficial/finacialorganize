@@ -1,8 +1,300 @@
 @page "/"
+@using System.Globalization
+@using FinancialApp.Application.Budgets
+@using FinancialApp.Application.Common.Messaging
+@using FinancialApp.Application.Dashboard
+@using FinancialApp.Domain.Common
+@using FinancialApp.Domain.Engines.Budget
+@using FinancialApp.Domain.Onboarding
+@using FinancialApp.Web.Components.Pages.CreditCards
+@using Syncfusion.Blazor.ProgressBar
+@inject IQueryHandler<GetDashboardQuery, Result<DashboardView>> GetDashboard
+@inject ICommandHandler<SkipChecklistItemCommand, Result> SkipItem
+@inject ICommandHandler<DismissChecklistCommand, Result> DismissChecklist
+@inject TimeProvider Clock
 
 <PageTitle>Início · FinancialApp</PageTitle>
 
-<PageHeader Title="Olá! Vamos organizar suas finanças" Subtitle="Seu GPS financeiro começa com algumas informações sobre você." />
+@if (_view is null)
+{
+    <PageHeader Title="Início" Subtitle="Carregando seu painel…" />
+    <div class="dashboard-grid">
+        <section class="card"><LoadingSkeleton Label="Carregando saldo…" /></section>
+        <section class="card"><LoadingSkeleton Label="Carregando o mês…" /></section>
+        <section class="card"><LoadingSkeleton Label="Carregando contas a pagar…" /></section>
+        <section class="card"><LoadingSkeleton Label="Carregando cartões…" /></section>
+    </div>
+}
+else
+{
+    <div class="row-between page-heading">
+        <PageHeader Title="@Greeting" Subtitle="@($"Hoje é {_view.Today.ToString("dddd, d 'de' MMMM", PtBr)}.")" />
+        @if (_view.CanCreateTransactions && _view.AccountCount > 0)
+        {
+            <a class="btn btn--primary" href="lancamentos?novo=despesa">+ Lançamento</a>
+        }
+    </div>
 
-<EmptyState Title="Seu painel ainda está vazio"
-            Description="Assim que você criar sua conta e informar renda, contas e cartões, este painel mostrará seu saldo, o que vence nos próximos dias e a projeção do mês." />
+    @if (_view.Checklist.Visible)
+    {
+        <section class="card checklist" aria-labelledby="checklist-title">
+            <div class="row-between">
+                <h2 id="checklist-title">Seu progresso</h2>
+                <span>@_view.Checklist.Completed de @_view.Checklist.Total</span>
+            </div>
+            <SfProgressBar Type="ProgressType.Linear" Value="@ChecklistPercent" Minimum="0" Maximum="100" Height="12" TrackThickness="6" ProgressThickness="6" CornerRadius="CornerType.Round" ProgressColor="#1F6F5C"></SfProgressBar>
+            <ul class="checklist__items">
+                @foreach (var item in _view.Checklist.Items)
+                {
+                    <li class="checklist__item checklist__item--@item.State.ToString().ToLowerInvariant() @(item.Item == _view.Checklist.Next ? "checklist__item--next" : null)">
+                        <span class="checklist__mark" aria-hidden="true">@Mark(item.State)</span>
+                        <span class="checklist__label">
+                            @ItemLabel(item.Item)
+                            <span class="visually-hidden">: @StateLabel(item.State)</span>
+                            @if (item.State == ChecklistItemState.Unavailable)
+                            {
+                                <span class="tag">em breve</span>
+                            }
+                            @if (item.State == ChecklistItemState.Skipped)
+                            {
+                                <span class="tag">não se aplica</span>
+                            }
+                        </span>
+                        @if (item.State == ChecklistItemState.Pending)
+                        {
+                            <span class="row-actions">
+                                @if (ActionFor(item.Item) is { } action)
+                                {
+                                    <a class="btn btn--small @(item.Item == _view.Checklist.Next ? "btn--primary" : null)" href="@action.Href">@action.Label</a>
+                                }
+                                @if (item.CanSkip)
+                                {
+                                    <button class="btn-link" @onclick="() => SkipAsync(item.Item)">Não uso cartão</button>
+                                }
+                            </span>
+                        }
+                    </li>
+                }
+            </ul>
+            <button class="btn-link" @onclick="DismissAsync">Ocultar checklist</button>
+        </section>
+    }
+
+    <div class="dashboard-grid">
+        <section class="card dashboard-panel" aria-labelledby="balance-title">
+            <h2 id="balance-title" class="dashboard-panel__title">Saldo disponível</h2>
+            @if (_view.AccountCount == 0)
+            {
+                <p>Cadastre suas contas para ver quanto você tem hoje.</p>
+                <a class="btn btn--small btn--primary" href="contas">Cadastrar conta</a>
+            }
+            else
+            {
+                <strong class="dashboard-panel__value"><MoneyText Value="_view.AvailableBalance" /></strong>
+                <p class="field-hint">@_view.AccountCount @(_view.AccountCount == 1 ? "conta" : "contas") · investimentos ficam fora · <a href="contas">ver contas</a></p>
+            }
+        </section>
+
+        <section class="card dashboard-panel" aria-labelledby="month-title">
+            <h2 id="month-title" class="dashboard-panel__title">@MonthName(_view.Today)</h2>
+            <dl class="summary-list">
+                <dt>Receitas</dt>
+                <dd><MoneyText Value="_view.MonthIncome" /></dd>
+                <dt>Despesas</dt>
+                <dd><MoneyText Value="_view.MonthExpense" /></dd>
+                <dt>Resultado</dt>
+                <dd><strong><MoneyText Value="_view.MonthIncome - _view.MonthExpense" ShowTone="true" ShowPlusSign="true" /></strong></dd>
+            </dl>
+            <p class="field-hint">Pelo mês de competência, pagas e pendentes. <a href="lancamentos">ver lançamentos</a></p>
+        </section>
+
+        <section class="card dashboard-panel" aria-labelledby="bills-title">
+            <h2 id="bills-title" class="dashboard-panel__title">Próximas contas (7 dias)</h2>
+            @if (_view.UpcomingBills.Count == 0)
+            {
+                <p>Nada vencendo nos próximos 7 dias.</p>
+                <p class="field-hint">Cadastre contas fixas em <a href="recorrencias">Recorrências</a> para elas aparecerem aqui antes do vencimento.</p>
+            }
+            else
+            {
+                @if (_view.OverdueCount > 0)
+                {
+                    <p class="status-badge status-badge--alert">@_view.OverdueCount @(_view.OverdueCount == 1 ? "atrasada" : "atrasadas")</p>
+                }
+                <ul class="plain-list compact-list">
+                    @foreach (var bill in _view.UpcomingBills)
+                    {
+                        <li class="row-between">
+                            <span>
+                                <span class="nowrap">@bill.DueDate.ToString("dd/MM")</span>
+                                @bill.Description
+                                @if (bill.IsOverdue)
+                                {
+                                    <span class="status-badge status-badge--alert">Atrasada</span>
+                                }
+                            </span>
+                            <MoneyText Value="bill.IsIncome ? bill.Amount : -bill.Amount" ShowTone="true" ShowPlusSign="@bill.IsIncome" />
+                        </li>
+                    }
+                </ul>
+                <a class="field-hint" href="lancamentos">ver todas em Lançamentos › A pagar</a>
+            }
+        </section>
+
+        <section class="card dashboard-panel" aria-labelledby="cards-title">
+            <h2 id="cards-title" class="dashboard-panel__title">Cartões</h2>
+            @if (_view.Cards.Count == 0)
+            {
+                <p>Nenhum cartão cadastrado.</p>
+                <a class="btn btn--small" href="cartoes">Cadastrar cartão</a>
+            }
+            else
+            {
+                @foreach (var card in _view.Cards)
+                {
+                    <div class="dashboard-card">
+                        <div class="row-between">
+                            <strong><span class="account-dot" style="background-color: @card.Color" aria-hidden="true"></span>@card.Name</strong>
+                            <span class="status-badge status-badge--@CardTexts.StatusClass(card.CurrentInvoice)">@CardTexts.StatusText(card.CurrentInvoice)</span>
+                        </div>
+                        <p>
+                            Fatura de @CardTexts.ShortMonth(card.CurrentInvoice.ReferenceMonth): <strong><MoneyText Value="Math.Max(card.CurrentInvoice.Remaining, 0m)" /></strong>
+                            · fecha @card.CurrentInvoice.ClosingDate.ToString("dd/MM") · vence @card.CurrentInvoice.DueDate.ToString("dd/MM")
+                        </p>
+                        <p class="field-hint">
+                            <MoneyText Value="card.Available" /> disponíveis (@card.UsagePercent% do limite usado)
+                            @if (card.NextInvoices.Count > 0)
+                            {
+                                <span> · próximas: @string.Join(" · ", card.NextInvoices.Select(n => $"{CardTexts.ShortMonth(n.Month)} {MoneyFormatter.Format(n.Total)}"))</span>
+                            }
+                        </p>
+                        <a class="field-hint" href="@($"cartoes/{card.CardId}")">ver faturas</a>
+                    </div>
+                }
+            }
+        </section>
+
+        <section class="card dashboard-panel dashboard-panel--wide" aria-labelledby="budget-title">
+            <h2 id="budget-title" class="dashboard-panel__title">Orçamento do mês</h2>
+            @if (!_view.Budget.Exists)
+            {
+                <p>Sem orçamento para este mês. Defina limites por categoria e receba avisos antes de estourar.</p>
+                <a class="btn btn--small" href="orcamento">Criar orçamento</a>
+            }
+            else
+            {
+                <p>
+                    <MoneyText Value="_view.Budget.Actual" /> de <MoneyText Value="_view.Budget.Planned" />
+                    @if (_view.Budget.UsedPercent is { } used)
+                    {
+                        <span> (@Percent(used))</span>
+                    }
+                </p>
+                <ul class="plain-list">
+                    @foreach (var item in _view.Budget.TopItems)
+                    {
+                        <li class="budget-row">
+                            <span class="budget-row__name">@item.CategoryName</span>
+                            <SfProgressBar Type="ProgressType.Linear" Value="@Bar(item.UsedPercent)" Minimum="0" Maximum="100" Height="12" TrackThickness="6" ProgressThickness="6" CornerRadius="CornerType.Round" ProgressColor="@ColorOf(item.State)"></SfProgressBar>
+                            <span class="nowrap">@Percent(item.UsedPercent)@(item.State == BudgetItemState.Exceeded ? " · estourado" : null)</span>
+                        </li>
+                    }
+                </ul>
+                <a class="field-hint" href="orcamento">ver orçamento</a>
+            }
+        </section>
+    </div>
+}
+
+@code {
+    private static readonly CultureInfo PtBr = CultureInfo.GetCultureInfo("pt-BR");
+
+    private DashboardView? _view;
+
+    private string Greeting
+    {
+        get
+        {
+            var hour = Clock.GetUtcNow().ToBrasilia().Hour;
+            var salute = hour switch { < 5 => "Boa noite", < 12 => "Bom dia", < 18 => "Boa tarde", _ => "Boa noite" };
+            return string.IsNullOrWhiteSpace(_view?.FirstName) ? $"{salute}!" : $"{salute}, {_view.FirstName}.";
+        }
+    }
+
+    private double ChecklistPercent => _view!.Checklist.Total == 0 ? 0 : 100.0 * _view.Checklist.Completed / _view.Checklist.Total;
+
+    protected override Task OnInitializedAsync() => LoadAsync();
+
+    private async Task LoadAsync()
+    {
+        var result = await GetDashboard.Handle(new GetDashboardQuery(), CancellationToken.None);
+        _view = result.IsSuccess ? result.Value : null;
+    }
+
+    private async Task SkipAsync(ChecklistItem item)
+    {
+        await SkipItem.Handle(new SkipChecklistItemCommand(item), CancellationToken.None);
+        await LoadAsync();
+    }
+
+    private async Task DismissAsync()
+    {
+        await DismissChecklist.Handle(new DismissChecklistCommand(), CancellationToken.None);
+        await LoadAsync();
+    }
+
+    private static string MonthName(DateOnly day)
+    {
+        var text = day.ToString("MMMM 'de' yyyy", PtBr);
+        return char.ToUpper(text[0], PtBr) + text[1..];
+    }
+
+    private static string ItemLabel(ChecklistItem item) => item switch
+    {
+        ChecklistItem.AccountCreated => "Conta criada",
+        ChecklistItem.FinancialProfile => "Perfil financeiro",
+        ChecklistItem.AddAccount => "Adicionar conta",
+        ChecklistItem.AddCreditCard => "Adicionar cartão",
+        ChecklistItem.RegisterIncome => "Registrar renda",
+        ChecklistItem.RegisterExpenses => "Registrar despesas",
+        ChecklistItem.InformDebts => "Informar dívidas",
+        _ => "Receber diagnóstico",
+    };
+
+    private static (string Href, string Label)? ActionFor(ChecklistItem item) => item switch
+    {
+        ChecklistItem.AddAccount => ("contas", "Adicionar"),
+        ChecklistItem.AddCreditCard => ("cartoes", "Adicionar"),
+        ChecklistItem.RegisterIncome => ("lancamentos?novo=receita", "Registrar"),
+        ChecklistItem.RegisterExpenses => ("lancamentos?novo=despesa", "Lançar"),
+        _ => null,
+    };
+
+    private static string Mark(ChecklistItemState state) => state switch
+    {
+        ChecklistItemState.Done => "✓",
+        ChecklistItemState.Skipped => "–",
+        ChecklistItemState.Unavailable => "·",
+        _ => "○",
+    };
+
+    private static string StateLabel(ChecklistItemState state) => state switch
+    {
+        ChecklistItemState.Done => "concluído",
+        ChecklistItemState.Skipped => "não se aplica",
+        ChecklistItemState.Unavailable => "disponível em breve",
+        _ => "pendente",
+    };
+
+    private static double Bar(decimal percent) => (double)Math.Min(Math.Max(percent, 0m), 100m);
+
+    private static string Percent(decimal percent) => (Math.Round(percent, 1, MidpointRounding.AwayFromZero) / 100m).ToString("P1", PtBr);
+
+    private static string ColorOf(BudgetItemState state) => state switch
+    {
+        BudgetItemState.Exceeded => "#B42318",
+        BudgetItemState.Critical => "#C2410C",
+        BudgetItemState.Warning or BudgetItemState.Attention => "#B45309",
+        _ => "#1F6F5C",
+    };
+}
