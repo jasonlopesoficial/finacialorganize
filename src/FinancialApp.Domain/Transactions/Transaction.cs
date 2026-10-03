@@ -179,6 +179,7 @@ public sealed class Transaction : AggregateRoot, IWorkspaceOwned, IAuditable, IS
 
         transaction.AccountId = Guard.NotEmpty(accountId);
         transaction.CategoryId = Guard.NotEmpty(categoryId);
+        transaction.RaiseExpenseRecorded();
         return transaction;
     }
 
@@ -267,7 +268,13 @@ public sealed class Transaction : AggregateRoot, IWorkspaceOwned, IAuditable, IS
             ResponsibleMemberId = responsibleMemberId,
         };
         var applied = transaction.ApplyCommon(description, amount, purchaseDate, competenceDate, notes);
-        return applied.IsFailure ? applied.Error : transaction;
+        if (applied.IsFailure)
+        {
+            return applied.Error;
+        }
+
+        transaction.RaiseExpenseRecorded();
+        return transaction;
     }
 
     /// <summary>
@@ -369,6 +376,7 @@ public sealed class Transaction : AggregateRoot, IWorkspaceOwned, IAuditable, IS
 
         CategoryId = Guard.NotEmpty(categoryId);
         CreditCardInvoiceId = Guard.NotEmpty(invoiceId);
+        RaiseExpenseRecorded();
         return ChangesSince(before);
     }
 
@@ -416,6 +424,7 @@ public sealed class Transaction : AggregateRoot, IWorkspaceOwned, IAuditable, IS
         AccountId = Guard.NotEmpty(accountId);
         CategoryId = Guard.NotEmpty(categoryId);
         ResponsibleMemberId = responsibleMemberId;
+        RaiseExpenseRecorded();
         return ChangesSince(before);
     }
 
@@ -499,6 +508,7 @@ public sealed class Transaction : AggregateRoot, IWorkspaceOwned, IAuditable, IS
         if (!IsTransfer)
         {
             CategoryId = Guard.NotEmpty(categoryId);
+            RaiseExpenseRecorded();
         }
     }
 
@@ -524,6 +534,15 @@ public sealed class Transaction : AggregateRoot, IWorkspaceOwned, IAuditable, IS
     {
         IsDeleted = true;
         DeletedAt = deletedAt;
+    }
+
+    /// <summary>Despesa nova ou alterada: o orçamento do mês de competência reavalia os alertas (BR-BUD-006).</summary>
+    private void RaiseExpenseRecorded()
+    {
+        if (Type == TransactionType.Expense && Status != TransactionStatus.Canceled)
+        {
+            Raise(new ExpenseRecorded(WorkspaceId, Id, new DateOnly(CompetenceDate.Year, CompetenceDate.Month, 1)));
+        }
     }
 
     private Result ApplyCommon(string description, decimal amount, DateOnly date, DateOnly? competenceDate, string? notes)
@@ -589,6 +608,16 @@ public sealed class Transaction : AggregateRoot, IWorkspaceOwned, IAuditable, IS
 
         return changes;
     }
+}
+
+/// <summary>
+/// Despesa criada ou alterada. O instante fica a cargo da gravação no outbox (as operações do lançamento não
+/// recebem relógio; ver <c>DomainEventsToOutboxInterceptor</c>).
+/// </summary>
+[DomainEventName("ledger.expense-recorded.v1")]
+public sealed record ExpenseRecorded(Guid WorkspaceId, Guid TransactionId, DateOnly CompetenceMonth) : IWorkspaceEvent
+{
+    public DateTimeOffset OccurredAt { get; init; }
 }
 
 /// <summary>Vínculo transação ↔ tag (BR-TXN-012, BR-CAT-008).</summary>

@@ -480,6 +480,204 @@ namespace FinancialApp.Infrastructure.Persistence.Migrations
                     b.ToTable("subscription_status_history", "billing");
                 });
 
+            modelBuilder.Entity("FinancialApp.Domain.Budgets.Budget", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<Guid?>("CreatedByUserId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("created_by_user_id");
+
+                    b.Property<DateTimeOffset?>("DeletedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("deleted_at");
+
+                    b.Property<bool>("IsDeleted")
+                        .HasColumnType("boolean")
+                        .HasColumnName("is_deleted");
+
+                    b.Property<DateOnly>("Month")
+                        .HasColumnType("date")
+                        .HasColumnName("month");
+
+                    b.Property<uint>("RowVersion")
+                        .IsConcurrencyToken()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("xid")
+                        .HasColumnName("xmin");
+
+                    b.Property<DateTimeOffset?>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at");
+
+                    b.Property<Guid?>("UpdatedByUserId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("updated_by_user_id");
+
+                    b.Property<Guid>("WorkspaceId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("workspace_id");
+
+                    b.HasKey("Id")
+                        .HasName("pk_budgets");
+
+                    b.HasAlternateKey("WorkspaceId", "Id")
+                        .HasName("ak_budgets_workspace_id_id");
+
+                    b.HasIndex("WorkspaceId")
+                        .HasDatabaseName("ix_budgets_workspace_id");
+
+                    b.HasIndex("WorkspaceId", "Month")
+                        .IsUnique()
+                        .HasDatabaseName("ix_budgets_workspace_id_month")
+                        .HasFilter("NOT is_deleted");
+
+                    b.ToTable("budgets", "planning", t =>
+                        {
+                            t.HasCheckConstraint("ck_budgets_month", "extract(day from month) = 1");
+                        });
+                });
+
+            modelBuilder.Entity("FinancialApp.Domain.Budgets.BudgetAlert", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<Guid>("BudgetItemId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("budget_item_id");
+
+                    b.Property<bool>("Notified")
+                        .HasColumnType("boolean")
+                        .HasColumnName("notified");
+
+                    b.Property<DateTimeOffset>("RecordedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("recorded_at");
+
+                    b.Property<uint>("RowVersion")
+                        .IsConcurrencyToken()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("xid")
+                        .HasColumnName("xmin");
+
+                    b.Property<short>("Threshold")
+                        .HasColumnType("smallint")
+                        .HasColumnName("threshold");
+
+                    b.Property<Guid>("WorkspaceId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("workspace_id");
+
+                    b.ComplexProperty(typeof(Dictionary<string, object>), "Actual", "FinancialApp.Domain.Budgets.BudgetAlert.Actual#Money", b1 =>
+                        {
+                            b1.IsRequired();
+
+                            b1.Property<decimal>("Amount")
+                                .HasPrecision(19, 4)
+                                .HasColumnType("numeric(19,4)")
+                                .HasColumnName("actual_amount");
+
+                            b1.Property<string>("Currency")
+                                .IsRequired()
+                                .HasMaxLength(3)
+                                .HasColumnType("character(3)")
+                                .HasColumnName("currency")
+                                .IsFixedLength();
+                        });
+
+                    b.HasKey("Id")
+                        .HasName("pk_budget_alerts");
+
+                    b.HasIndex("WorkspaceId")
+                        .HasDatabaseName("ix_budget_alerts_workspace_id");
+
+                    b.HasIndex("BudgetItemId", "Threshold")
+                        .IsUnique()
+                        .HasDatabaseName("ix_budget_alerts_budget_item_id_threshold");
+
+                    b.HasIndex("WorkspaceId", "BudgetItemId")
+                        .HasDatabaseName("ix_budget_alerts_workspace_id_budget_item_id");
+
+                    b.ToTable("budget_alerts", "planning", t =>
+                        {
+                            t.HasCheckConstraint("ck_budget_alerts_threshold", "threshold IN (70,80,90,100)");
+                        });
+                });
+
+            modelBuilder.Entity("FinancialApp.Domain.Budgets.BudgetItem", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<Guid>("BudgetId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("budget_id");
+
+                    b.Property<Guid>("CategoryId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("category_id");
+
+                    b.Property<uint>("RowVersion")
+                        .IsConcurrencyToken()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("xid")
+                        .HasColumnName("xmin");
+
+                    b.Property<Guid>("WorkspaceId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("workspace_id");
+
+                    b.ComplexProperty(typeof(Dictionary<string, object>), "Planned", "FinancialApp.Domain.Budgets.BudgetItem.Planned#Money", b1 =>
+                        {
+                            b1.IsRequired();
+
+                            b1.Property<decimal>("Amount")
+                                .HasPrecision(19, 4)
+                                .HasColumnType("numeric(19,4)")
+                                .HasColumnName("planned_amount");
+
+                            b1.Property<string>("Currency")
+                                .IsRequired()
+                                .HasMaxLength(3)
+                                .HasColumnType("character(3)")
+                                .HasColumnName("currency")
+                                .IsFixedLength();
+                        });
+
+                    b.HasKey("Id")
+                        .HasName("pk_budget_items");
+
+                    b.HasAlternateKey("WorkspaceId", "Id")
+                        .HasName("ak_budget_item_workspace_id_id");
+
+                    b.HasIndex("WorkspaceId")
+                        .HasDatabaseName("ix_budget_items_workspace_id");
+
+                    b.HasIndex("BudgetId", "CategoryId")
+                        .IsUnique()
+                        .HasDatabaseName("ix_budget_items_budget_id_category_id");
+
+                    b.HasIndex("WorkspaceId", "BudgetId")
+                        .HasDatabaseName("ix_budget_items_workspace_id_budget_id");
+
+                    b.HasIndex("WorkspaceId", "CategoryId")
+                        .HasDatabaseName("ix_budget_items_workspace_id_category_id");
+
+                    b.ToTable("budget_items", "planning", t =>
+                        {
+                            t.HasCheckConstraint("ck_budget_items_planned", "planned_amount > 0");
+                        });
+                });
+
             modelBuilder.Entity("FinancialApp.Domain.Categories.Category", b =>
                 {
                     b.Property<Guid>("Id")
@@ -940,6 +1138,88 @@ namespace FinancialApp.Infrastructure.Persistence.Migrations
                             t.HasCheckConstraint("ck_installment_plans_sum", "first_installment_amount + installment_amount * (installment_count - 1) = total_amount");
 
                             t.HasCheckConstraint("ck_installment_plans_total", "total_amount > 0");
+                        });
+                });
+
+            modelBuilder.Entity("FinancialApp.Domain.Notifications.Notification", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<string>("Body")
+                        .IsRequired()
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)")
+                        .HasColumnName("body");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<string>("DedupKey")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("dedup_key");
+
+                    b.Property<string>("Link")
+                        .HasMaxLength(300)
+                        .HasColumnType("character varying(300)")
+                        .HasColumnName("link");
+
+                    b.Property<DateTimeOffset?>("ReadAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("read_at");
+
+                    b.Property<uint>("RowVersion")
+                        .IsConcurrencyToken()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("xid")
+                        .HasColumnName("xmin");
+
+                    b.Property<string>("Severity")
+                        .IsRequired()
+                        .HasMaxLength(10)
+                        .HasColumnType("character varying(10)")
+                        .HasColumnName("severity");
+
+                    b.Property<string>("Title")
+                        .IsRequired()
+                        .HasMaxLength(160)
+                        .HasColumnType("character varying(160)")
+                        .HasColumnName("title");
+
+                    b.Property<string>("Type")
+                        .IsRequired()
+                        .HasMaxLength(60)
+                        .HasColumnType("character varying(60)")
+                        .HasColumnName("type");
+
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("user_id");
+
+                    b.Property<Guid?>("WorkspaceId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("workspace_id");
+
+                    b.HasKey("Id")
+                        .HasName("pk_notifications");
+
+                    b.HasIndex("WorkspaceId")
+                        .HasDatabaseName("ix_notifications_workspace_id");
+
+                    b.HasIndex("UserId", "DedupKey")
+                        .IsUnique()
+                        .HasDatabaseName("ix_notifications_user_id_dedup_key");
+
+                    b.HasIndex("UserId", "ReadAt", "CreatedAt")
+                        .HasDatabaseName("ix_notifications_user_id_read_at_created_at");
+
+                    b.ToTable("notifications", "notifications", t =>
+                        {
+                            t.HasCheckConstraint("ck_notifications_severity", "severity IN ('Info','Low','Medium','High')");
                         });
                 });
 
@@ -2353,6 +2633,46 @@ namespace FinancialApp.Infrastructure.Persistence.Migrations
                         .HasConstraintName("fk_subscription_status_history_subscriptions_workspace_id_subs");
                 });
 
+            modelBuilder.Entity("FinancialApp.Domain.Budgets.Budget", b =>
+                {
+                    b.HasOne("FinancialApp.Domain.Workspaces.Workspace", null)
+                        .WithMany()
+                        .HasForeignKey("WorkspaceId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_budgets_workspace_workspace_id");
+                });
+
+            modelBuilder.Entity("FinancialApp.Domain.Budgets.BudgetAlert", b =>
+                {
+                    b.HasOne("FinancialApp.Domain.Budgets.BudgetItem", null)
+                        .WithMany()
+                        .HasForeignKey("WorkspaceId", "BudgetItemId")
+                        .HasPrincipalKey("WorkspaceId", "Id")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_budget_alerts_budget_item_workspace_id_budget_item_id");
+                });
+
+            modelBuilder.Entity("FinancialApp.Domain.Budgets.BudgetItem", b =>
+                {
+                    b.HasOne("FinancialApp.Domain.Budgets.Budget", null)
+                        .WithMany("Items")
+                        .HasForeignKey("WorkspaceId", "BudgetId")
+                        .HasPrincipalKey("WorkspaceId", "Id")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_budget_items_budgets_workspace_id_budget_id");
+
+                    b.HasOne("FinancialApp.Domain.Categories.Category", null)
+                        .WithMany()
+                        .HasForeignKey("WorkspaceId", "CategoryId")
+                        .HasPrincipalKey("WorkspaceId", "Id")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_budget_items_category_workspace_id_category_id");
+                });
+
             modelBuilder.Entity("FinancialApp.Domain.Categories.Category", b =>
                 {
                     b.HasOne("FinancialApp.Domain.Workspaces.Workspace", null)
@@ -2414,6 +2734,22 @@ namespace FinancialApp.Infrastructure.Persistence.Migrations
                         .HasPrincipalKey("WorkspaceId", "Id")
                         .OnDelete(DeleteBehavior.Restrict)
                         .HasConstraintName("fk_installment_plans_credit_cards_workspace_id_credit_card_id");
+                });
+
+            modelBuilder.Entity("FinancialApp.Domain.Notifications.Notification", b =>
+                {
+                    b.HasOne("FinancialApp.Infrastructure.Identity.ApplicationUser", null)
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_notifications_users_user_id");
+
+                    b.HasOne("FinancialApp.Domain.Workspaces.Workspace", null)
+                        .WithMany()
+                        .HasForeignKey("WorkspaceId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .HasConstraintName("fk_notifications_workspace_workspace_id");
                 });
 
             modelBuilder.Entity("FinancialApp.Domain.Privacy.ConsentRecord", b =>
@@ -2719,6 +3055,11 @@ namespace FinancialApp.Infrastructure.Persistence.Migrations
             modelBuilder.Entity("FinancialApp.Domain.Billing.Subscription", b =>
                 {
                     b.Navigation("History");
+                });
+
+            modelBuilder.Entity("FinancialApp.Domain.Budgets.Budget", b =>
+                {
+                    b.Navigation("Items");
                 });
 
             modelBuilder.Entity("FinancialApp.Domain.Transactions.Transaction", b =>

@@ -49,7 +49,8 @@ public sealed class DomainEventsToOutboxInterceptor(DomainEventTypeRegistry regi
                 var workspaceId = (domainEvent as IWorkspaceEvent)?.WorkspaceId ?? aggregateWorkspaceId;
                 context.Set<OutboxMessage>().Add(new OutboxMessage
                 {
-                    OccurredAt = domainEvent.OccurredAt,
+                    // Evento sem instante próprio (ex.: ExpenseRecorded) vale a partir da gravação.
+                    OccurredAt = domainEvent.OccurredAt == default ? now : domainEvent.OccurredAt,
                     Type = registry.NameOf(domainEvent.GetType()),
                     Payload = registry.Serialize(domainEvent),
                     WorkspaceId = workspaceId,

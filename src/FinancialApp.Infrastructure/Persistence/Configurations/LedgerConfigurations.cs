@@ -59,7 +59,10 @@ internal sealed class CategoryConfiguration : IEntityTypeConfiguration<Financial
             t.HasCheckConstraint("ck_categories_not_own_parent", "parent_id IS NULL OR parent_id <> id");
         });
         builder.HasKey(x => x.Id);
-        builder.HasAlternateKey(x => new { x.WorkspaceId, x.Id });
+
+        // Nome explícito: configurações que referenciam categorias podem rodar antes desta (ordem alfabética) e o
+        // nome gerado sairia da entidade, não da tabela.
+        builder.HasAlternateKey(x => new { x.WorkspaceId, x.Id }).HasName("ak_categories_workspace_id_id");
 
         builder.Property(x => x.Name).HasMaxLength(FinancialApp.Domain.Categories.Category.NameMaxLength);
         builder.Property(x => x.Kind).HasMaxLength(10);

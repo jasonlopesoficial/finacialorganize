@@ -20,6 +20,7 @@ public static class DependencyInjection
         services.AddScoped<FinancialApp.Application.Transactions.TransactionSupport>();
         services.AddScoped<FinancialApp.Application.CreditCards.InvoiceLedger>();
         services.AddScoped<FinancialApp.Application.Recurring.RecurringMaterializer>();
+        services.AddScoped<FinancialApp.Application.Budgets.BudgetCalculator>();
         services.AddScoped<WorkspaceAuthorization>();
         services.AddScoped<FinancialApp.Application.Billing.ISubscriptionAccessReader, FinancialApp.Application.Billing.SubscriptionAccessReader>();
         services.AddValidatorsFromAssembly(assembly, ServiceLifetime.Scoped, includeInternalTypes: true);
