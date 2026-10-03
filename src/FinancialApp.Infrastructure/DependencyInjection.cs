@@ -86,9 +86,29 @@ public static class DependencyInjection
     private static void AddPayments(this IServiceCollection services, IConfiguration configuration)
     {
         var provider = configuration["Payments:Provider"] ?? "Fake";
+        if (string.Equals(provider, "Stripe", StringComparison.OrdinalIgnoreCase))
+        {
+            var stripe = configuration.GetSection(FinancialApp.Infrastructure.Payments.Stripe.StripeOptions.SectionName)
+                .Get<FinancialApp.Infrastructure.Payments.Stripe.StripeOptions>() ?? new();
+            var missing = stripe.MissingSettings().ToList();
+            if (missing.Count > 0)
+            {
+                // Falha na partida: nunca subir cobrando com configuração incompleta.
+                throw new InvalidOperationException($"Payments:Provider=Stripe exige: {string.Join(", ", missing)} (variáveis Payments__Stripe__*).");
+            }
+
+            services.AddOptions<FinancialApp.Infrastructure.Payments.Stripe.StripeOptions>()
+                .Bind(configuration.GetSection(FinancialApp.Infrastructure.Payments.Stripe.StripeOptions.SectionName));
+            services.AddSingleton(_ => new Stripe.StripeClient(stripe.SecretKey));
+            services.AddSingleton<FinancialApp.Infrastructure.Payments.Stripe.StripePaymentGateway>();
+            services.AddSingleton<FinancialApp.Application.Billing.IPaymentGateway>(sp =>
+                sp.GetRequiredService<FinancialApp.Infrastructure.Payments.Stripe.StripePaymentGateway>());
+            return;
+        }
+
         if (!string.Equals(provider, "Fake", StringComparison.OrdinalIgnoreCase))
         {
-            throw new InvalidOperationException($"Gateway de pagamento '{provider}' ainda não implementado (decisão D1 pendente). Use Payments:Provider=Fake.");
+            throw new InvalidOperationException($"Gateway de pagamento '{provider}' não implementado. Use Payments:Provider=Stripe ou Fake.");
         }
 
         services.AddOptions<FinancialApp.Infrastructure.Payments.Fake.FakeGatewayOptions>()
