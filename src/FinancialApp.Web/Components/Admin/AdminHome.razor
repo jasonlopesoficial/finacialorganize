@@ -1,0 +1,45 @@
+@page "/admin"
+@inject AdminDirectory Directory
+
+<PageTitle>Administração · FinancialApp</PageTitle>
+<div class="row-between page-heading"><PageHeader Title="Visão geral" Subtitle="Assinaturas, conversão e saúde da cobrança" /></div>
+
+@if (_overview is null)
+{
+    <LoadingSkeleton Label="Carregando…" />
+}
+else
+{
+    <section class="card totals" aria-label="Negócio">
+        <div><span class="totals__label">Receita recorrente (MRR)</span><strong class="totals__value"><MoneyText Value="_overview.MonthlyRecurringRevenue" /></strong></div>
+        <div><span class="totals__label">Assinaturas ativas</span><strong class="totals__value">@Count(SubscriptionStatus.Active)</strong></div>
+        <div><span class="totals__label">Em teste</span><strong class="totals__value">@Count(SubscriptionStatus.Trialing)</strong></div>
+        <div><span class="totals__label">Em atraso</span><strong class="totals__value">@(Count(SubscriptionStatus.PastDue) + Count(SubscriptionStatus.Suspended))</strong></div>
+        <p class="field-hint">MRR = soma do preço das assinaturas ativas.</p>
+    </section>
+
+    <section class="card totals" aria-label="Últimos 30 dias">
+        <div><span class="totals__label">Cadastros (30 dias)</span><strong class="totals__value">@_overview.SignupsLast30Days</strong></div>
+        <div><span class="totals__label">Testes iniciados</span><strong class="totals__value">@_overview.TrialsStartedLast30Days</strong></div>
+        <div><span class="totals__label">Conversões</span><strong class="totals__value">@_overview.ConversionsLast30Days</strong></div>
+        <div><span class="totals__label">Cancelamentos</span><strong class="totals__value">@_overview.CancellationsLast30Days</strong></div>
+        <div><span class="totals__label">Pagamentos recusados</span><strong class="totals__value">@_overview.FailedPaymentsLast30Days</strong></div>
+        <div><span class="totals__label">Perfis concluídos</span><strong class="totals__value">@_overview.OnboardingsCompletedLast30Days</strong></div>
+        <p class="field-hint">Taxa de conversão do período: @(_overview.TrialsStartedLast30Days == 0 ? "—" : $"{100m * _overview.ConversionsLast30Days / _overview.TrialsStartedLast30Days:0.#}%"). Marcos de produto, sem valores financeiros dos clientes.</p>
+    </section>
+
+    <section class="card totals" aria-label="Plataforma">
+        <div><span class="totals__label">Usuários</span><strong class="totals__value">@_overview.Users</strong></div>
+        <div><span class="totals__label">Espaços ativos</span><strong class="totals__value">@_overview.ActiveWorkspaces</strong></div>
+        <div><span class="totals__label">Webhooks com falha</span><strong class="totals__value">@_overview.WebhooksFailed</strong></div>
+        <div><span class="totals__label">Webhooks na fila</span><strong class="totals__value">@_overview.WebhooksPending</strong></div>
+    </section>
+}
+
+@code {
+    private AdminOverview? _overview;
+
+    protected override async Task OnInitializedAsync() => _overview = await Directory.GetOverviewAsync(CancellationToken.None);
+
+    private int Count(SubscriptionStatus status) => _overview!.SubscriptionsByStatus.GetValueOrDefault(status);
+}

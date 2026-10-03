@@ -1,0 +1,37 @@
+@page "/admin/espacos"
+@inject AdminDirectory Directory
+
+<PageTitle>Espaços · Administração</PageTitle>
+<div class="row-between page-heading"><PageHeader Title="Espaços" Subtitle="Situação, membros e assinatura" /></div>
+
+<form class="debt-inputs" @onsubmit="SearchAsync" @onsubmit:preventDefault>
+    <div class="form-field"><label for="ws-search">Nome do espaço</label><input id="ws-search" @bind="_term" /></div>
+    <div class="form-field"><button type="submit" class="btn btn--primary">Buscar</button></div>
+</form>
+
+<section class="card table-scroll cash-flow__section" aria-label="Espaços">
+    <table class="data-table data-table--stack">
+        <thead><tr><th scope="col">Nome</th><th scope="col">Tipo</th><th scope="col">Criado</th><th scope="col" class="numeric">Membros</th><th scope="col">Assinatura</th></tr></thead>
+        <tbody>
+            @foreach (var ws in _rows)
+            {
+                <tr>
+                    <td data-label="Nome"><a href="@($"admin/espacos/{ws.Id}")">@ws.Name</a>@(ws.Status == WorkspaceStatus.Active ? null : $" ({ws.Status})")</td>
+                    <td data-label="Tipo">@(ws.Type == WorkspaceType.Family ? "Familiar" : "Individual")</td>
+                    <td data-label="Criado" class="nowrap">@DisplayTime.ToBrasilia(ws.CreatedAt).ToString("dd/MM/yyyy")</td>
+                    <td data-label="Membros" class="numeric">@ws.Members</td>
+                    <td data-label="Assinatura">@(ws.Subscription?.ToString() ?? "—")</td>
+                </tr>
+            }
+        </tbody>
+    </table>
+</section>
+
+@code {
+    private string? _term;
+    private IReadOnlyList<AdminWorkspaceRow> _rows = [];
+
+    protected override Task OnInitializedAsync() => SearchAsync();
+
+    private async Task SearchAsync() => _rows = await Directory.SearchWorkspacesAsync(_term, CancellationToken.None);
+}

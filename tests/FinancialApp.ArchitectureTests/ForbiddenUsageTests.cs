@@ -22,6 +22,9 @@ public sealed class ForbiddenUsageTests
 
         // Só o filtro de exclusão lógica (para apagar de fato após a carência da LGPD), sempre no tenant atual.
         "FinancialApp.Infrastructure.Privacy.WorkspaceDataPurger",
+
+        // Área administrativa: só cadastro, membros, assinatura e webhooks (LayerDependencyTests proíbe dados financeiros).
+        "FinancialApp.Infrastructure.Admin.AdminDirectory",
     ];
 
     [Fact]

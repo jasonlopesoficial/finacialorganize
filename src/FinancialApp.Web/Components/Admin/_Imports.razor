@@ -1,0 +1,8 @@
+@using FinancialApp.Infrastructure.Admin
+@using FinancialApp.Web.Identity
+@using FinancialApp.Web.Components.Layout
+@using FinancialApp.Domain.Billing
+@using FinancialApp.Domain.Workspaces
+@using FinancialApp.Application.Common.Abstractions
+@attribute [Authorize(Policy = PlatformRoles.StaffPolicy)]
+@layout AdminLayout

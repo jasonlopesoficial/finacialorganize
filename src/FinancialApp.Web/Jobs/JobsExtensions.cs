@@ -72,11 +72,14 @@ public static class JobsExtensions
             SubscriptionDailyCheckJob.Cron,
             schedule);
 
-        // Painel só em Development e apenas para requisições locais (filtro padrão do Hangfire).
-        // Em outros ambientes exigirá PlatformAdmin + 2FA (fase de administração).
+        // Development: só requisições locais (filtro padrão do Hangfire). Demais ambientes: PlatformAdmin com 2FA na sessão.
         if (app.Environment.IsDevelopment())
         {
             app.MapHangfireDashboard("/jobs");
+        }
+        else
+        {
+            app.MapHangfireDashboard("/jobs", new DashboardOptions { Authorization = [new FinancialApp.Web.Identity.PlatformAdminDashboardFilter()] });
         }
 
         return app;

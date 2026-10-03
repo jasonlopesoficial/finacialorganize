@@ -37,6 +37,7 @@ builder.Services.AddScoped<RegistrationService>();
 builder.Services.AddScoped<LoginService>();
 builder.Services.AddScoped<PasswordRecoveryService>();
 builder.Services.AddScoped<TwoFactorService>();
+builder.Services.AddPlatformStaffPolicy();
 builder.Services.AddScoped<AccountSettingsService>();
 builder.Services.AddScoped<CurrentWorkspace>();
 builder.Services.AddScoped<WorkspaceSelector>();
@@ -57,6 +58,11 @@ if (app.Configuration.GetValue<bool>("Database:MigrateOnStartup"))
 {
     await using var scope = app.Services.CreateAsyncScope();
     await scope.ServiceProvider.GetRequiredService<AppDbContext>().Database.MigrateAsync();
+}
+
+// Papéis da plataforma por configuração (FIN-087): só concede, nunca retira.
+{
+    await FinancialApp.Web.Identity.PlatformStaff.GrantConfiguredRolesAsync(app.Services, app.Configuration);
 }
 
 // Licença por variável de ambiente (nunca no repositório). Produção depende da decisão D3 (ADR-004).

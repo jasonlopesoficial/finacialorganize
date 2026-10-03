@@ -58,6 +58,10 @@ public static class DependencyInjection
         services.AddScoped<FinancialApp.Infrastructure.Privacy.PrivacyService>();
         services.AddScoped<FinancialApp.Infrastructure.Privacy.WorkspaceDataPurger>();
         services.AddScoped<FinancialApp.Infrastructure.Privacy.AccountPurgeJob>();
+        services.AddMemoryCache();
+        services.AddScoped<FinancialApp.Infrastructure.Admin.AdminDirectory>();
+        services.AddScoped<FinancialApp.Infrastructure.Admin.FeatureFlagService>();
+        services.AddScoped<FinancialApp.Application.Common.Abstractions.IFeatureFlags>(sp => sp.GetRequiredService<FinancialApp.Infrastructure.Admin.FeatureFlagService>());
         services.AddOptions<OutboxOptions>().Bind(configuration.GetSection(OutboxOptions.SectionName));
 
         services.AddScoped<IAppDbContext>(sp => sp.GetRequiredService<AppDbContext>());

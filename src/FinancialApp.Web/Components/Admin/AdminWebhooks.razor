@@ -1,0 +1,85 @@
+@page "/admin/webhooks"
+@using FinancialApp.Infrastructure.Billing
+@inject AdminDirectory Directory
+@inject AuthenticationStateProvider Auth
+
+<PageTitle>Webhooks · Administração</PageTitle>
+<div class="row-between page-heading"><PageHeader Title="Webhooks de pagamento" Subtitle="Eventos do gateway e reprocessamento" /></div>
+
+@if (_message is not null)
+{
+    <div class="status-message @(_message.IsError ? "status-message--error" : "status-message--success")" role="status">@_message.Text</div>
+}
+
+<div class="segmented" role="group" aria-label="Filtro">
+    @foreach (var (value, label) in Filters)
+    {
+        <button class="segmented__option" aria-pressed="@(_filter == value ? "true" : "false")" @onclick="() => FilterAsync(value)">@label</button>
+    }
+</div>
+
+<section class="card table-scroll" aria-label="Eventos">
+    <table class="data-table data-table--stack">
+        <thead><tr><th scope="col">Recebido</th><th scope="col">Tipo</th><th scope="col">Situação</th><th scope="col">Tentativas</th><th scope="col">Erro</th><th scope="col"><span class="visually-hidden">Ações</span></th></tr></thead>
+        <tbody>
+            @foreach (var e in _events)
+            {
+                <tr>
+                    <td data-label="Recebido" class="nowrap">@DisplayTime.ToBrasilia(e.ReceivedAt).ToString("dd/MM HH:mm")</td>
+                    <td data-label="Tipo">@e.EventType <span class="field-hint">@e.Provider</span></td>
+                    <td data-label="Situação"><span class="status-badge @(e.Status switch { PaymentEventProcessing.Processed => "status-badge--ok", PaymentEventProcessing.Failed => "status-badge--alert", PaymentEventProcessing.Pending => "status-badge--pending", _ => "status-badge--muted" })">@e.Status</span></td>
+                    <td data-label="Tentativas">@e.Attempts</td>
+                    <td data-label="Erro">@(e.LastError ?? e.Outcome)</td>
+                    <td>
+                        @if (_isAdmin && e.Status is PaymentEventProcessing.Failed or PaymentEventProcessing.Ignored)
+                        {
+                            <button class="btn btn--small" disabled="@_busy" @onclick="() => ReprocessAsync(e.Id)">Reprocessar</button>
+                        }
+                    </td>
+                </tr>
+            }
+        </tbody>
+    </table>
+</section>
+
+@code {
+    private static readonly (PaymentEventProcessing? Value, string Label)[] Filters =
+        [(PaymentEventProcessing.Failed, "Com falha"), (PaymentEventProcessing.Pending, "Na fila"), (PaymentEventProcessing.Ignored, "Ignorados"), (null, "Todos")];
+
+    private IReadOnlyList<AdminWebhookRow> _events = [];
+    private PaymentEventProcessing? _filter = PaymentEventProcessing.Failed;
+    private StatusMessageContent? _message;
+    private bool _isAdmin;
+    private bool _busy;
+    private Guid _adminId;
+
+    protected override async Task OnInitializedAsync()
+    {
+        var user = (await Auth.GetAuthenticationStateAsync()).User;
+        _isAdmin = PlatformStaff.IsAdmin(user);
+        _ = Guid.TryParse(user.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value, out _adminId);
+        await LoadAsync();
+    }
+
+    private async Task FilterAsync(PaymentEventProcessing? value)
+    {
+        _filter = value;
+        await LoadAsync();
+    }
+
+    private async Task LoadAsync() => _events = await Directory.ListWebhooksAsync(_filter, CancellationToken.None);
+
+    private async Task ReprocessAsync(Guid id)
+    {
+        if (!_isAdmin)
+        {
+            return;
+        }
+
+        _busy = true;
+        var done = await Directory.ReprocessWebhookAsync(id, _adminId, CancellationToken.None);
+        _busy = false;
+        _message = done ? StatusMessageContent.Success("Evento reenviado para processamento.") : StatusMessageContent.Error("Este evento não pode ser reprocessado.");
+        await LoadAsync();
+    }
+}

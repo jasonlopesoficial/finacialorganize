@@ -1,0 +1,48 @@
+@inherits LayoutComponentBase
+@using FinancialApp.Web.Identity
+@using FinancialApp.Infrastructure.Admin
+
+@*
+    Área da equipe da plataforma (FIN-087). Sem workspace nem dados financeiros de clientes. Exige que a sessão tenha
+    entrado com verificação em duas etapas: sem isso, nada da página é renderizado nem consultado.
+*@
+<a class="skip-link" href="#admin-content">Pular para o conteúdo</a>
+<div class="shell">
+    <aside class="sidebar admin-sidebar" aria-label="Administração">
+        <div class="sidebar__brand">
+            <a href="admin" class="brand"><BrandMark /><span class="brand__name">Administração</span></a>
+        </div>
+        <nav class="sidebar__nav" aria-label="Navegação da administração">
+            <ul>
+                <li><NavLink href="admin" Match="NavLinkMatch.All" class="sidebar__link"><Icon Name="trend" /><span>Visão geral</span></NavLink></li>
+                <li><NavLink href="admin/usuarios" class="sidebar__link"><Icon Name="user" /><span>Usuários</span></NavLink></li>
+                <li><NavLink href="admin/espacos" class="sidebar__link"><Icon Name="users" /><span>Espaços</span></NavLink></li>
+                <li><NavLink href="admin/webhooks" class="sidebar__link"><Icon Name="bell" /><span>Webhooks</span></NavLink></li>
+                <li><NavLink href="admin/flags" class="sidebar__link"><Icon Name="spark" /><span>Feature flags</span></NavLink></li>
+            </ul>
+            <p class="sidebar__group">Atalhos</p>
+            <ul>
+                <li><a href="inicio" class="sidebar__link"><Icon Name="home" /><span>Voltar ao app</span></a></li>
+            </ul>
+        </nav>
+    </aside>
+    <div class="shell__main">
+        <main id="admin-content" class="content" tabindex="-1">
+            <AuthorizeView>
+                <Authorized>
+                    @if (!PlatformStaff.UsedTwoFactor(context.User))
+                    {
+                        <EmptyState Title="Verificação em duas etapas obrigatória" Description="A área administrativa só abre para sessões que entraram com o segundo fator. Ative a verificação em duas etapas (se ainda não ativou), saia e entre de novo.">
+                            <Action><a class="btn btn--primary" href="Account/Manage/TwoFactorAuthentication">Configurar verificação em duas etapas</a></Action>
+                        </EmptyState>
+                    }
+                    else
+                    {
+                        <p class="admin-notice">Área da equipe: sem acesso a contas, lançamentos ou valores dos clientes. Toda consulta a um espaço é registrada.</p>
+                        @Body
+                    }
+                </Authorized>
+            </AuthorizeView>
+        </main>
+    </div>
+</div>

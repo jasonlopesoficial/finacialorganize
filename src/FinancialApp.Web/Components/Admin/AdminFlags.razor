@@ -1,0 +1,76 @@
+@page "/admin/flags"
+@inject FeatureFlagService Flags
+@inject AuthenticationStateProvider Auth
+
+<PageTitle>Feature flags · Administração</PageTitle>
+<div class="row-between page-heading"><PageHeader Title="Feature flags" Subtitle="Ligue recursos para todos ou só para espaços de teste" /></div>
+
+@if (_message is not null)
+{
+    <div class="status-message @(_message.IsError ? "status-message--error" : "status-message--success")" role="status">@_message.Text</div>
+}
+
+@foreach (var flag in _flags)
+{
+    var description = FeatureFlagNames.All.Single(f => f.Name == flag.Name).Description;
+    <section class="card" aria-labelledby="@($"flag-{flag.Name}")">
+        <h2 id="@($"flag-{flag.Name}")">@flag.Name</h2>
+        <p class="field-hint">@description</p>
+        <form class="form-stack" @onsubmit="() => SaveAsync(flag)" @onsubmit:preventDefault>
+            <label class="checkbox-field">
+                <input type="checkbox" checked="@flag.EnabledForAll" disabled="@(!_isAdmin)" @onchange="e => flag.EnabledForAll = e.Value is true" />
+                Ligada para todos
+            </label>
+            <div class="form-field">
+                <label for="@($"ws-{flag.Name}")">Ligada só para estes espaços (ids, separados por vírgula)</label>
+                <input id="@($"ws-{flag.Name}")" value="@string.Join(", ", flag.WorkspaceIds)" disabled="@(!_isAdmin)" @onchange="e => _drafts[flag.Name] = e.Value?.ToString() ?? string.Empty" />
+            </div>
+            @if (_isAdmin)
+            {
+                <div><button type="submit" class="btn btn--primary btn--small">Salvar</button></div>
+            }
+        </form>
+    </section>
+}
+
+@code {
+    private IReadOnlyList<FeatureFlag> _flags = [];
+    private readonly Dictionary<string, string> _drafts = [];
+    private StatusMessageContent? _message;
+    private bool _isAdmin;
+    private Guid _adminId;
+
+    protected override async Task OnInitializedAsync()
+    {
+        var user = (await Auth.GetAuthenticationStateAsync()).User;
+        _isAdmin = PlatformStaff.IsAdmin(user);
+        _ = Guid.TryParse(user.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value, out _adminId);
+        _flags = await Flags.ListAsync(CancellationToken.None);
+    }
+
+    private async Task SaveAsync(FeatureFlag flag)
+    {
+        if (!_isAdmin)
+        {
+            return;
+        }
+
+        var raw = _drafts.TryGetValue(flag.Name, out var draft) ? draft : string.Join(",", flag.WorkspaceIds);
+        var parts = raw.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        var ids = new List<Guid>();
+        foreach (var part in parts)
+        {
+            if (!Guid.TryParse(part, out var id))
+            {
+                _message = StatusMessageContent.Error($"Id inválido: {part}");
+                return;
+            }
+
+            ids.Add(id);
+        }
+
+        await Flags.SetAsync(flag.Name, flag.EnabledForAll, ids, _adminId, CancellationToken.None);
+        _message = StatusMessageContent.Success($"{flag.Name} atualizada. Vale em até 30 segundos.");
+        _flags = await Flags.ListAsync(CancellationToken.None);
+    }
+}

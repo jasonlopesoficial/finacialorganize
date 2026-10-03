@@ -1,0 +1,42 @@
+@page "/admin/usuarios"
+@inject AdminDirectory Directory
+
+<PageTitle>Usuários · Administração</PageTitle>
+<div class="row-between page-heading"><PageHeader Title="Usuários" Subtitle="Cadastro e segurança da conta, sem dados financeiros" /></div>
+
+<form class="debt-inputs" @onsubmit="SearchAsync" @onsubmit:preventDefault>
+    <div class="form-field"><label for="user-search">E-mail ou nome</label><input id="user-search" @bind="_term" /></div>
+    <div class="form-field"><button type="submit" class="btn btn--primary">Buscar</button></div>
+</form>
+
+<section class="card table-scroll cash-flow__section" aria-label="Usuários">
+    <table class="data-table data-table--stack">
+        <thead><tr><th scope="col">E-mail</th><th scope="col">Nome</th><th scope="col">Cadastro</th><th scope="col">Segurança</th><th scope="col" class="numeric">Espaços</th></tr></thead>
+        <tbody>
+            @foreach (var user in _users)
+            {
+                <tr>
+                    <td data-label="E-mail">@user.Email</td>
+                    <td data-label="Nome">@user.FullName</td>
+                    <td data-label="Cadastro" class="nowrap">@DisplayTime.ToBrasilia(user.CreatedAt).ToString("dd/MM/yyyy")</td>
+                    <td data-label="Segurança">
+                        <span class="status-badge @(user.EmailConfirmed ? "status-badge--ok" : "status-badge--pending")">@(user.EmailConfirmed ? "E-mail confirmado" : "E-mail pendente")</span>
+                        @if (user.TwoFactorEnabled) { <span class="status-badge status-badge--ok">2FA</span> }
+                        @if (user.LockedOut) { <span class="status-badge status-badge--alert">Bloqueado</span> }
+                        @if (user.DeletionRequestedAt is not null) { <span class="status-badge status-badge--alert">Em exclusão</span> }
+                    </td>
+                    <td data-label="Espaços" class="numeric">@user.Workspaces</td>
+                </tr>
+            }
+        </tbody>
+    </table>
+</section>
+
+@code {
+    private string? _term;
+    private IReadOnlyList<AdminUserRow> _users = [];
+
+    protected override Task OnInitializedAsync() => SearchAsync();
+
+    private async Task SearchAsync() => _users = await Directory.SearchUsersAsync(_term, CancellationToken.None);
+}

@@ -1,0 +1,68 @@
+@page "/admin/espacos/{WorkspaceId:guid}"
+@inject AdminDirectory Directory
+@inject AuthenticationStateProvider Auth
+
+<PageTitle>Espaço · Administração</PageTitle>
+<p><a href="admin/espacos">‹ Espaços</a></p>
+
+@if (_detail is null)
+{
+    <LoadingSkeleton Label="Carregando…" />
+}
+else
+{
+    <div class="row-between page-heading"><PageHeader Title="@_detail.Workspace.Name" Subtitle="@($"Dono(a): {_detail.OwnerEmail}")" /></div>
+    <section class="card cash-flow__section" aria-labelledby="ws-info">
+        <h2 id="ws-info">Cadastro</h2>
+        <dl class="summary-list">
+            <dt>Tipo</dt><dd>@(_detail.Workspace.Type == WorkspaceType.Family ? "Familiar" : "Individual")</dd>
+            <dt>Situação</dt><dd>@_detail.Workspace.Status</dd>
+            <dt>Criado em</dt><dd>@DisplayTime.ToBrasilia(_detail.Workspace.CreatedAt).ToString("dd/MM/yyyy HH:mm")</dd>
+        </dl>
+    </section>
+    <section class="card cash-flow__section" aria-labelledby="ws-sub">
+        <h2 id="ws-sub">Assinatura</h2>
+        @if (_detail.Subscription is { } sub)
+        {
+            <dl class="summary-list">
+                <dt>Situação</dt><dd>@sub.Status</dd>
+                <dt>Fim do teste</dt><dd>@DisplayTime.ToBrasilia(sub.TrialEndsAt).ToString("dd/MM/yyyy")</dd>
+                <dt>Período atual até</dt><dd>@(sub.CurrentPeriodEnd is { } end ? DisplayTime.ToBrasilia(end).ToString("dd/MM/yyyy") : "—")</dd>
+                <dt>Cancelada em</dt><dd>@(sub.CanceledAt is { } c ? DisplayTime.ToBrasilia(c).ToString("dd/MM/yyyy") : "—")</dd>
+                <dt>Cobranças recusadas</dt><dd>@sub.FailedPaymentCount</dd>
+                <dt>Cartão</dt><dd>@sub.Brand •••• @sub.Last4</dd>
+            </dl>
+        }
+        else
+        {
+            <p>Sem assinatura.</p>
+        }
+    </section>
+    <section class="card table-scroll cash-flow__section" aria-label="Membros">
+        <h2>Membros</h2>
+        <table class="data-table data-table--stack">
+            <thead><tr><th scope="col">Nome</th><th scope="col">E-mail</th><th scope="col">Papel</th><th scope="col">Situação</th></tr></thead>
+            <tbody>
+                @foreach (var m in _detail.Members)
+                {
+                    <tr><td data-label="Nome">@m.DisplayName</td><td data-label="E-mail">@m.Email</td><td data-label="Papel">@m.Role</td><td data-label="Situação">@m.Status</td></tr>
+                }
+            </tbody>
+        </table>
+    </section>
+    <p class="field-hint">Contas, lançamentos, cartões, dívidas e valores dos clientes não aparecem aqui. Esta consulta foi registrada na auditoria.</p>
+}
+
+@code {
+    [Parameter]
+    public Guid WorkspaceId { get; set; }
+
+    private AdminWorkspaceDetail? _detail;
+
+    protected override async Task OnParametersSetAsync()
+    {
+        var user = (await Auth.GetAuthenticationStateAsync()).User;
+        _ = Guid.TryParse(user.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value, out var adminId);
+        _detail = await Directory.GetWorkspaceAsync(WorkspaceId, adminId, CancellationToken.None);
+    }
+}

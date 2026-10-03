@@ -2917,6 +2917,36 @@ namespace FinancialApp.Infrastructure.Persistence.Migrations
                         });
                 });
 
+            modelBuilder.Entity("FinancialApp.Infrastructure.Admin.FeatureFlag", b =>
+                {
+                    b.Property<string>("Name")
+                        .HasMaxLength(60)
+                        .HasColumnType("character varying(60)")
+                        .HasColumnName("name");
+
+                    b.Property<bool>("EnabledForAll")
+                        .HasColumnType("boolean")
+                        .HasColumnName("enabled_for_all");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at");
+
+                    b.Property<Guid?>("UpdatedByUserId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("updated_by_user_id");
+
+                    b.PrimitiveCollection<List<Guid>>("WorkspaceIds")
+                        .IsRequired()
+                        .HasColumnType("uuid[]")
+                        .HasColumnName("workspace_ids");
+
+                    b.HasKey("Name")
+                        .HasName("pk_feature_flags");
+
+                    b.ToTable("feature_flags", "infra");
+                });
+
             modelBuilder.Entity("FinancialApp.Infrastructure.Auditing.AuditLog", b =>
                 {
                     b.Property<Guid>("Id")
