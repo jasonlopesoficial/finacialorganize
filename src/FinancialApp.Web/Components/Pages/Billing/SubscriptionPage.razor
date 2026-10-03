@@ -95,15 +95,15 @@ else
     {
         <section class="card" aria-labelledby="payments-title">
             <h2 id="payments-title">Pagamentos</h2>
-            <table class="data-table">
+            <table class="data-table data-table--stack">
                 <thead><tr><th scope="col">Data</th><th scope="col">Valor</th><th scope="col">Resultado</th></tr></thead>
                 <tbody>
                     @foreach (var payment in _view.Payments)
                     {
                         <tr>
-                            <td>@Date(payment.AttemptedAt)</td>
-                            <td><MoneyText Value="payment.Amount" /></td>
-                            <td>@(payment.Status == PaymentStatus.Approved ? "Aprovado" : "Recusado")</td>
+                            <td data-label="Data">@Date(payment.AttemptedAt)</td>
+                            <td data-label="Valor"><MoneyText Value="payment.Amount" /></td>
+                            <td data-label="Resultado">@(payment.Status == PaymentStatus.Approved ? "Aprovado" : "Recusado")</td>
                         </tr>
                     }
                 </tbody>

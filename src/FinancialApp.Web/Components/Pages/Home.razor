@@ -1,4 +1,4 @@
-@page "/"
+@page "/inicio"
 @using System.Globalization
 @using FinancialApp.Application.Budgets
 @using FinancialApp.Application.Common.Messaging
@@ -29,10 +29,6 @@ else
 {
     <div class="row-between page-heading">
         <PageHeader Title="@Greeting" Subtitle="@($"Hoje é {_view.Today.ToString("dddd, d 'de' MMMM", PtBr)}.")" />
-        @if (_view.CanCreateTransactions && _view.AccountCount > 0)
-        {
-            <a class="btn btn--primary" href="lancamentos?novo=despesa">+ Lançamento</a>
-        }
     </div>
 
     @if (_view.Checklist.Visible)

@@ -104,7 +104,7 @@ else
             }
             else
             {
-                <table class="data-table budget-table">
+                <table class="data-table data-table--stack budget-table">
                     <thead>
                         <tr>
                             <th scope="col">Categoria</th>
@@ -122,7 +122,7 @@ else
                         @foreach (var item in _view.Items)
                         {
                             <tr @key="item.ItemId" class="@(item.ParentItemId is null ? null : "is-subitem")">
-                                <td>
+                                <td data-label="Categoria">
                                     <span class="account-dot" style="background-color: @item.Color" aria-hidden="true"></span>
                                     @(item.ParentItemId is null ? item.CategoryName : $"↳ {item.CategoryName}")
                                     @if (item.ParentItemId is null && item.ParentName is not null)
@@ -130,10 +130,10 @@ else
                                         <span class="field-hint"> (@item.ParentName)</span>
                                     }
                                 </td>
-                                <td class="numeric"><MoneyText Value="item.Planned" /></td>
-                                <td class="numeric"><MoneyText Value="item.Actual" /></td>
-                                <td class="numeric"><MoneyText Value="item.Remaining" ShowTone="@(item.Remaining < 0m)" /></td>
-                                <td>
+                                <td class="numeric" data-label="Planejado"><MoneyText Value="item.Planned" /></td>
+                                <td class="numeric" data-label="Realizado"><MoneyText Value="item.Actual" /></td>
+                                <td class="numeric" data-label="Restante"><MoneyText Value="item.Remaining" ShowTone="@(item.Remaining < 0m)" /></td>
+                                <td data-label="Uso">
                                     <div class="budget-progress">
                                         <SfProgressBar Type="ProgressType.Linear" Value="@Bar(item.UsedPercent)" Minimum="0" Maximum="100" Height="12" TrackThickness="6" ProgressThickness="6" ProgressColor="@ColorOf(item.State)" CornerRadius="CornerType.Round"></SfProgressBar>
                                         <span class="nowrap">@Percent(item.UsedPercent) · @StateText(item.State)</span>

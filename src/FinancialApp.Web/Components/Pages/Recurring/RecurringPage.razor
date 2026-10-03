@@ -75,7 +75,7 @@ else
                 <label for="show-ended">Mostrar encerradas</label>
             </div>
         </div>
-        <table class="data-table">
+        <table class="data-table data-table--stack">
             <thead>
                 <tr>
                     <th scope="col">Descrição</th>
@@ -94,18 +94,18 @@ else
                 @foreach (var item in _overview.Items)
                 {
                     <tr @key="item.Id" class="@(item.Status != RecurringStatus.Active ? "is-archived" : null)">
-                        <td>
+                        <td data-label="Descrição">
                             @item.Description
                             @if (item.IsEstimatedAmount)
                             {
                                 <span class="tag">estimado</span>
                             }
                         </td>
-                        <td>@item.Schedule@(item.EndDate is { } end ? $" até {end:dd/MM/yyyy}" : item.MaxOccurrences is { } max ? $", {max} vezes" : null)</td>
-                        <td class="nowrap">@(item.NextOccurrences.Count == 0 ? "—" : string.Join(", ", item.NextOccurrences.Select(d => d.ToString("dd/MM"))))</td>
-                        <td>@item.SourceName</td>
-                        <td class="numeric"><MoneyText Value="item.Type == TransactionType.Income ? item.Amount : -item.Amount" ShowTone="true" ShowPlusSign="@(item.Type == TransactionType.Income)" /></td>
-                        <td><span class="status-badge status-badge--@(item.Status == RecurringStatus.Active ? "ok" : "muted")">@StatusText(item.Status)</span></td>
+                        <td data-label="Quando">@item.Schedule@(item.EndDate is { } end ? $" até {end:dd/MM/yyyy}" : item.MaxOccurrences is { } max ? $", {max} vezes" : null)</td>
+                        <td class="nowrap" data-label="Próximas">@(item.NextOccurrences.Count == 0 ? "—" : string.Join(", ", item.NextOccurrences.Select(d => d.ToString("dd/MM"))))</td>
+                        <td data-label="Onde">@item.SourceName</td>
+                        <td class="numeric" data-label="Valor"><MoneyText Value="item.Type == TransactionType.Income ? item.Amount : -item.Amount" ShowTone="true" ShowPlusSign="@(item.Type == TransactionType.Income)" /></td>
+                        <td data-label="Situação"><span class="status-badge status-badge--@(item.Status == RecurringStatus.Active ? "ok" : "muted")">@StatusText(item.Status)</span></td>
                         @if (_overview.CanManage)
                         {
                             <td class="data-table__actions">

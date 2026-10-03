@@ -148,7 +148,7 @@ else
         else
         {
             <div class="table-scroll">
-                <table class="data-table">
+                <table class="data-table data-table--stack">
                     <thead>
                         <tr><th scope="col">Data</th><th scope="col">Descrição</th><th scope="col">Origem</th><th scope="col" class="numeric">Valor</th><th scope="col" class="numeric">Saldo no dia</th></tr>
                     </thead>
@@ -156,11 +156,11 @@ else
                         @foreach (var item in _view.Events)
                         {
                             <tr>
-                                <td class="nowrap">@item.Date.ToString("dd/MM", PtBr)</td>
-                                <td>@item.Description</td>
-                                <td><span class="status-badge @CertaintyClass(item.Certainty)">@KindLabel(item.Kind)</span></td>
-                                <td class="numeric nowrap"><MoneyText Value="item.Signed" ShowTone="true" ShowPlusSign="true" /></td>
-                                <td class="numeric nowrap"><MoneyText Value="_closing[item.Date]" ShowTone="true" /></td>
+                                <td class="nowrap" data-label="Data">@item.Date.ToString("dd/MM", PtBr)</td>
+                                <td data-label="Descrição">@item.Description</td>
+                                <td data-label="Origem"><span class="status-badge @CertaintyClass(item.Certainty)">@KindLabel(item.Kind)</span></td>
+                                <td class="numeric nowrap" data-label="Valor"><MoneyText Value="item.Signed" ShowTone="true" ShowPlusSign="true" /></td>
+                                <td class="numeric nowrap" data-label="Saldo no dia"><MoneyText Value="_closing[item.Date]" ShowTone="true" /></td>
                             </tr>
                         }
                     </tbody>

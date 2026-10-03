@@ -4,7 +4,7 @@
 <section class="card cash-flow__section" aria-label="@Title">
     <h2>@Title</h2>
     <div class="table-scroll">
-        <table class="data-table">
+        <table class="data-table data-table--stack">
             <thead>
                 <tr>
                     <th scope="col">Estratégia</th>
@@ -19,7 +19,7 @@
                 @foreach (var scenario in View.Scenarios)
                 {
                     <tr class="@(scenario.Strategy == View.LowestInterest ? "debt-strategy--best" : null)">
-                        <th scope="row">
+                        <th scope="row" data-label="Estratégia">
                             @scenario.Label
                             @if (scenario.Strategy == View.LowestInterest)
                             {
@@ -30,7 +30,7 @@
                                 <br /><span class="status-badge status-badge--pending">1ª quitação mais cedo</span>
                             }
                         </th>
-                        <td class="nowrap">
+                        <td class="nowrap" data-label="Livre das dívidas">
                             @if (scenario.DebtFreeMonth is { } month)
                             {
                                 <span>@DebtTexts.MonthYear(month) · @DebtTexts.Months(scenario.Months)</span>
@@ -40,9 +40,9 @@
                                 <span class="status-badge status-badge--alert">Não quita em @scenario.Months meses</span>
                             }
                         </td>
-                        <td class="numeric nowrap"><MoneyText Value="scenario.TotalInterest" /></td>
-                        <td class="numeric nowrap"><MoneyText Value="scenario.TotalPaid" /></td>
-                        <td class="numeric nowrap">
+                        <td class="numeric nowrap" data-label="Juros"><MoneyText Value="scenario.TotalInterest" /></td>
+                        <td class="numeric nowrap" data-label="Total pago"><MoneyText Value="scenario.TotalPaid" /></td>
+                        <td class="numeric nowrap" data-label="Economia vs. só mínimos">
                             @if (scenario.Strategy == DebtStrategyKind.MinimumOnly)
                             {
                                 <span>—</span>
@@ -53,7 +53,7 @@
                                 <br /><span class="field-hint">@(scenario.MonthsSavedVsMinimum > 0 ? $"{DebtTexts.Months(scenario.MonthsSavedVsMinimum)} antes" : null)</span>
                             }
                         </td>
-                        <td>@string.Join(" → ", scenario.Order)</td>
+                        <td data-label="Ordem">@string.Join(" → ", scenario.Order)</td>
                     </tr>
                 }
             </tbody>

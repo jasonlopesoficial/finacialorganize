@@ -89,7 +89,7 @@ else
             }
             else
             {
-                <table class="data-table">
+                <table class="data-table data-table--stack">
                     <thead>
                         <tr><th scope="col">Data</th><th scope="col">Descrição</th><th scope="col">Categoria</th><th scope="col" class="numeric">Valor</th></tr>
                     </thead>
@@ -97,16 +97,16 @@ else
                         @foreach (var item in _items)
                         {
                             <tr @key="item.Id" class="@(item.Status == TransactionStatus.Canceled ? "is-archived" : null)">
-                                <td class="nowrap">@item.Date.ToString("dd/MM")</td>
-                                <td>
+                                <td class="nowrap" data-label="Data">@item.Date.ToString("dd/MM")</td>
+                                <td data-label="Descrição">
                                     @item.Description
                                     @if (item.InstallmentNumber is { } number)
                                     {
                                         <span class="installment">(@number/@item.InstallmentCount)</span>
                                     }
                                 </td>
-                                <td>@(item.Type == TransactionType.CardPayment ? $"Pago com {item.AccountName}" : item.CategoryParentName is null ? item.CategoryName : $"{item.CategoryParentName} › {item.CategoryName}")</td>
-                                <td class="numeric"><MoneyText Value="item.Type == TransactionType.CardPayment ? -item.Amount : item.Amount" /></td>
+                                <td data-label="Categoria">@(item.Type == TransactionType.CardPayment ? $"Pago com {item.AccountName}" : item.CategoryParentName is null ? item.CategoryName : $"{item.CategoryParentName} › {item.CategoryName}")</td>
+                                <td class="numeric" data-label="Valor"><MoneyText Value="item.Type == TransactionType.CardPayment ? -item.Amount : item.Amount" /></td>
                             </tr>
                         }
                     </tbody>

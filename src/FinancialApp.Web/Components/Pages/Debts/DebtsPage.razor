@@ -97,7 +97,7 @@ else
         <section class="card cash-flow__section" aria-labelledby="active-title">
             <h2 id="active-title">Em aberto</h2>
             <div class="table-scroll">
-                <table class="data-table">
+                <table class="data-table data-table--stack">
                     <thead>
                         <tr>
                             <th scope="col">Credor</th>
@@ -114,19 +114,19 @@ else
                         @foreach (var debt in _overview.Active)
                         {
                             <tr>
-                                <td>
+                                <td data-label="Credor">
                                     <a href="@($"dividas/{debt.Id}")"><strong>@debt.Creditor</strong></a>
                                     <br /><span class="field-hint">@DebtTexts.ShortTypeName(debt.Type)</span>
                                 </td>
-                                <td class="numeric nowrap">
+                                <td class="numeric nowrap" data-label="Saldo">
                                     <MoneyText Value="debt.CurrentBalance" />
                                     @if (debt.BalanceIsEstimated)
                                     {
                                         <br /><span class="field-hint" title="Pagamentos sem separação de juros: confira o saldo no extrato">estimado</span>
                                     }
                                 </td>
-                                <td>@DebtTexts.RateText(debt)</td>
-                                <td class="numeric nowrap">
+                                <td data-label="Juros">@DebtTexts.RateText(debt)</td>
+                                <td class="numeric nowrap" data-label="Parcela">
                                     @if (debt.MonthlyPayment > 0m)
                                     {
                                         <MoneyText Value="debt.MonthlyPayment" />
@@ -136,8 +136,8 @@ else
                                         <span>—</span>
                                     }
                                 </td>
-                                <td class="nowrap">@(debt.NextDueDate?.ToString("dd/MM/yyyy") ?? "—")</td>
-                                <td>
+                                <td class="nowrap" data-label="Próximo vencimento">@(debt.NextDueDate?.ToString("dd/MM/yyyy") ?? "—")</td>
+                                <td data-label="Situação">
                                     @if (debt.IsDelinquent)
                                     {
                                         <span class="status-badge status-badge--alert">@(debt.DaysDelinquent == 1 ? "1 dia de atraso" : $"{debt.DaysDelinquent} dias de atraso")</span>
@@ -151,7 +151,7 @@ else
                                         <br /><span class="status-badge status-badge--muted" title="Sem taxa ou sem parcela: as simulações usam premissas explícitas">Dados incompletos</span>
                                     }
                                 </td>
-                                <td class="nowrap">
+                                <td class="nowrap" data-label="Quitação prevista">
                                     @if (debt.ProjectedPayoffMonth is { } payoff)
                                     {
                                         @DebtTexts.MonthYear(payoff)

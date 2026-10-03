@@ -29,7 +29,7 @@ else
 
     <section class="card" aria-labelledby="members-title">
         <h2 id="members-title">Quem participa</h2>
-        <table class="data-table">
+        <table class="data-table data-table--stack">
             <thead>
                 <tr><th scope="col">Nome</th><th scope="col">Papel</th><th scope="col"><span class="visually-hidden">Ações</span></th></tr>
             </thead>
@@ -37,8 +37,8 @@ else
                 @foreach (var member in _overview.Members)
                 {
                     <tr>
-                        <td>@member.DisplayName @(member.IsMe ? "(você)" : null)</td>
-                        <td>
+                        <td data-label="Nome">@member.DisplayName @(member.IsMe ? "(você)" : null)</td>
+                        <td data-label="Papel">
                             @if (CanManage(member))
                             {
                                 <label class="visually-hidden" for="role-@member.MemberId">Papel de @member.DisplayName</label>

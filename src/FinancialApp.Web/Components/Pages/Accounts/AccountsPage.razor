@@ -66,7 +66,7 @@ else
                 <label for="show-archived">Mostrar arquivadas</label>
             </div>
         </div>
-        <table class="data-table">
+        <table class="data-table data-table--stack">
             <thead>
                 <tr>
                     <th scope="col">Conta</th>
@@ -83,7 +83,7 @@ else
                 @foreach (var account in _overview.Accounts)
                 {
                     <tr class="@(account.Status == AccountStatus.Archived ? "is-archived" : null)">
-                        <td>
+                        <td data-label="Conta">
                             <span class="account-dot" style="background-color: @account.Color" aria-hidden="true"></span>
                             <a href="@($"lancamentos?conta={account.Id}")">@account.Name</a>
                             @if (account.Status == AccountStatus.Archived)
@@ -95,9 +95,9 @@ else
                                 <span class="tag">Fora do disponível</span>
                             }
                         </td>
-                        <td>@AccountTexts.TypeName(account.Type)</td>
-                        <td class="numeric"><MoneyText Value="account.CurrentBalance" /></td>
-                        <td class="numeric"><MoneyText Value="account.ProjectedBalance" /></td>
+                        <td data-label="Tipo">@AccountTexts.TypeName(account.Type)</td>
+                        <td class="numeric" data-label="Saldo atual"><MoneyText Value="account.CurrentBalance" /></td>
+                        <td class="numeric" data-label="Previsto"><MoneyText Value="account.ProjectedBalance" /></td>
                         @if (_overview.CanManage)
                         {
                             <td class="data-table__actions">

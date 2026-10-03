@@ -130,7 +130,7 @@ else
         else
         {
             <div class="table-scroll">
-                <table class="data-table">
+                <table class="data-table data-table--stack">
                     <thead>
                         <tr><th scope="col">Data</th><th scope="col">Tipo</th><th scope="col" class="numeric">Valor</th><th scope="col" class="numeric">Juros</th><th scope="col">Na conta</th><th scope="col"><span class="visually-hidden">Ações</span></th></tr>
                     </thead>
@@ -138,10 +138,10 @@ else
                         @foreach (var payment in _detail.Payments)
                         {
                             <tr>
-                                <td class="nowrap">@payment.Date.ToString("dd/MM/yyyy")</td>
-                                <td>@DebtTexts.PaymentKindName(payment.Kind)</td>
-                                <td class="numeric nowrap"><MoneyText Value="payment.Amount" /></td>
-                                <td class="numeric nowrap">
+                                <td class="nowrap" data-label="Data">@payment.Date.ToString("dd/MM/yyyy")</td>
+                                <td data-label="Tipo">@DebtTexts.PaymentKindName(payment.Kind)</td>
+                                <td class="numeric nowrap" data-label="Valor"><MoneyText Value="payment.Amount" /></td>
+                                <td class="numeric nowrap" data-label="Juros">
                                     @if (payment.Interest is { } interest)
                                     {
                                         <MoneyText Value="interest" />
@@ -151,7 +151,7 @@ else
                                         <span>—</span>
                                     }
                                 </td>
-                                <td>@(payment.TransactionId is null ? "Não lançado" : "Lançado")</td>
+                                <td data-label="Na conta">@(payment.TransactionId is null ? "Não lançado" : "Lançado")</td>
                                 <td>
                                     @if (_detail.CanManage)
                                     {
