@@ -42,12 +42,8 @@ else
                             @if (CanManage(member))
                             {
                                 <label class="visually-hidden" for="role-@member.MemberId">Papel de @member.DisplayName</label>
-                                <select id="role-@member.MemberId" value="@member.Role" @onchange="e => ChangeRoleAsync(member, e.Value?.ToString())">
-                                    @foreach (var role in AssignableRoles)
-                                    {
-                                        <option value="@role">@RoleName(role)</option>
-                                    }
-                                </select>
+                                <AppSelect TValue="WorkspaceRole" Id="@($"role-{member.MemberId}")" Value="member.Role" Options="RoleOptions"
+                                           ValueChanged="v => ChangeRoleAsync(member, v.ToString())" />
                             }
                             else
                             {
@@ -99,21 +95,11 @@ else
                     </div>
                     <div class="form-field">
                         <label for="invite-role">Papel</label>
-                        <InputSelect id="invite-role" @bind-Value="_invite.Role">
-                            @foreach (var role in AssignableRoles)
-                            {
-                                <option value="@role">@RoleName(role)</option>
-                            }
-                        </InputSelect>
+                        <AppSelect TValue="WorkspaceRole" Id="invite-role" @bind-Value="_invite.Role" Options="RoleOptions" />
                     </div>
                     <div class="form-field">
                         <label for="invite-relationship">Relação</label>
-                        <InputSelect id="invite-relationship" @bind-Value="_invite.Relationship">
-                            <option value="@MemberRelationship.Spouse">Cônjuge</option>
-                            <option value="@MemberRelationship.Partner">Companheiro(a)</option>
-                            <option value="@MemberRelationship.Adult">Adulto da família</option>
-                            <option value="@MemberRelationship.Other">Outra</option>
-                        </InputSelect>
+                        <AppSelect TValue="MemberRelationship" Id="invite-relationship" @bind-Value="_invite.Relationship" Options="RelationshipOptions" />
                     </div>
                     <button type="submit" class="btn btn--primary" disabled="@_busy">Enviar convite</button>
                 </EditForm>
@@ -135,6 +121,16 @@ else
     private bool _busy;
 
     private bool ManagesMembers => _overview?.MyRole is WorkspaceRole.Owner or WorkspaceRole.Admin;
+
+    private List<SelectOption<WorkspaceRole>> RoleOptions => [.. AssignableRoles.Select(r => new SelectOption<WorkspaceRole>(r, RoleName(r)))];
+
+    private static readonly List<SelectOption<MemberRelationship>> RelationshipOptions =
+    [
+        new(MemberRelationship.Spouse, "Cônjuge"),
+        new(MemberRelationship.Partner, "Companheiro(a)"),
+        new(MemberRelationship.Adult, "Adulto da família"),
+        new(MemberRelationship.Other, "Outra"),
+    ];
 
     private IEnumerable<WorkspaceRole> AssignableRoles =>
         _overview?.MyRole == WorkspaceRole.Owner ? AllInvitableRoles : AllInvitableRoles.Where(r => r != WorkspaceRole.Admin);

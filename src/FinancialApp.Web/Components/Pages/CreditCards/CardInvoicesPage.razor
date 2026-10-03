@@ -148,12 +148,7 @@ else
                 }
                 <div class="form-field">
                     <label for="pay-account">Pagar com</label>
-                    <select id="pay-account" @bind="_payAccount">
-                        @foreach (var account in _accounts)
-                        {
-                            <option value="@account.Id">@account.Name</option>
-                        }
-                    </select>
+                    <AppSelect TValue="string" Id="pay-account" @bind-Value="_payAccount" Options="@Choices.Accounts(_accounts)" />
                 </div>
                 <div class="form-field">
                     <label for="pay-amount">Valor</label>

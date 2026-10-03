@@ -168,52 +168,17 @@ else
                 <div class="form-grid">
                     <div class="form-field">
                         <label for="rec-source">@(_form.Type == TransactionType.Expense ? "Pago com" : "Recebido em")</label>
-                        <InputSelect id="rec-source" @bind-Value="_form.Source">
-                            <option value="">Escolha…</option>
-                            <optgroup label="Contas">
-                                @foreach (var account in _accounts)
-                                {
-                                    <option value="@account.Id">@account.Name</option>
-                                }
-                            </optgroup>
-                            @if (_form.Type == TransactionType.Expense && _cards.Count > 0)
-                            {
-                                <optgroup label="Cartões de crédito">
-                                    @foreach (var card in _cards)
-                                    {
-                                        <option value="@($"card:{card.Id}")">@card.Name</option>
-                                    }
-                                </optgroup>
-                            }
-                        </InputSelect>
+                        <AppSelect TValue="string" Id="rec-source" @bind-Value="_form.Source" Options="SourceOptions" />
                     </div>
                     <div class="form-field">
                         <label for="rec-category">Categoria</label>
-                        <InputSelect id="rec-category" @bind-Value="_form.CategoryId">
-                            <option value="">Escolha…</option>
-                            @foreach (var root in _form.Type == TransactionType.Income ? _categories?.Incomes ?? [] : _categories?.Expenses ?? [])
-                            {
-                                <optgroup label="@root.Name">
-                                    <option value="@root.Id">@root.Name (geral)</option>
-                                    @foreach (var child in root.Children)
-                                    {
-                                        <option value="@child.Id">@child.Name</option>
-                                    }
-                                </optgroup>
-                            }
-                        </InputSelect>
+                        <AppSelect TValue="string" Id="rec-category" @bind-Value="_form.CategoryId" Options="@Choices.Categories(_form.Type == TransactionType.Income ? _categories?.Incomes ?? [] : _categories?.Expenses ?? [])" />
                     </div>
                 </div>
                 <div class="form-grid">
                     <div class="form-field">
                         <label for="rec-frequency">Repete</label>
-                        <InputSelect id="rec-frequency" @bind-Value="_form.Frequency">
-                            <option value="@RecurrenceFrequency.Monthly">Todo mês</option>
-                            <option value="@RecurrenceFrequency.Weekly">Toda semana</option>
-                            <option value="@RecurrenceFrequency.Quarterly">A cada 3 meses</option>
-                            <option value="@RecurrenceFrequency.Yearly">Todo ano</option>
-                            <option value="@RecurrenceFrequency.Custom">Personalizado</option>
-                        </InputSelect>
+                        <AppSelect TValue="RecurrenceFrequency" Id="rec-frequency" @bind-Value="_form.Frequency" Options="FrequencyOptions" />
                     </div>
                     <div class="form-field">
                         <label for="rec-start">Primeira vez em</label>
@@ -229,11 +194,7 @@ else
                         </div>
                         <div class="form-field">
                             <label for="rec-unit">Unidade</label>
-                            <InputSelect id="rec-unit" @bind-Value="_form.Unit">
-                                <option value="@RecurrenceUnit.Day">dias</option>
-                                <option value="@RecurrenceUnit.Week">semanas</option>
-                                <option value="@RecurrenceUnit.Month">meses</option>
-                            </InputSelect>
+                            <AppSelect TValue="RecurrenceUnit" Id="rec-unit" @bind-Value="_form.Unit" Options="UnitOptions" />
                         </div>
                     </div>
                 }
@@ -300,6 +261,21 @@ else
 </SfDialog>
 
 @code {
+    private List<SelectOption<string>> SourceOptions => _form.Type == TransactionType.Expense && _cards.Count > 0
+        ? [.. Choices.Accounts(_accounts, "Contas"), .. _cards.Select(c => new SelectOption<string>($"card:{c.Id}", c.Name, "Cartões de crédito", c.Color))]
+        : Choices.Accounts(_accounts, "Contas");
+
+    private static readonly List<SelectOption<RecurrenceFrequency>> FrequencyOptions =
+    [
+        new(RecurrenceFrequency.Monthly, "Todo mês"),
+        new(RecurrenceFrequency.Weekly, "Toda semana"),
+        new(RecurrenceFrequency.Quarterly, "A cada 3 meses"),
+        new(RecurrenceFrequency.Yearly, "Todo ano"),
+        new(RecurrenceFrequency.Custom, "Personalizado"),
+    ];
+
+    private static readonly List<SelectOption<RecurrenceUnit>> UnitOptions = [new(RecurrenceUnit.Day, "dias"), new(RecurrenceUnit.Week, "semanas"), new(RecurrenceUnit.Month, "meses")];
+
     private enum EndingKind { Never, Date, Count }
 
     private static readonly RecurrenceEngine Engine = new();

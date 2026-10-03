@@ -1,0 +1,254 @@
+@typeparam TValue
+@using System.Globalization
+@using System.Linq.Expressions
+@implements IDisposable
+
+@*
+    Seleção própria do design system: substitui o <select> nativo, cuja lista no macOS segue o modo escuro do sistema
+    e destoa do app. Funciona com @bind-Value e com a validação do EditForm (avisa o EditContext da mudança).
+    Teclado: Enter/Espaço/↓ abrem, Tab percorre as opções, Esc fecha. Com muitas opções, aparece uma busca.
+*@
+<div class="app-select @(_open ? "app-select--open" : null) @Class">
+    <button @ref="_toggle" type="button" id="@Id" class="app-select__toggle @(IsInvalid ? "invalid" : null)" disabled="@Disabled"
+            aria-haspopup="listbox" aria-expanded="@(_open ? "true" : "false")" aria-controls="@_listId" aria-label="@AriaLabel"
+            @onclick="Toggle" @onkeydown="OnToggleKeyDown" @onkeydown:stopPropagation="_open">
+        @if (Selected is { } current)
+        {
+            @if (current.Color is not null)
+            {
+                <span class="app-select__dot" style="background-color: @current.Color" aria-hidden="true"></span>
+            }
+            <span class="app-select__value">@current.Label</span>
+        }
+        else
+        {
+            <span class="app-select__value app-select__value--placeholder">@Placeholder</span>
+        }
+        <Icon Name="chevron-down" Size="18" Class="app-select__chevron" />
+    </button>
+
+    @if (_open)
+    {
+        <div class="app-select__backdrop" @onclick="Close" aria-hidden="true"></div>
+        @* stopPropagation: o Esc fecha só a lista, não o diálogo em volta. *@
+        <div class="app-select__menu" @onkeydown="OnMenuKeyDown" @onkeydown:stopPropagation="true">
+            @if (ShowSearch)
+            {
+                <div class="app-select__search">
+                    <Icon Name="search" Size="16" />
+                    <input @ref="_search" type="search" placeholder="Buscar…" aria-label="Buscar opção" autocomplete="off"
+                           @bind="_filter" @bind:event="oninput" />
+                </div>
+            }
+            <div class="app-select__list" role="listbox" id="@_listId" aria-label="@(AriaLabel ?? Placeholder)">
+                @{ string? lastGroup = null; var any = false; }
+                @foreach (var option in Visible)
+                {
+                    any = true;
+                    if (option.Group is not null && option.Group != lastGroup)
+                    {
+                        lastGroup = option.Group;
+                        <p class="app-select__group" role="presentation">@option.Group</p>
+                    }
+                    var isSelected = IsSelected(option);
+                    <button type="button" role="option" aria-selected="@(isSelected ? "true" : "false")" disabled="@option.Disabled"
+                            class="app-select__option @(isSelected ? "is-selected" : null) @(option.Group is not null ? "app-select__option--grouped" : null)"
+                            @ref="_optionRefs[option]" @onclick="() => ChooseAsync(option)">
+                        @if (option.Color is not null)
+                        {
+                            <span class="app-select__dot" style="background-color: @option.Color" aria-hidden="true"></span>
+                        }
+                        <span class="app-select__label">
+                            @option.Label
+                            @if (option.Hint is not null)
+                            {
+                                <span class="app-select__hint">@option.Hint</span>
+                            }
+                        </span>
+                        @if (isSelected)
+                        {
+                            <Icon Name="check" Size="16" Class="app-select__check" />
+                        }
+                    </button>
+                }
+                @if (!any)
+                {
+                    <p class="app-select__empty">Nada encontrado.</p>
+                }
+            </div>
+        </div>
+    }
+</div>
+
+@code {
+    private static readonly CompareInfo Compare = CultureInfo.GetCultureInfo("pt-BR").CompareInfo;
+    private readonly string _listId = $"sel-{Guid.NewGuid():N}";
+    private readonly Dictionary<SelectOption<TValue>, ElementReference> _optionRefs = [];
+    private ElementReference _toggle;
+    private ElementReference _search;
+    private bool _open;
+    private bool _focusOnRender;
+    private string _filter = string.Empty;
+    private FieldIdentifier? _field;
+
+    [CascadingParameter]
+    private EditContext? EditContext { get; set; }
+
+    [Parameter]
+    public string? Id { get; set; }
+
+    [Parameter]
+    public TValue? Value { get; set; }
+
+    [Parameter]
+    public EventCallback<TValue?> ValueChanged { get; set; }
+
+    [Parameter]
+    public Expression<Func<TValue?>>? ValueExpression { get; set; }
+
+    [Parameter, EditorRequired]
+    public IEnumerable<SelectOption<TValue>> Options { get; set; } = [];
+
+    [Parameter]
+    public string Placeholder { get; set; } = "Escolha…";
+
+    [Parameter]
+    public bool Disabled { get; set; }
+
+    [Parameter]
+    public string? AriaLabel { get; set; }
+
+    [Parameter]
+    public string? Class { get; set; }
+
+    /// <summary>A partir de quantas opções a busca aparece.</summary>
+    [Parameter]
+    public int SearchThreshold { get; set; } = 9;
+
+    private IReadOnlyList<SelectOption<TValue>> _options = [];
+
+    private SelectOption<TValue>? Selected => _options.FirstOrDefault(IsSelected);
+
+    private bool ShowSearch => _options.Count >= SearchThreshold;
+
+    private IEnumerable<SelectOption<TValue>> Visible => string.IsNullOrWhiteSpace(_filter)
+        ? _options
+        : _options.Where(o => Matches(o.Label) || (o.Group is not null && Matches(o.Group)));
+
+    private bool IsInvalid => _field is { } fieldId && EditContext is { } context && context.GetValidationMessages(fieldId).Any();
+
+    protected override void OnParametersSet()
+    {
+        _options = Options as IReadOnlyList<SelectOption<TValue>> ?? [.. Options];
+        if (ValueExpression is not null && EditContext is not null)
+        {
+            _field = FieldIdentifier.Create(ValueExpression);
+        }
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!_focusOnRender)
+        {
+            return;
+        }
+
+        _focusOnRender = false;
+        if (ShowSearch)
+        {
+            await _search.FocusAsync();
+        }
+        else if (Selected is { } current && _optionRefs.TryGetValue(current, out var element))
+        {
+            await element.FocusAsync();
+        }
+        else if (_options.FirstOrDefault(o => !o.Disabled) is { } first && _optionRefs.TryGetValue(first, out var firstElement))
+        {
+            await firstElement.FocusAsync();
+        }
+    }
+
+    private void Toggle()
+    {
+        if (_open)
+        {
+            Close();
+        }
+        else
+        {
+            Open();
+        }
+    }
+
+    private void Open()
+    {
+        if (Disabled)
+        {
+            return;
+        }
+
+        _filter = string.Empty;
+        _optionRefs.Clear();
+        _open = true;
+        _focusOnRender = true;
+    }
+
+    private void Close()
+    {
+        _open = false;
+        _filter = string.Empty;
+    }
+
+    private void OnToggleKeyDown(KeyboardEventArgs e)
+    {
+        if (e.Key is "ArrowDown" && !_open)
+        {
+            Open();
+        }
+        else if (e.Key == "Escape")
+        {
+            Close();
+        }
+    }
+
+    private async Task OnMenuKeyDown(KeyboardEventArgs e)
+    {
+        if (e.Key == "Escape")
+        {
+            Close();
+            await _toggle.FocusAsync();
+        }
+        else if (e.Key == "Enter" && ShowSearch && Visible.Where(o => !o.Disabled).Take(2).ToList() is [var only])
+        {
+            await ChooseAsync(only);
+        }
+    }
+
+    private async Task ChooseAsync(SelectOption<TValue> option)
+    {
+        if (option.Disabled)
+        {
+            return;
+        }
+
+        Close();
+        if (!IsSelected(option))
+        {
+            Value = option.Value;
+            await ValueChanged.InvokeAsync(option.Value);
+            if (_field is { } changed)
+            {
+                EditContext?.NotifyFieldChanged(changed);
+            }
+        }
+
+        await _toggle.FocusAsync();
+    }
+
+    private bool IsSelected(SelectOption<TValue> option) => EqualityComparer<TValue>.Default.Equals(option.Value, Value);
+
+    private bool Matches(string text) =>
+        Compare.IndexOf(text, _filter.Trim(), CompareOptions.IgnoreCase | CompareOptions.IgnoreNonSpace) >= 0;
+
+    public void Dispose() => _optionRefs.Clear();
+}

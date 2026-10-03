@@ -122,12 +122,7 @@ else
                 <div class="form-grid">
                     <div class="form-field">
                         <label for="card-brand">Bandeira</label>
-                        <InputSelect id="card-brand" @bind-Value="_form.Brand">
-                            @foreach (var brand in Enum.GetValues<CardBrand>())
-                            {
-                                <option value="@brand">@CardTexts.BrandName(brand)</option>
-                            }
-                        </InputSelect>
+                        <AppSelect TValue="CardBrand" Id="card-brand" @bind-Value="_form.Brand" Options="BrandOptions" />
                     </div>
                     <div class="form-field">
                         <label for="card-limit">Limite</label>
@@ -148,13 +143,7 @@ else
                 <div class="form-grid">
                     <div class="form-field">
                         <label for="card-account">Conta que paga a fatura</label>
-                        <InputSelect id="card-account" @bind-Value="_form.PaymentAccountId">
-                            <option value="">Escolher na hora</option>
-                            @foreach (var account in _accounts)
-                            {
-                                <option value="@account.Id">@account.Name</option>
-                            }
-                        </InputSelect>
+                        <AppSelect TValue="string" Id="card-account" @bind-Value="_form.PaymentAccountId" Options="@Choices.With("Escolher na hora", Choices.Accounts(_accounts))" />
                     </div>
                     <div class="form-field">
                         <label for="card-last4">Últimos 4 dígitos (opcional)</label>
@@ -182,6 +171,8 @@ else
 </SfDialog>
 
 @code {
+    private static readonly List<SelectOption<CardBrand>> BrandOptions = [.. Enum.GetValues<CardBrand>().Select(b => new SelectOption<CardBrand>(b, CardTexts.BrandName(b)))];
+
     private CreditCardsOverview? _overview;
     private IReadOnlyList<AccountView> _accounts = [];
     private StatusMessageContent? _message;

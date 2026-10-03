@@ -217,12 +217,7 @@ else
                     </div>
                     <div class="form-field">
                         <label for="debt-type">Tipo</label>
-                        <InputSelect id="debt-type" @bind-Value="_form.Type">
-                            @foreach (var type in DebtTexts.Types)
-                            {
-                                <option value="@type">@DebtTexts.TypeName(type)</option>
-                            }
-                        </InputSelect>
+                        <AppSelect TValue="DebtType" Id="debt-type" @bind-Value="_form.Type" Options="TypeOptions" />
                     </div>
                 </div>
                 @if (_form.EditingId is null)
@@ -241,21 +236,13 @@ else
                     </div>
                     <div class="form-field">
                         <label for="debt-rate-period">Período da taxa</label>
-                        <InputSelect id="debt-rate-period" @bind-Value="_form.RatePeriod">
-                            <option value="@RatePeriod.Monthly">ao mês</option>
-                            <option value="@RatePeriod.Yearly">ao ano</option>
-                        </InputSelect>
+                        <AppSelect TValue="RatePeriod" Id="debt-rate-period" @bind-Value="_form.RatePeriod" Options="PeriodOptions" />
                     </div>
                 </div>
                 <div class="form-grid">
                     <div class="form-field">
                         <label for="debt-system">Como é paga</label>
-                        <InputSelect id="debt-system" @bind-Value="_form.Amortization">
-                            @foreach (var system in Enum.GetValues<AmortizationSystem>())
-                            {
-                                <option value="@system">@DebtTexts.AmortizationName(system)</option>
-                            }
-                        </InputSelect>
+                        <AppSelect TValue="AmortizationSystem" Id="debt-system" @bind-Value="_form.Amortization" Options="AmortizationOptions" />
                     </div>
                     <div class="form-field">
                         <label for="debt-due">Dia de vencimento</label>
@@ -291,41 +278,22 @@ else
                         </div>
                         <div class="form-field">
                             <label for="debt-cet-period">Período do CET</label>
-                            <InputSelect id="debt-cet-period" @bind-Value="_form.CetPeriod">
-                                <option value="@RatePeriod.Monthly">ao mês</option>
-                                <option value="@RatePeriod.Yearly">ao ano</option>
-                            </InputSelect>
+                            <AppSelect TValue="RatePeriod" Id="debt-cet-period" @bind-Value="_form.CetPeriod" Options="PeriodOptions" />
                         </div>
                     </div>
                     <div class="form-field">
                         <label for="debt-prepay">Aceita pagar adiantado?</label>
-                        <InputSelect id="debt-prepay" @bind-Value="_form.AllowsPrepayment">
-                            <option value="yes">Sim</option>
-                            <option value="no">Não</option>
-                            <option value="unknown">Não sei</option>
-                        </InputSelect>
+                        <AppSelect TValue="string" Id="debt-prepay" @bind-Value="_form.AllowsPrepayment" Options="PrepaymentOptions" />
                         <span class="field-hint">Na lei, quitar antes reduz os juros proporcionalmente. Confira com o credor (NEEDS LEGAL VALIDATION).</span>
                     </div>
                     <div class="form-grid">
                         <div class="form-field">
                             <label for="debt-account">Conta que paga</label>
-                            <InputSelect id="debt-account" @bind-Value="_form.PaymentAccountId">
-                                <option value="">Qualquer conta do disponível</option>
-                                @foreach (var account in _accounts)
-                                {
-                                    <option value="@account.Id">@account.Name</option>
-                                }
-                            </InputSelect>
+                            <AppSelect TValue="string" Id="debt-account" @bind-Value="_form.PaymentAccountId" Options="@Choices.With("Qualquer conta do disponível", Choices.Accounts(_accounts))" />
                         </div>
                         <div class="form-field">
                             <label for="debt-recurring">Já é uma recorrência?</label>
-                            <InputSelect id="debt-recurring" @bind-Value="_form.LinkedRecurringId">
-                                <option value="">Não</option>
-                                @foreach (var recurring in _recurrings)
-                                {
-                                    <option value="@recurring.Id">@recurring.Description</option>
-                                }
-                            </InputSelect>
+                            <AppSelect TValue="string" Id="debt-recurring" @bind-Value="_form.LinkedRecurringId" Options="@Choices.With("Não", _recurrings.Select(r => new SelectOption<string>(r.Id.ToString(), r.Description)))" />
                             <span class="field-hint">Se a parcela já está nas recorrências, ligue as duas para o fluxo de caixa não contar duas vezes.</span>
                         </div>
                     </div>
@@ -365,12 +333,7 @@ else
                 <div class="form-grid">
                     <div class="form-field">
                         <label for="pay-kind">Tipo</label>
-                        <InputSelect id="pay-kind" @bind-Value="_payment.Kind">
-                            @foreach (var kind in Enum.GetValues<DebtPaymentKind>())
-                            {
-                                <option value="@kind">@DebtTexts.PaymentKindName(kind)</option>
-                            }
-                        </InputSelect>
+                        <AppSelect TValue="DebtPaymentKind" Id="pay-kind" @bind-Value="_payment.Kind" Options="PaymentKindOptions" />
                     </div>
                     <div class="form-field">
                         <label for="pay-interest">Desse valor, quanto foi juros?</label>
@@ -380,13 +343,7 @@ else
                 <p class="field-hint">Com os juros informados, o saldo cai só pela amortização. Sem eles, cai pelo valor pago e fica marcado como estimado.</p>
                 <div class="form-field">
                     <label for="pay-account">Saiu de qual conta?</label>
-                    <InputSelect id="pay-account" @bind-Value="_payment.AccountId">
-                        <option value="">Não lançar na conta (já lancei ou foi pago de outra forma)</option>
-                        @foreach (var account in _accounts)
-                        {
-                            <option value="@account.Id">@account.Name</option>
-                        }
-                    </InputSelect>
+                    <AppSelect TValue="string" Id="pay-account" @bind-Value="_payment.AccountId" Options="@Choices.With("Não lançar na conta (já lancei ou foi pago de outra forma)", Choices.Accounts(_accounts))" />
                     <span class="field-hint">Com uma conta escolhida, a despesa paga entra nos lançamentos (categoria Dívidas).</span>
                 </div>
                 <div class="row-actions">
@@ -426,6 +383,18 @@ else
 </SfDialog>
 
 @code {
+    private static readonly List<SelectOption<DebtType>> TypeOptions = [.. DebtTexts.Types.Select(t => new SelectOption<DebtType>(t, DebtTexts.TypeName(t)))];
+
+    private static readonly List<SelectOption<RatePeriod>> PeriodOptions = [new(RatePeriod.Monthly, "ao mês"), new(RatePeriod.Yearly, "ao ano")];
+
+    private static readonly List<SelectOption<AmortizationSystem>> AmortizationOptions =
+        [.. Enum.GetValues<AmortizationSystem>().Select(a => new SelectOption<AmortizationSystem>(a, DebtTexts.AmortizationName(a)))];
+
+    private static readonly List<SelectOption<string>> PrepaymentOptions = [new("yes", "Sim"), new("no", "Não"), new("unknown", "Não sei")];
+
+    private static readonly List<SelectOption<DebtPaymentKind>> PaymentKindOptions =
+        [.. Enum.GetValues<DebtPaymentKind>().Select(k => new SelectOption<DebtPaymentKind>(k, DebtTexts.PaymentKindName(k)))];
+
     /// <summary>Fração do valor original já paga, só para a barra de progresso (exibição).</summary>
     private static decimal? PaidShare(DebtView debt) =>
         debt.OriginalAmount is > 0m and var original && debt.CurrentBalance <= original

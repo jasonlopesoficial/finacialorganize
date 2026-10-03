@@ -121,12 +121,7 @@ else
                 {
                     <div class="form-field">
                         <label for="category-class">Classe</label>
-                        <InputSelect id="category-class" @bind-Value="_form.ExpenseClass">
-                            @foreach (var value in Enum.GetValues<ExpenseClass>())
-                            {
-                                <option value="@value">@ClassName(value)</option>
-                            }
-                        </InputSelect>
+                        <AppSelect TValue="ExpenseClass" Id="category-class" @bind-Value="_form.ExpenseClass" Options="ClassOptions" />
                         <span class="field-hint">Usada para calcular sua reserva de emergência e o peso das despesas essenciais.</span>
                     </div>
                 }
@@ -165,13 +160,7 @@ else
                     </p>
                     <div class="form-field">
                         <label for="archive-move">Lançamentos já registrados</label>
-                        <select id="archive-move" @bind="_moveTo">
-                            <option value="">Manter na categoria arquivada (histórico)</option>
-                            @foreach (var (id, label) in MoveTargets(_archiving))
-                            {
-                                <option value="@id">Mover para @label</option>
-                            }
-                        </select>
+                        <AppSelect TValue="string" Id="archive-move" @bind-Value="_moveTo" Options="@Choices.With("Manter na categoria arquivada (histórico)", MoveTargets(_archiving).Select(t => new SelectOption<string>(t.Id.ToString(), $"Mover para {t.Label}")))" />
                         <span class="field-hint">Mover reorganiza relatórios e orçamentos sem apagar nada.</span>
                     </div>
                     <div class="row-actions">
@@ -185,6 +174,8 @@ else
 </SfDialog>
 
 @code {
+    private static readonly List<SelectOption<ExpenseClass>> ClassOptions = [.. Enum.GetValues<ExpenseClass>().Select(c => new SelectOption<ExpenseClass>(c, ClassName(c)))];
+
     private CategoryNode? _archiving;
     private string _moveTo = string.Empty;
     private CategoriesOverview? _overview;

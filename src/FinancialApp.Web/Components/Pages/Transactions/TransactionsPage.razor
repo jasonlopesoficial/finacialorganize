@@ -75,30 +75,18 @@ else
     <div class="filters">
         <div class="form-field">
             <label for="filter-status">Situação</label>
-            <select id="filter-status" value="@_status" @onchange="e => FilterAsync(() => _status = Enum.Parse<TransactionStatusFilter>(e.Value!.ToString()!))">
-                <option value="@TransactionStatusFilter.All">Todas</option>
-                <option value="@TransactionStatusFilter.Pending">Pendentes</option>
-                <option value="@TransactionStatusFilter.Overdue">Atrasadas</option>
-                <option value="@TransactionStatusFilter.Paid">Pagas</option>
-                <option value="@TransactionStatusFilter.Canceled">Canceladas</option>
-            </select>
+            <AppSelect TValue="TransactionStatusFilter" Id="filter-status" Value="_status" Options="StatusFilterOptions"
+                       ValueChanged="v => FilterAsync(() => _status = v)" />
         </div>
         <div class="form-field">
             <label for="filter-account">Conta</label>
-            <select id="filter-account" value="@(_accountId?.ToString() ?? "")" @onchange="e => FilterAsync(() => _accountId = ParseGuid(e.Value))">
-                <option value="">Todas</option>
-                @foreach (var account in _accounts)
-                {
-                    <option value="@account.Id">@account.Name</option>
-                }
-            </select>
+            <AppSelect TValue="string" Id="filter-account" Value="@(_accountId?.ToString() ?? "")" Options="@Choices.With("Todas", Choices.Accounts(_accounts))"
+                       ValueChanged="v => FilterAsync(() => _accountId = ParseGuid(v))" />
         </div>
         <div class="form-field">
             <label for="filter-category">Categoria</label>
-            <select id="filter-category" value="@(_categoryId?.ToString() ?? "")" @onchange="e => FilterAsync(() => _categoryId = ParseGuid(e.Value))">
-                <option value="">Todas</option>
-                @CategoryOptions(null)
-            </select>
+            <AppSelect TValue="string" Id="filter-category" Value="@(_categoryId?.ToString() ?? "")" Options="@Choices.With("Todas", CategoryChoices(null))"
+                       ValueChanged="v => FilterAsync(() => _categoryId = ParseGuid(v))" />
         </div>
         <form class="form-field filters__search" @onsubmit="() => FilterAsync(() => { })" @onsubmit:preventDefault>
             <label for="filter-search">Buscar</label>
@@ -279,15 +267,11 @@ else
                     <div class="form-grid">
                         <div class="form-field">
                             <label for="txn-from">De</label>
-                            <InputSelect id="txn-from" @bind-Value="_form.AccountId">
-                                @AccountOptions()
-                            </InputSelect>
+                            <AppSelect TValue="string" Id="txn-from" @bind-Value="_form.AccountId" Options="@Choices.Accounts(_accounts)" />
                         </div>
                         <div class="form-field">
                             <label for="txn-to">Para</label>
-                            <InputSelect id="txn-to" @bind-Value="_form.ToAccountId">
-                                @AccountOptions()
-                            </InputSelect>
+                            <AppSelect TValue="string" Id="txn-to" @bind-Value="_form.ToAccountId" Options="@Choices.Accounts(_accounts)" />
                         </div>
                     </div>
                 }
@@ -296,41 +280,20 @@ else
                     <div class="form-grid">
                         <div class="form-field">
                             <label for="txn-account">@(_form.Kind == FormKind.Expense ? "Pago com" : "Conta")</label>
-                            <InputSelect id="txn-account" @bind-Value="_form.AccountId" disabled="@(_form.EditingId is not null && _form.IsCard)">
-                                @if (_form.Kind == FormKind.Expense && _cards.Count > 0)
-                                {
-                                    <optgroup label="Contas">@AccountOptions()</optgroup>
-                                    <optgroup label="Cartões de crédito">
-                                        @foreach (var card in _cards)
-                                        {
-                                            <option value="@($"card:{card.Id}")">@card.Name</option>
-                                        }
-                                    </optgroup>
-                                }
-                                else
-                                {
-                                    @AccountOptions()
-                                }
-                            </InputSelect>
+                            <AppSelect TValue="string" Id="txn-account" @bind-Value="_form.AccountId" Options="PaidWithOptions"
+                                       Disabled="@(_form.EditingId is not null && _form.IsCard)" />
                         </div>
                         <div class="form-field">
                             <label for="txn-category">Categoria</label>
-                            <InputSelect id="txn-category" @bind-Value="_form.CategoryId">
-                                <option value="">Escolha…</option>
-                                @CategoryOptions(_form.Kind == FormKind.Income ? CategoryKind.Income : CategoryKind.Expense)
-                            </InputSelect>
+                            <AppSelect TValue="string" Id="txn-category" @bind-Value="_form.CategoryId"
+                                       Options="@CategoryChoices(_form.Kind == FormKind.Income ? CategoryKind.Income : CategoryKind.Expense)" />
                         </div>
                     </div>
                     @if (_form.IsCard && _form.EditingId is null)
                     {
                         <div class="form-field">
                             <label for="txn-installments">Parcelas</label>
-                            <InputSelect id="txn-installments" @bind-Value="_form.Installments">
-                                @for (var n = 1; n <= 24; n++)
-                                {
-                                    <option value="@n">@(n == 1 ? "À vista" : $"{n}x")</option>
-                                }
-                            </InputSelect>
+                            <AppSelect TValue="int" Id="txn-installments" @bind-Value="_form.Installments" Options="InstallmentOptions" SearchThreshold="100" />
                             <span class="field-hint">@InstallmentPreview</span>
                         </div>
                     }
@@ -750,42 +713,38 @@ else
         await LoadAsync();
     }
 
-    private RenderFragment AccountOptions() => __builder =>
-    {
-        foreach (var account in _accounts)
-        {
-            <option value="@account.Id">@account.Name</option>
-        }
-    };
+    private static readonly List<SelectOption<TransactionStatusFilter>> StatusFilterOptions =
+    [
+        new(TransactionStatusFilter.All, "Todas"),
+        new(TransactionStatusFilter.Pending, "Pendentes"),
+        new(TransactionStatusFilter.Overdue, "Atrasadas"),
+        new(TransactionStatusFilter.Paid, "Pagas"),
+        new(TransactionStatusFilter.Canceled, "Canceladas"),
+    ];
+
+    private static readonly List<SelectOption<int>> InstallmentOptions =
+        [.. Enumerable.Range(1, 24).Select(n => new SelectOption<int>(n, n == 1 ? "À vista" : $"{n}x"))];
+
+    /// <summary>"Pago com": contas e, em despesas, também os cartões (valor "card:{id}").</summary>
+    private List<SelectOption<string>> PaidWithOptions => _form.Kind == FormKind.Expense && _cards.Count > 0
+        ? [.. Choices.Accounts(_accounts, "Contas"), .. _cards.Select(c => new SelectOption<string>($"card:{c.Id}", c.Name, "Cartões de crédito", c.Color))]
+        : Choices.Accounts(_accounts);
 
     /// <summary>Opções agrupadas por categoria principal; a principal também é selecionável.</summary>
-    private RenderFragment CategoryOptions(CategoryKind? kind) => __builder =>
+    private List<SelectOption<string>> CategoryChoices(CategoryKind? kind)
     {
         if (_categories is null)
         {
-            return;
+            return [];
         }
 
-        IEnumerable<(string Group, IReadOnlyList<CategoryNode> Roots)> groups = kind switch
+        return kind switch
         {
-            CategoryKind.Income => [("Receitas", _categories.Incomes)],
-            CategoryKind.Expense => [("Despesas", _categories.Expenses)],
-            _ => [("Despesas", _categories.Expenses), ("Receitas", _categories.Incomes)],
+            CategoryKind.Income => Choices.Categories(_categories.Incomes),
+            CategoryKind.Expense => Choices.Categories(_categories.Expenses),
+            _ => [.. Choices.Categories(_categories.Expenses), .. Choices.Categories(_categories.Incomes)],
         };
-        foreach (var (_, roots) in groups)
-        {
-            foreach (var root in roots)
-            {
-                <optgroup label="@root.Name">
-                    <option value="@root.Id">@root.Name (geral)</option>
-                    @foreach (var child in root.Children)
-                    {
-                        <option value="@child.Id">@child.Name</option>
-                    }
-                </optgroup>
-            }
-        }
-    };
+    }
 
     private static Guid? ParseGuid(object? value) => Guid.TryParse(value?.ToString(), out var id) ? id : null;
 

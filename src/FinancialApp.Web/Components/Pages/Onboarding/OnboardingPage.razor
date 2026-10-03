@@ -90,12 +90,7 @@ else
                     </div>
                     <div class="form-field">
                         <label for="acc-type">Tipo</label>
-                        <select id="acc-type" @bind="_accountType">
-                            @foreach (var type in AccountTexts.Types)
-                            {
-                                <option value="@type">@AccountTexts.TypeName(type)</option>
-                            }
-                        </select>
+                        <AppSelect TValue="AccountType" Id="acc-type" @bind-Value="_accountType" Options="AccountTypeOptions" />
                     </div>
                     <div class="form-field">
                         <label for="acc-balance">Saldo hoje</label>
@@ -122,11 +117,7 @@ else
                         </div>
                         <div class="form-field">
                             <label for="inc-type">Como é a renda</label>
-                            <select id="inc-type" @bind="_incomeType">
-                                <option value="@IncomeType.Fixed">Fixa (salário, aposentadoria)</option>
-                                <option value="@IncomeType.Variable">Variável (autônomo, comissão)</option>
-                                <option value="@IncomeType.Mixed">Mista</option>
-                            </select>
+                            <AppSelect TValue="IncomeType" Id="inc-type" @bind-Value="_incomeType" Options="IncomeTypeOptions" />
                         </div>
                     </div>
                     <div class="form-grid">
@@ -136,12 +127,7 @@ else
                         </div>
                         <div class="form-field">
                             <label for="inc-account">Cai em qual conta</label>
-                            <select id="inc-account" @bind="_incomeAccount">
-                                @foreach (var account in _accounts)
-                                {
-                                    <option value="@account.Id">@account.Name</option>
-                                }
-                            </select>
+                            <AppSelect TValue="string" Id="inc-account" @bind-Value="_incomeAccount" Options="@Choices.Accounts(_accounts)" />
                         </div>
                     </div>
                     <p class="field-hint">Renda variável ou mista entra como valor estimado: use uma média dos últimos meses.</p>
@@ -185,12 +171,7 @@ else
                     </div>
                     <div class="form-field">
                         <label for="card-brand">Bandeira</label>
-                        <select id="card-brand" @bind="_cardBrand">
-                            @foreach (var brand in Enum.GetValues<CardBrand>())
-                            {
-                                <option value="@brand">@CardTexts.BrandName(brand)</option>
-                            }
-                        </select>
+                        <AppSelect TValue="CardBrand" Id="card-brand" @bind-Value="_cardBrand" Options="BrandOptions" />
                     </div>
                     <div class="form-field">
                         <label for="card-limit">Limite</label>
@@ -238,12 +219,7 @@ else
                     </div>
                     <div class="form-field">
                         <label for="debt-type">Tipo</label>
-                        <select id="debt-type" @bind="_debtType">
-                            @foreach (var type in DebtTexts.Types)
-                            {
-                                <option value="@type">@DebtTexts.ShortTypeName(type)</option>
-                            }
-                        </select>
+                        <AppSelect TValue="DebtType" Id="debt-type" @bind-Value="_debtType" Options="DebtTypeOptions" />
                     </div>
                     <div class="form-field">
                         <label for="debt-balance">Quanto falta pagar</label>
@@ -299,6 +275,19 @@ else
 }
 
 @code {
+    private static readonly List<SelectOption<AccountType>> AccountTypeOptions = [.. AccountTexts.Types.Select(t => new SelectOption<AccountType>(t, AccountTexts.TypeName(t)))];
+
+    private static readonly List<SelectOption<IncomeType>> IncomeTypeOptions =
+    [
+        new(IncomeType.Fixed, "Fixa (salário, aposentadoria)"),
+        new(IncomeType.Variable, "Variável (autônomo, comissão)"),
+        new(IncomeType.Mixed, "Mista"),
+    ];
+
+    private static readonly List<SelectOption<CardBrand>> BrandOptions = [.. Enum.GetValues<CardBrand>().Select(b => new SelectOption<CardBrand>(b, CardTexts.BrandName(b)))];
+
+    private static readonly List<SelectOption<DebtType>> DebtTypeOptions = [.. DebtTexts.Types.Select(t => new SelectOption<DebtType>(t, DebtTexts.ShortTypeName(t)))];
+
     private static readonly (string Code, string Label)[] Goals =
     [
         ("debts", "Sair das dívidas"),

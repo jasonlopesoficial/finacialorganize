@@ -139,19 +139,7 @@ else
                 <form class="inline-form" @onsubmit="AddAsync" @onsubmit:preventDefault>
                     <div class="form-field">
                         <label for="new-category">Categoria</label>
-                        <select id="new-category" @bind="_newCategory">
-                            <option value="">Escolha…</option>
-                            @foreach (var root in BudgetableRoots)
-                            {
-                                <optgroup label="@root.Name">
-                                    <option value="@root.Id">@root.Name (todas)</option>
-                                    @foreach (var child in root.Children.Where(c => c.ExpenseClass != ExpenseClass.SavingsInvestment))
-                                    {
-                                        <option value="@child.Id">@child.Name</option>
-                                    }
-                                </optgroup>
-                            }
-                        </select>
+                        <AppSelect TValue="string" Id="new-category" @bind-Value="_newCategory" Options="@Choices.Categories(BudgetableRoots, " (todas)", c => c.ExpenseClass != ExpenseClass.SavingsInvestment)" />
                     </div>
                     <div class="form-field">
                         <label for="new-planned">Planejado</label>

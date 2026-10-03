@@ -184,15 +184,15 @@ else if (_batch.Status == ImportStatus.Mapping)
         <form class="debt-inputs cash-flow__section" @onsubmit="MapAsync" @onsubmit:preventDefault>
             <div class="form-field">
                 <label for="map-date">Data</label>
-                <select id="map-date" @bind="_mapDate">@ColumnOptions()</select>
+                <AppSelect TValue="int" Id="map-date" @bind-Value="_mapDate" Options="ColumnChoices" />
             </div>
             <div class="form-field">
                 <label for="map-description">Descrição</label>
-                <select id="map-description" @bind="_mapDescription">@ColumnOptions()</select>
+                <AppSelect TValue="int" Id="map-description" @bind-Value="_mapDescription" Options="ColumnChoices" />
             </div>
             <div class="form-field">
                 <label for="map-amount">Valor</label>
-                <select id="map-amount" @bind="_mapAmount">@ColumnOptions()</select>
+                <AppSelect TValue="int" Id="map-amount" @bind-Value="_mapAmount" Options="ColumnChoices" />
             </div>
             <label class="checkbox-field">
                 <input type="checkbox" @bind="_invertSign" />
@@ -274,14 +274,8 @@ else
                         <td data-label="Categoria">
                             @if (row.Amount is { } a && a != 0m)
                             {
-                                <select aria-label="@($"Categoria da linha {row.RowNumber}")" disabled="@(!editable)" value="@(row.CategoryId?.ToString() ?? string.Empty)"
-                                        @onchange="e => CategoryAsync(row, e.Value?.ToString())">
-                                    <option value="">Escolha…</option>
-                                    @foreach (var (id, label) in a < 0m ? _expenseOptions : _incomeOptions)
-                                    {
-                                        <option value="@id">@label</option>
-                                    }
-                                </select>
+                                <AppSelect TValue="string" AriaLabel="@($"Categoria da linha {row.RowNumber}")" Disabled="@(!editable)" Value="@(row.CategoryId?.ToString() ?? string.Empty)"
+                                           Options="@(a < 0m ? _expenseChoices : _incomeChoices)" ValueChanged="v => CategoryAsync(row, v)" />
                                 <div class="import-suggestion">
                                     <span class="status-badge @SourceClass(row.SuggestionSource)" title="@row.SuggestionReason">@SourceText(row.SuggestionSource)</span>
                                     @if (editable && row.CategoryId is not null && row.CategoryId != row.SuggestedCategoryId && row.Merchant.Length >= 2)
@@ -328,6 +322,8 @@ else
     private IReadOnlyList<CategorizationRuleView> _rules = [];
     private List<(Guid Id, string Label)> _expenseOptions = [];
     private List<(Guid Id, string Label)> _incomeOptions = [];
+    private List<SelectOption<string>> _expenseChoices = [];
+    private List<SelectOption<string>> _incomeChoices = [];
     private ImportBatchView? _batch;
     private StatusMessageContent? _message;
     private bool _busy;
@@ -369,6 +365,8 @@ else
         {
             _expenseOptions = Flatten(categories.Value.Expenses);
             _incomeOptions = Flatten(categories.Value.Incomes);
+            _expenseChoices = Choices.Categories(categories.Value.Expenses, rootSuffix: string.Empty);
+            _incomeChoices = Choices.Categories(categories.Value.Incomes, rootSuffix: string.Empty);
         }
     }
 
@@ -512,16 +510,7 @@ else
         await LoadBatchAsync(_batch!.Id);
     }
 
-    private RenderFragment ColumnOptions() => builder =>
-    {
-        for (var i = 0; i < _batch!.Headers.Count; i++)
-        {
-            builder.OpenElement(0, "option");
-            builder.AddAttribute(1, "value", i);
-            builder.AddContent(2, _batch.Headers[i]);
-            builder.CloseElement();
-        }
-    };
+    private List<SelectOption<int>> ColumnChoices => [.. _batch!.Headers.Select((header, i) => new SelectOption<int>(i, header))];
 
     private static List<(Guid, string)> Flatten(IReadOnlyList<CategoryNode> roots) =>
         [.. roots.Where(r => !r.Archived).SelectMany(r => new[] { (r.Id, $"{r.Name} (geral)") }.Concat(r.Children.Where(c => !c.Archived).Select(c => (c.Id, $"{r.Name} › {c.Name}"))))];

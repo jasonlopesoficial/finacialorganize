@@ -957,3 +957,215 @@ section.empty-state h2 {
   color: var(--color-text);
   font-size: var(--font-size-sm);
 }
+
+/* ---------- Seleção própria (AppSelect) ---------- */
+.app-select {
+  position: relative;
+  min-width: 0;
+}
+
+.app-select__toggle {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  width: 100%;
+  min-height: 2.5rem;
+  box-sizing: border-box;
+  padding: 0 var(--space-3);
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius-input);
+  background: var(--color-surface);
+  color: var(--color-text);
+  font: inherit;
+  font-size: var(--font-size-md);
+  text-align: left;
+  cursor: pointer;
+  transition: border-color 0.15s, box-shadow 0.15s;
+}
+
+.app-select__toggle:hover:not(:disabled) {
+  border-color: var(--color-text-muted);
+}
+
+/* Aberto, o botão fica acima do fundo invisível: clicar nele de novo fecha a lista. */
+.app-select--open .app-select__toggle {
+  position: relative;
+  z-index: 61;
+}
+
+.app-select__toggle:focus-visible,
+.app-select--open .app-select__toggle {
+  outline: none;
+  border-color: var(--color-focus);
+  box-shadow: var(--shadow-focus);
+}
+
+.app-select__toggle:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.app-select__toggle.invalid {
+  border-color: var(--color-negative);
+}
+
+.app-select__value {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.app-select__value--placeholder {
+  color: var(--color-text-muted);
+}
+
+.app-select__chevron {
+  flex: none;
+  color: var(--color-text-muted);
+  transition: transform 0.15s;
+}
+
+.app-select--open .app-select__chevron {
+  transform: rotate(180deg);
+}
+
+.app-select__dot {
+  flex: none;
+  width: 0.65rem;
+  height: 0.65rem;
+  border-radius: 50%;
+}
+
+.app-select__backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 59;
+}
+
+.app-select__menu {
+  position: absolute;
+  top: calc(100% + 6px);
+  left: 0;
+  z-index: 60;
+  width: max(100%, 14rem);
+  max-width: min(26rem, calc(100vw - 2rem));
+  padding: var(--space-2);
+  box-sizing: border-box;
+  border-radius: 16px;
+  background: var(--color-surface);
+  box-shadow: var(--shadow-2), 0 0 0 1px var(--color-border);
+  animation: ws-menu-in 0.12s ease-out;
+}
+
+.app-select__list {
+  max-height: 18rem;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.app-select__search {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin-bottom: var(--space-2);
+  padding: 0 var(--space-3);
+  border-radius: var(--radius-input);
+  background: var(--color-surface-muted);
+  color: var(--color-text-muted);
+}
+
+.app-select__search input {
+  flex: 1;
+  min-width: 0;
+  min-height: 2.25rem;
+  border: 0;
+  background: none;
+  color: var(--color-text);
+  font: inherit;
+  font-size: var(--font-size-sm);
+  outline: none;
+}
+
+.app-select__group {
+  margin: var(--space-2) var(--space-2) var(--space-1);
+  font-size: 0.6875rem;
+  font-weight: var(--font-weight-bold);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--color-text-muted);
+}
+
+.app-select__option {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  width: 100%;
+  min-height: 2.375rem;
+  padding: var(--space-2) var(--space-3);
+  border: 0;
+  border-radius: 10px;
+  background: none;
+  color: var(--color-text);
+  font: inherit;
+  font-size: var(--font-size-sm);
+  text-align: left;
+  cursor: pointer;
+}
+
+.app-select__option--grouped {
+  padding-left: var(--space-4);
+}
+
+.app-select__option:hover:not(:disabled),
+.app-select__option:focus-visible {
+  outline: none;
+  background: var(--color-surface-muted);
+}
+
+.app-select__option.is-selected {
+  background: var(--color-primary-soft);
+  color: var(--color-primary);
+  font-weight: var(--font-weight-bold);
+}
+
+.app-select__option:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.app-select__label {
+  flex: 1;
+  min-width: 0;
+}
+
+.app-select__hint {
+  display: block;
+  font-size: var(--font-size-xs);
+  font-weight: var(--font-weight-regular);
+  color: var(--color-text-muted);
+}
+
+.app-select__check {
+  flex: none;
+}
+
+.app-select__empty {
+  margin: var(--space-3);
+  font-size: var(--font-size-sm);
+  color: var(--color-text-muted);
+}
+
+/* Dentro de diálogos o conteúdo rola e cortaria o menu: lá ele abre no fluxo, empurrando o formulário. */
+.e-dlg-content .app-select__menu {
+  position: relative;
+  top: auto;
+  width: 100%;
+  max-width: none;
+  margin-top: 6px;
+}
+
+.e-dlg-content .app-select__backdrop {
+  display: none;
+}

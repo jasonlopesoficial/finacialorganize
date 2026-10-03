@@ -129,12 +129,7 @@ else
                 </div>
                 <div class="form-field">
                     <label for="account-type">Tipo</label>
-                    <InputSelect id="account-type" Value="_form.Type" ValueExpression="() => _form.Type" ValueChanged="(AccountType t) => ChangeType(t)">
-                        @foreach (var type in AccountTexts.Types)
-                        {
-                            <option value="@type">@AccountTexts.TypeName(type)</option>
-                        }
-                    </InputSelect>
+                    <AppSelect TValue="AccountType" Id="account-type" Value="_form.Type" ValueExpression="() => _form.Type" ValueChanged="t => ChangeType(t)" Options="TypeOptions" />
                 </div>
                 <div class="form-field">
                     <label for="account-balance">Saldo em @_form.InitialBalanceDate.ToString("dd/MM/yyyy")</label>
@@ -212,6 +207,8 @@ else
 </SfDialog>
 
 @code {
+    private static readonly List<SelectOption<AccountType>> TypeOptions = [.. AccountTexts.Types.Select(t => new SelectOption<AccountType>(t, AccountTexts.TypeName(t)))];
+
     private static string UiIcon(AccountType type) => type switch
     {
         AccountType.Savings => "piggy",
