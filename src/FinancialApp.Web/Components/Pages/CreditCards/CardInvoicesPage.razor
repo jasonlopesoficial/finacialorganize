@@ -14,7 +14,7 @@
 
 <PageTitle>@(_view?.Card.Name ?? "Cartão") · FinancialApp</PageTitle>
 
-<p><a href="cartoes">‹ Cartões</a></p>
+<p class="back-link"><a href="cartoes"><span aria-hidden="true">‹</span> Cartões</a></p>
 
 @if (_message is not null)
 {
@@ -49,14 +49,22 @@ else
 
     @if (_selected is { } selected)
     {
-        <section class="card" aria-labelledby="invoice-title">
-            <div class="row-between">
-                <h2 id="invoice-title">Fatura de @CardTexts.LongMonth(selected.ReferenceMonth)</h2>
-                @if (_canPay && selected.Remaining > 0m)
-                {
-                    <button class="btn btn--primary" @onclick="OpenPay">Pagar fatura</button>
-                }
+        <section class="invoice-hero" style="--card-color: @_view.Card.Color" aria-labelledby="invoice-title">
+            <div class="invoice-hero__main">
+                <h2 id="invoice-title" class="invoice-hero__label">Fatura de @CardTexts.LongMonth(selected.ReferenceMonth)</h2>
+                <HeroAmount Value="Math.Max(selected.Remaining, 0m)" Class="invoice-hero__amount" />
+                <p class="invoice-hero__meta">
+                    <span class="invoice-hero__status">@CardTexts.StatusText(selected)</span>
+                    Falta pagar · vence @selected.DueDate.ToString("dd/MM/yyyy")
+                </p>
             </div>
+            @if (_canPay && selected.Remaining > 0m)
+            {
+                <button class="btn btn--light" @onclick="OpenPay">Pagar fatura</button>
+            }
+        </section>
+
+        <section class="card" aria-label="Composição da fatura">
             <dl class="summary-list">
                 <dt>Período</dt>
                 <dd>@selected.PeriodStart.ToString("dd/MM") a @selected.ClosingDate.AddDays(-1).ToString("dd/MM") · fecha @selected.ClosingDate.ToString("dd/MM/yyyy")</dd>
@@ -82,35 +90,48 @@ else
             }
         </section>
 
-        <section class="card table-scroll" aria-label="Itens da fatura">
+        <section class="card txn-list" aria-label="Itens da fatura">
             @if (_items.Count == 0)
             {
-                <p>Nenhum lançamento nesta fatura.</p>
+                <p class="panel-empty">Nenhum lançamento nesta fatura.</p>
             }
             else
             {
-                <table class="data-table data-table--stack">
-                    <thead>
-                        <tr><th scope="col">Data</th><th scope="col">Descrição</th><th scope="col">Categoria</th><th scope="col" class="numeric">Valor</th></tr>
-                    </thead>
-                    <tbody>
-                        @foreach (var item in _items)
-                        {
-                            <tr @key="item.Id" class="@(item.Status == TransactionStatus.Canceled ? "is-archived" : null)">
-                                <td class="nowrap" data-label="Data">@item.Date.ToString("dd/MM")</td>
-                                <td data-label="Descrição">
+                <h3 class="txn-day__head"><span>Compras e pagamentos</span><span>@_items.Count @(_items.Count == 1 ? "item" : "itens")</span></h3>
+                <ul class="txn-day__items">
+                    @foreach (var item in _items)
+                    {
+                        <li @key="item.Id" class="txn txn--compact @(item.Status == TransactionStatus.Canceled ? "txn--canceled" : null)">
+                            <span class="txn__icon" style="--txn-color: @(item.Type == TransactionType.CardPayment ? "#13804f" : item.CategoryColor ?? "#64748b")" aria-hidden="true">
+                                @if (item.Type == TransactionType.CardPayment)
+                                {
+                                    <Icon Name="check" Size="20" />
+                                }
+                                else
+                                {
+                                    @(string.IsNullOrEmpty(item.CategoryParentName ?? item.CategoryName) ? "?" : (item.CategoryParentName ?? item.CategoryName)![..1].ToUpperInvariant())
+                                }
+                            </span>
+                            <span class="txn__main">
+                                <span class="txn__title">
                                     @item.Description
                                     @if (item.InstallmentNumber is { } number)
                                     {
-                                        <span class="installment">(@number/@item.InstallmentCount)</span>
+                                        <span class="installment">@number/@item.InstallmentCount</span>
                                     }
-                                </td>
-                                <td data-label="Categoria">@(item.Type == TransactionType.CardPayment ? $"Pago com {item.AccountName}" : item.CategoryParentName is null ? item.CategoryName : $"{item.CategoryParentName} › {item.CategoryName}")</td>
-                                <td class="numeric" data-label="Valor"><MoneyText Value="item.Type == TransactionType.CardPayment ? -item.Amount : item.Amount" /></td>
-                            </tr>
-                        }
-                    </tbody>
-                </table>
+                                </span>
+                                <span class="txn__meta">
+                                    <span>@item.Date.ToString("dd/MM")</span>
+                                    <span aria-hidden="true">·</span>
+                                    <span>@(item.Type == TransactionType.CardPayment ? $"Pago com {item.AccountName}" : item.CategoryParentName is null ? item.CategoryName : $"{item.CategoryParentName} › {item.CategoryName}")</span>
+                                </span>
+                            </span>
+                            <span class="txn__value">
+                                <strong><MoneyText Value="item.Type == TransactionType.CardPayment ? -item.Amount : item.Amount" /></strong>
+                            </span>
+                        </li>
+                    }
+                </ul>
             }
         </section>
     }

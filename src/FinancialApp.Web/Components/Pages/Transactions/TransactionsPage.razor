@@ -135,86 +135,80 @@ else
     }
     else
     {
-        <section class="card table-scroll" aria-label="Lista de lançamentos">
-            <table class="data-table data-table--stack transactions-table">
-                <thead>
-                    <tr>
-                        <th scope="col">Data</th>
-                        <th scope="col">Descrição</th>
-                        <th scope="col">Categoria</th>
-                        <th scope="col">Conta</th>
-                        <th scope="col" class="numeric">Valor</th>
-                        <th scope="col">Situação</th>
-                        <th scope="col"><span class="visually-hidden">Ações</span></th>
-                    </tr>
-                </thead>
-                <tbody>
-                    @foreach (var item in _page.Items)
-                    {
-                        <tr @key="item.Id" class="@(item.Status == TransactionStatus.Canceled ? "is-archived" : null)">
-                            <td class="nowrap" data-label="Data">@item.Date.ToString("dd/MM")</td>
-                            <td data-label="Descrição">
-                                @item.Description
-                                @if (item.InstallmentNumber is { } number)
-                                {
-                                    <span class="installment">(@number/@item.InstallmentCount)</span>
-                                }
-                                @foreach (var tag in item.Tags)
-                                {
-                                    <span class="tag">#@tag</span>
-                                }
-                                @if (item.Source == TransactionSource.System)
-                                {
-                                    <span class="tag">Automático</span>
-                                }
-                                @if (item.RecurringTransactionId is not null)
-                                {
-                                    <span class="tag" title="Lançamento de uma recorrência">↻ fixa</span>
-                                }
-                            </td>
-                            <td data-label="Categoria">
-                                @if (item.Type == TransactionType.Transfer)
-                                {
-                                    <span>@(item.SignedAmount < 0 ? $"Para {item.CounterpartAccountName}" : $"De {item.CounterpartAccountName}")</span>
-                                }
-                                else if (item.CategoryName is not null)
-                                {
-                                    <span class="account-dot" style="background-color: @item.CategoryColor" aria-hidden="true"></span>
-                                    @(item.CategoryParentName is null ? item.CategoryName : $"{item.CategoryParentName} › {item.CategoryName}")
-                                }
-                            </td>
-                            <td data-label="Conta">
-                                @if (item.CreditCardName is { } cardName && item.Type != TransactionType.CardPayment)
-                                {
-                                    @cardName <span class="tag">cartão</span>
-                                }
-                                else
-                                {
-                                    @item.AccountName
-                                }
-                            </td>
-                            <td class="numeric" data-label="Valor"><MoneyText Value="item.SignedAmount" ShowTone="@(item.Type != TransactionType.Transfer)" ShowPlusSign="@(item.SignedAmount > 0)" /></td>
-                            <td data-label="Situação"><span class="status-badge status-badge--@StatusClass(item)">@StatusText(item)</span></td>
-                            <td class="data-table__actions">
+        <section class="card txn-list" aria-label="Lista de lançamentos">
+            @foreach (var day in _page.Items.GroupBy(i => i.Date))
+            {
+                <div class="txn-day" @key="day.Key">
+                    <h3 class="txn-day__head">
+                        <span>@DayLabel(day.Key)</span>
+                        @if (DayResult(day) is { } result && result != 0m)
+                        {
+                            <span class="txn-day__total"><span class="visually-hidden">Resultado do dia: </span><MoneyText Value="result" ShowPlusSign="true" /></span>
+                        }
+                    </h3>
+                    <ul class="txn-day__items">
+                        @foreach (var item in day)
+                        {
+                            <li @key="item.Id" class="txn @(item.Status == TransactionStatus.Canceled ? "txn--canceled" : null)">
+                                <span class="txn__icon" style="--txn-color: @IconColor(item)" aria-hidden="true">
+                                    @if (IconName(item) is { } icon)
+                                    {
+                                        <Icon Name="@icon" Size="20" />
+                                    }
+                                    else
+                                    {
+                                        @Initial(item.CategoryParentName ?? item.CategoryName)
+                                    }
+                                </span>
+                                <span class="txn__main">
+                                    <span class="txn__title">
+                                        @item.Description
+                                        @if (item.InstallmentNumber is { } number)
+                                        {
+                                            <span class="installment">@number/@item.InstallmentCount</span>
+                                        }
+                                    </span>
+                                    <span class="txn__meta">
+                                        <span>@CategoryText(item)</span>
+                                        <span aria-hidden="true">·</span>
+                                        <span>@(item.CreditCardName is { } cardName && item.Type != TransactionType.CardPayment ? $"Cartão {cardName}" : item.AccountName)</span>
+                                        @if (item.RecurringTransactionId is not null)
+                                        {
+                                            <span class="tag" title="Lançamento de uma recorrência">↻ fixa</span>
+                                        }
+                                        @if (item.Source == TransactionSource.System)
+                                        {
+                                            <span class="tag">Automático</span>
+                                        }
+                                        @foreach (var tag in item.Tags)
+                                        {
+                                            <span class="tag">#@tag</span>
+                                        }
+                                    </span>
+                                </span>
+                                <span class="txn__value">
+                                    <strong><MoneyText Value="item.SignedAmount" ShowTone="@(item.Type != TransactionType.Transfer)" ShowPlusSign="@(item.SignedAmount > 0)" /></strong>
+                                    <span class="status-badge status-badge--@StatusClass(item)">@StatusText(item)</span>
+                                </span>
                                 @if (item.CanModify && item.Status != TransactionStatus.Canceled)
                                 {
-                                    <span class="row-actions">
+                                    <span class="txn__actions row-actions">
                                         @if (item.Status == TransactionStatus.Pending && item.CreditCardId is null)
                                         {
-                                            <button class="btn btn--small" @onclick="() => PayAsync(item)" aria-label="@($"Marcar {item.Description} como pago")">@(item.SignedAmount > 0 ? "Receber" : "Pagar")</button>
+                                            <button class="btn btn--small btn--primary" @onclick="() => PayAsync(item)" aria-label="@($"Marcar {item.Description} como pago")">@(item.SignedAmount > 0 ? "Receber" : "Pagar")</button>
                                         }
                                         @if (item.Source != TransactionSource.System && item.Type != TransactionType.CardPayment)
                                         {
-                                            <button class="btn btn--small" @onclick="() => OpenEdit(item)" aria-label="@($"Editar {item.Description}")">Editar</button>
+                                            <button class="icon-button" @onclick="() => OpenEdit(item)" aria-label="@($"Editar {item.Description}")" title="Editar"><Icon Name="edit" Size="18" /></button>
                                         }
-                                        <button class="btn btn--small" @onclick="() => _pending = item" aria-label="@($"Mais ações para {item.Description}")">…</button>
+                                        <button class="icon-button" @onclick="() => _pending = item" aria-label="@($"Mais ações para {item.Description}")" title="Mais ações"><Icon Name="more" Size="18" /></button>
                                     </span>
                                 }
-                            </td>
-                        </tr>
-                    }
-                </tbody>
-            </table>
+                            </li>
+                        }
+                    </ul>
+                </div>
+            }
         </section>
 
         <nav class="pager" aria-label="Paginação">
@@ -804,6 +798,54 @@ else
         { Status: TransactionStatus.Paid } => item.SignedAmount > 0 && item.Type != TransactionType.Transfer ? "Recebido" : "Pago",
         { IsOverdue: true } => $"Atrasado {(_page!.Today.DayNumber - item.Date.DayNumber)}d",
         _ => "Pendente",
+    };
+
+    private string DayLabel(DateOnly day)
+    {
+        var today = _page!.Today;
+        if (day == today)
+        {
+            return "Hoje";
+        }
+
+        if (day == today.AddDays(-1))
+        {
+            return "Ontem";
+        }
+
+        if (day == today.AddDays(1))
+        {
+            return "Amanhã";
+        }
+
+        var text = day.ToString(day.Year == today.Year ? "dddd, d 'de' MMMM" : "dddd, d 'de' MMMM 'de' yyyy", PtBr);
+        return char.ToUpper(text[0], PtBr) + text[1..];
+    }
+
+    /// <summary>Receitas − despesas do dia (sem transferências, pagamentos de fatura e canceladas).</summary>
+    private static decimal? DayResult(IEnumerable<TransactionListItem> items) =>
+        items.Where(i => i.Status != TransactionStatus.Canceled && i.Type is TransactionType.Income or TransactionType.Expense)
+            .Sum(i => i.SignedAmount);
+
+    private static string? IconName(TransactionListItem item) => item.Type switch
+    {
+        TransactionType.Transfer => "transfer",
+        TransactionType.CardPayment => "card",
+        _ when item.CategoryName is null => item.SignedAmount > 0 ? "income" : "receipt",
+        _ => null,
+    };
+
+    private static string IconColor(TransactionListItem item) =>
+        item.Type is TransactionType.Transfer or TransactionType.CardPayment ? "#64748b" : item.CategoryColor ?? "#64748b";
+
+    private static string Initial(string? name) => string.IsNullOrWhiteSpace(name) ? "?" : name.Trim()[..1].ToUpper(PtBr);
+
+    private static string CategoryText(TransactionListItem item) => item.Type switch
+    {
+        TransactionType.Transfer => item.SignedAmount < 0 ? $"Para {item.CounterpartAccountName}" : $"De {item.CounterpartAccountName}",
+        TransactionType.CardPayment => "Pagamento de fatura",
+        _ when item.CategoryName is null => "Sem categoria",
+        _ => item.CategoryParentName is null ? item.CategoryName : $"{item.CategoryParentName} › {item.CategoryName}",
     };
 
     private static string StatusClass(TransactionListItem item) => item switch
