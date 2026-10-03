@@ -60,6 +60,9 @@ services:
       # Dentro do compose o banco é o serviço "postgres"; montado a partir das mesmas variáveis do serviço postgres.
       ConnectionStrings__Default: "Host=postgres;Port=5432;Database=${POSTGRES_DB:-financialapp};Username=${POSTGRES_USER:-financialapp};Password=${POSTGRES_PASSWORD};GSS Encryption Mode=Disable"
       SYNCFUSION_LICENSE_KEY: ${SYNCFUSION_LICENSE_KEY:-}
+      # Equipe da plataforma (área /admin): e-mails separados por vírgula. Só concede o papel.
+      PLATFORM_ADMIN_EMAILS: ${PLATFORM_ADMIN_EMAILS:-}
+      PLATFORM_SUPPORT_EMAILS: ${PLATFORM_SUPPORT_EMAILS:-}
       Payments__Provider: ${Payments__Provider:-Fake}
       Email__Provider: ${Email__Provider:-Smtp}
       Email__Smtp__Host: mailpit

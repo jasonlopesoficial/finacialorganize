@@ -27,7 +27,8 @@ public sealed class SecurityBaselineTests(PostgresFixture db) : IAsyncLifetime
         response.Headers.GetValues("X-Content-Type-Options").ShouldBe(["nosniff"]);
         response.Headers.GetValues("X-Frame-Options").ShouldBe(["DENY"]);
         response.Headers.GetValues("Referrer-Policy").Single().ShouldBe("strict-origin-when-cross-origin");
-        response.Headers.GetValues("Content-Security-Policy-Report-Only").Single().ShouldContain("frame-ancestors 'none'");
+        response.Headers.GetValues("Content-Security-Policy").Single().ShouldContain("frame-ancestors 'none'");
+        response.Headers.Contains("Content-Security-Policy-Report-Only").ShouldBeFalse("CSP aplicada, não só relatada");
     }
 
     [Fact]
@@ -38,7 +39,7 @@ public sealed class SecurityBaselineTests(PostgresFixture db) : IAsyncLifetime
         var response = await client.GetAsync(new Uri("https://localhost/Account/Register"), TestContext.Current.CancellationToken);
         var html = await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken);
 
-        var policy = response.Headers.GetValues("Content-Security-Policy-Report-Only").Single();
+        var policy = response.Headers.GetValues("Content-Security-Policy").Single();
         var nonce = System.Text.RegularExpressions.Regex.Match(policy, "'nonce-([^']+)'").Groups[1].Value;
         nonce.ShouldNotBeNullOrEmpty();
         var scriptSrc = policy.Split(';').Select(d => d.Trim()).Single(d => d.StartsWith("script-src", StringComparison.Ordinal));

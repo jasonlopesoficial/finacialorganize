@@ -16,7 +16,7 @@ else
         <h2 id="ws-info">Cadastro</h2>
         <dl class="summary-list">
             <dt>Tipo</dt><dd>@(_detail.Workspace.Type == WorkspaceType.Family ? "Familiar" : "Individual")</dd>
-            <dt>Situação</dt><dd>@_detail.Workspace.Status</dd>
+            <dt>Situação</dt><dd>@AdminTexts.Of(_detail.Workspace.Status)</dd>
             <dt>Criado em</dt><dd>@DisplayTime.ToBrasilia(_detail.Workspace.CreatedAt).ToString("dd/MM/yyyy HH:mm")</dd>
         </dl>
     </section>
@@ -25,7 +25,7 @@ else
         @if (_detail.Subscription is { } sub)
         {
             <dl class="summary-list">
-                <dt>Situação</dt><dd>@sub.Status</dd>
+                <dt>Situação</dt><dd>@AdminTexts.Of(sub.Status)</dd>
                 <dt>Fim do teste</dt><dd>@DisplayTime.ToBrasilia(sub.TrialEndsAt).ToString("dd/MM/yyyy")</dd>
                 <dt>Período atual até</dt><dd>@(sub.CurrentPeriodEnd is { } end ? DisplayTime.ToBrasilia(end).ToString("dd/MM/yyyy") : "—")</dd>
                 <dt>Cancelada em</dt><dd>@(sub.CanceledAt is { } c ? DisplayTime.ToBrasilia(c).ToString("dd/MM/yyyy") : "—")</dd>
@@ -45,7 +45,7 @@ else
             <tbody>
                 @foreach (var m in _detail.Members)
                 {
-                    <tr><td data-label="Nome">@m.DisplayName</td><td data-label="E-mail">@m.Email</td><td data-label="Papel">@m.Role</td><td data-label="Situação">@m.Status</td></tr>
+                    <tr><td data-label="Nome">@m.DisplayName</td><td data-label="E-mail">@m.Email</td><td data-label="Papel">@AdminTexts.Of(m.Role)</td><td data-label="Situação">@AdminTexts.Of(m.Status)</td></tr>
                 }
             </tbody>
         </table>

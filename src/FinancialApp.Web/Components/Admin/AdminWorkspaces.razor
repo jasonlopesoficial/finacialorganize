@@ -16,11 +16,11 @@
             @foreach (var ws in _rows)
             {
                 <tr>
-                    <td data-label="Nome"><a href="@($"admin/espacos/{ws.Id}")">@ws.Name</a>@(ws.Status == WorkspaceStatus.Active ? null : $" ({ws.Status})")</td>
+                    <td data-label="Nome"><a href="@($"admin/espacos/{ws.Id}")">@ws.Name</a>@(ws.Status == WorkspaceStatus.Active ? null : $" ({AdminTexts.Of(ws.Status)})")</td>
                     <td data-label="Tipo">@(ws.Type == WorkspaceType.Family ? "Familiar" : "Individual")</td>
                     <td data-label="Criado" class="nowrap">@DisplayTime.ToBrasilia(ws.CreatedAt).ToString("dd/MM/yyyy")</td>
                     <td data-label="Membros" class="numeric">@ws.Members</td>
-                    <td data-label="Assinatura">@(ws.Subscription?.ToString() ?? "—")</td>
+                    <td data-label="Assinatura">@AdminTexts.Of(ws.Subscription)</td>
                 </tr>
             }
         </tbody>

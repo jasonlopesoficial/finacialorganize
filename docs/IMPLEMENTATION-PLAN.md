@@ -24,7 +24,7 @@
 
 ## ▶ Próxima tarefa recomendada
 
-**Fases 0 a F3 concluídas (2026-10-02)**, exceto T-057/T-058 (BLOCKED por D1). Fases F4 a F14 e redesenho visual (F13.5) entregues; marco MVP-α aguardando revisão jurídica e convite a testadores (T-098, ver `docs/MVP-ALPHA-REVIEW.md`). Próxima: **Fase F15 — Hardening e lançamento MVP-β**.
+**Fases 0 a F3 concluídas (2026-10-02)**, exceto T-057/T-058 (BLOCKED por D1). Fases F4 a F15 (exceto itens bloqueados) e redesenho visual (F13.5) entregues; marco MVP-α aguardando revisão jurídica e convite a testadores (T-098, ver `docs/MVP-ALPHA-REVIEW.md`). Próximo: resolver as dependências de `docs/PENDENCIAS.md` (D1, D3, D7, D8, revisão jurídica) para o marco MVP-β (T-160).
 
 ## Decisões que bloqueiam tarefas (ver `docs/ANALYSIS.md`)
 
@@ -234,16 +234,16 @@
 
 | ID | Phase | Task | Status | Dependencies | Files | Tests | Notes |
 |---|---|---|---|---|---|---|---|
-| T-150 | F15 | Área `/admin`: `PlatformAdmin`/`PlatformSupport`, 2FA obrigatório, usuários/workspaces/assinaturas sem dados financeiros, monitor de webhooks | TODO | T-054, T-037 | `Web/Components/Admin/*`, `Application/Admin/*` | Integração: admin não acessa dados financeiros | FIN-087, FIN-088 |
+| T-150 | F15 | Área `/admin`: `PlatformAdmin`/`PlatformSupport`, 2FA obrigatório, usuários/workspaces/assinaturas sem dados financeiros, monitor de webhooks | DONE | T-054, T-037 | `Web/Components/Admin/*`, `Infrastructure/Admin/*` | Integração: admin não acessa dados financeiros | 2026-10-03 · Papel da plataforma por claim (`PLATFORM_ADMIN_EMAILS`/`PLATFORM_SUPPORT_EMAILS`, só concede), 2FA exigido na sessão (`amr=mfa`), visão geral, usuários, espaços (consulta auditada), webhooks com reprocessamento (só admin). Teste de arquitetura impede a área de depender de tipos financeiros. Hangfire fora de dev só para admin com 2FA. FIN-087, FIN-088 |
 | T-151 | F15 | Ativar gateway real em staging | BLOCKED | T-057, T-058 | — | Sandbox | D1 |
 | T-152 | F15 | Provedor de e-mail real | BLOCKED | T-032 | `Infrastructure/Email/<Provider>/*` | Integração | D8 |
-| T-153 | F15 | Feature flags com filtro por workspace | TODO | T-041 | `Infrastructure/FeatureFlags/*` | Integração | FIN-089 |
-| T-154 | F15 | Métricas de produto (eventos sem dados financeiros) e de negócio (MRR, churn, falhas) | TODO | T-054 | `Application/Analytics/*` | Unit | FIN-090 |
-| T-155 | F15 | LGPD: exportar meus dados (job + link temporário) | TODO | T-027 | `Application/Privacy/ExportMyData/*` | Integração | FIN-092 |
-| T-156 | F15 | LGPD: excluir minha conta (carência, anonimização, retenção legal) | TODO | T-155, T-056 | `Application/Privacy/DeleteMyAccount/*` | Integração | FIN-093 · NEEDS LEGAL VALIDATION |
-| T-157 | F15 | Encerrar todas as sessões | TODO | T-039 | `Web/Components/Account/Pages/Manage/Sessions.razor` | Integração | FIN-006 |
+| T-153 | F15 | Feature flags com filtro por workspace | DONE | T-041 | `Infrastructure/Admin/FeatureFlags.cs` | Integração | 2026-10-03 · **Desvio:** implementação própria (tabela + cache de 30 s) em vez de `Microsoft.FeatureManagement`; ligada para todos ou por workspace; gestão em `/admin/flags`. FIN-089 |
+| T-154 | F15 | Métricas de produto (eventos sem dados financeiros) e de negócio (MRR, churn, falhas) | DONE | T-054 | `Infrastructure/Admin/AdminDirectory.cs` | Integração | 2026-10-03 · MRR, assinaturas por situação, testes, conversões, cancelamentos, pagamentos recusados, cadastros e perfis concluídos (marcos, sem valores dos clientes). FIN-090 |
+| T-155 | F15 | LGPD: exportar meus dados (job + link temporário) | DONE | T-027 | `Infrastructure/Privacy/*`, `Web/Components/Account/Manage/Privacy.razor` | Integração | 2026-10-03 · ZIP (JSON + CSV) gerado na hora com senha confirmada, guardado 24 h, link por e-mail só para o titular logado (token em hash); espaços de terceiros: só o que a pessoa criou (NEEDS LEGAL VALIDATION). FIN-092 |
+| T-156 | F15 | LGPD: excluir minha conta (carência, anonimização, retenção legal) | DONE | T-155, T-056 | `Infrastructure/Privacy/*` | Integração | 2026-10-03 · Senha + "EXCLUIR"; dono com membros é orientado a removê-los; cancela assinaturas, bloqueia o acesso na hora; job diário elimina os dados financeiros e anonimiza o cadastro após 30 dias, retendo cobrança, auditoria e consentimentos. FIN-093 · NEEDS LEGAL VALIDATION |
+| T-157 | F15 | Encerrar todas as sessões | DONE | T-039 | `Web/Components/Account/Manage/Sessions.razor` | Integração | 2026-10-03 · Troca o security stamp e mantém a sessão atual; demais caem em até 5 min. FIN-006 |
 | T-158 | F15 | Ambientes staging/produção, deploy automatizado, backups e restore testado | BLOCKED | T-029 | `.github/workflows/deploy.yml`, `docs/24-deployment.md` | Restore drill | D7, D3 |
-| T-159 | F15 | Revisão de segurança (OWASP ASVS L1), revisão de logs sensíveis, textos jurídicos | TODO | T-150–T-157 | `docs/11-security.md` | Checklist | Gate G1 |
+| T-159 | F15 | Revisão de segurança (OWASP ASVS L1), revisão de logs sensíveis, textos jurídicos | DONE | T-150–T-157 | `docs/SECURITY-REVIEW.md` | Checklist | 2026-10-03 · ASVS L1 por área; corrigidos: CSP aplicada fora de dev, página de acesso negado, Hangfire protegido. Pendências (D7, teste de intrusão, textos jurídicos) em `docs/PENDENCIAS.md` |
 | T-160 | F15 | **Marco MVP-β**: lançamento controlado | TODO | T-159, T-151, T-158 | — | E2E completo | — |
 
 ## Phase V1 — Planejamento completo (nível alto; detalhar ao iniciar)

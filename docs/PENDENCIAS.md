@@ -1,0 +1,43 @@
+# Pendências e dependências para o lançamento
+
+> Atualizado em 2026-10-03, ao fim da Fase F15. Tudo o que o desenvolvimento não consegue resolver sozinho: decisões do responsável pelo produto, revisões externas e validações com dados reais.
+
+## 1. Decisões de negócio e fornecedores
+
+| Item | O que decidir | O que fica travado |
+|---|---|---|
+| **D1 Gateway de pagamento** | Mercado Pago ou Stripe (ou outro) | Cobrança real, tokenização de cartão no navegador, webhooks reais (T-057, T-058, T-151). Hoje roda um gateway simulado |
+| **D3 Licença Syncfusion** | Licença Community (gratuita, conferir elegibilidade) ou paga | Gráficos do fluxo de caixa e do planejador de dívidas (ocultos sem `SYNCFUSION_LICENSE_KEY`); uso em produção |
+| **D7 Nuvem e hospedagem** | Provedor, região, banco gerenciado, segredos | Staging e produção, deploy automatizado, backup e restauração testados, TLS, chaves cifradas em repouso, `AllowedHosts` (T-158) |
+| **D8 Provedor de e-mail** | Ex.: SES, SendGrid, Postmark | Envio real (confirmação, senha, convites, alertas, exportação). Hoje Mailpit local (T-152) |
+| **Nome comercial e marca** | Nome, domínio e identidade definitiva | Página de vendas, e-mails e telas usam o codinome "FinancialApp" e uma marca provisória (trocar em `BrandInfo` e `BrandMark`) |
+| **Convite aos testadores** | Quando e quem (T-098) | Marco MVP-α com usuários reais |
+
+## 2. Revisão jurídica (NEEDS LEGAL VALIDATION)
+
+- Termos de Uso e Política de Privacidade (hoje rascunhos marcados no app).
+- Textos da página de vendas, do teste grátis com cartão e do cancelamento.
+- Aviso de simulação do planejador de dívidas e do diagnóstico (não é recomendação financeira; CVM).
+- LGPD: escopo da exportação em espaços de terceiros, prazo de 30 dias de carência, o que é retido (cobrança, auditoria, consentimentos) e por quanto tempo.
+- Antecipação de dívidas (CDC art. 52 §2º) e avisos sobre limites de juros (cheque especial, rotativo).
+
+## 3. Validações com dados ou especialistas (NEEDS VALIDATION)
+
+- **Extratos reais:** leitores de OFX e CSV e o normalizador de comerciantes foram testados com arquivos fictícios. Testar com extratos dos principais bancos (Nubank, Itaú, Bradesco, Banco do Brasil, Caixa, Inter, Santander) e ajustar.
+- **Dicionário de comerciantes:** lista inicial curada; revisar com amostras reais.
+- **Faixas do diagnóstico e da saúde financeira:** referências educacionais propostas pelo produto; revisar com especialista em educação financeira.
+- **Regras regulatórias citadas como aviso:** teto do cheque especial e do rotativo do cartão.
+- **CSP:** remover `'unsafe-inline'` de estilos quando o Syncfusion permitir.
+
+## 4. Lacunas técnicas conhecidas (não bloqueiam o MVP-β)
+
+- Testes de componente (bUnit) e de ponta a ponta automatizados (Playwright) das telas; hoje a UI é validada manualmente no contêiner a cada fase.
+- Exportação de dados não inclui registros já excluídos logicamente (só os ativos).
+- Importação: só extrato de conta (fatura de cartão em OFX e Excel na V1).
+- Plano de dívidas salvo, estratégia personalizada e acompanhamento (V1, T-200).
+- Transferência de propriedade de espaço familiar (hoje o dono precisa remover os membros para excluir a conta).
+- Teste de intrusão externo antes do lançamento público (ver `docs/SECURITY-REVIEW.md`).
+
+## 5. Marco MVP-β (T-160)
+
+Depende de D1, D7 (deploy) e da revisão jurídica. Com eles resolvidos: ativar gateway em staging, provedor de e-mail, deploy, teste de ponta a ponta completo e lançamento controlado.

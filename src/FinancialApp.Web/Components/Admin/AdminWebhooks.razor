@@ -27,7 +27,7 @@
                 <tr>
                     <td data-label="Recebido" class="nowrap">@DisplayTime.ToBrasilia(e.ReceivedAt).ToString("dd/MM HH:mm")</td>
                     <td data-label="Tipo">@e.EventType <span class="field-hint">@e.Provider</span></td>
-                    <td data-label="Situação"><span class="status-badge @(e.Status switch { PaymentEventProcessing.Processed => "status-badge--ok", PaymentEventProcessing.Failed => "status-badge--alert", PaymentEventProcessing.Pending => "status-badge--pending", _ => "status-badge--muted" })">@e.Status</span></td>
+                    <td data-label="Situação"><span class="status-badge @(e.Status switch { PaymentEventProcessing.Processed => "status-badge--ok", PaymentEventProcessing.Failed => "status-badge--alert", PaymentEventProcessing.Pending => "status-badge--pending", _ => "status-badge--muted" })">@AdminTexts.Of(e.Status)</span></td>
                     <td data-label="Tentativas">@e.Attempts</td>
                     <td data-label="Erro">@(e.LastError ?? e.Outcome)</td>
                     <td>

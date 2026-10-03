@@ -876,7 +876,7 @@ section.empty-state h2 {
 }
 
 /* Administração */
-.admin-sidebar {
+.sidebar.admin-sidebar {
   background: #1b1f2a;
 }
 
