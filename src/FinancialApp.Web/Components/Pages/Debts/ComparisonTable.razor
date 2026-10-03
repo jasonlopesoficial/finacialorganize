@@ -1,0 +1,70 @@
+@using FinancialApp.Application.Debts
+@using FinancialApp.Domain.Engines.Debt
+
+<section class="card cash-flow__section" aria-label="@Title">
+    <h2>@Title</h2>
+    <div class="table-scroll">
+        <table class="data-table">
+            <thead>
+                <tr>
+                    <th scope="col">Estratégia</th>
+                    <th scope="col">Livre das dívidas</th>
+                    <th scope="col" class="numeric">Juros</th>
+                    <th scope="col" class="numeric">Total pago</th>
+                    <th scope="col" class="numeric">Economia vs. só mínimos</th>
+                    <th scope="col">Ordem</th>
+                </tr>
+            </thead>
+            <tbody>
+                @foreach (var scenario in View.Scenarios)
+                {
+                    <tr class="@(scenario.Strategy == View.LowestInterest ? "debt-strategy--best" : null)">
+                        <th scope="row">
+                            @scenario.Label
+                            @if (scenario.Strategy == View.LowestInterest)
+                            {
+                                <br /><span class="status-badge status-badge--ok">Menos juros</span>
+                            }
+                            @if (scenario.Strategy == View.FirstPayoffSoonest && View.FirstPayoffSoonest != View.LowestInterest)
+                            {
+                                <br /><span class="status-badge status-badge--pending">1ª quitação mais cedo</span>
+                            }
+                        </th>
+                        <td class="nowrap">
+                            @if (scenario.DebtFreeMonth is { } month)
+                            {
+                                <span>@DebtTexts.MonthYear(month) · @DebtTexts.Months(scenario.Months)</span>
+                            }
+                            else
+                            {
+                                <span class="status-badge status-badge--alert">Não quita em @scenario.Months meses</span>
+                            }
+                        </td>
+                        <td class="numeric nowrap"><MoneyText Value="scenario.TotalInterest" /></td>
+                        <td class="numeric nowrap"><MoneyText Value="scenario.TotalPaid" /></td>
+                        <td class="numeric nowrap">
+                            @if (scenario.Strategy == DebtStrategyKind.MinimumOnly)
+                            {
+                                <span>—</span>
+                            }
+                            else
+                            {
+                                <MoneyText Value="scenario.InterestSavedVsMinimum" />
+                                <br /><span class="field-hint">@(scenario.MonthsSavedVsMinimum > 0 ? $"{DebtTexts.Months(scenario.MonthsSavedVsMinimum)} antes" : null)</span>
+                            }
+                        </td>
+                        <td>@string.Join(" → ", scenario.Order)</td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+</section>
+
+@code {
+    [Parameter, EditorRequired]
+    public DebtComparisonView View { get; set; } = null!;
+
+    [Parameter, EditorRequired]
+    public string Title { get; set; } = string.Empty;
+}

@@ -1,7 +1,7 @@
 # IMPLEMENTATION PLAN — Controle de Execução
 
 > **Arquivo de controle entre sessões do Claude Code.** Leia após o `CLAUDE.md` no início de cada sessão.
-> Última atualização: 2026-10-02 · Responsável pela atualização: quem executar a tarefa.
+> Última atualização: 2026-10-03 · Responsável pela atualização: quem executar a tarefa.
 
 ## Legenda de status
 
@@ -24,7 +24,7 @@
 
 ## ▶ Próxima tarefa recomendada
 
-**Fases 0 a F3 concluídas (2026-10-02)**, exceto T-057/T-058 (BLOCKED por D1). Fases F4 a F11 entregues; marco MVP-α aguardando revisão jurídica e convite a testadores (T-098, ver `docs/MVP-ALPHA-REVIEW.md`). Próxima: **T-105 — Dívidas (Fase F12)**.
+**Fases 0 a F3 concluídas (2026-10-02)**, exceto T-057/T-058 (BLOCKED por D1). Fases F4 a F12 entregues; marco MVP-α aguardando revisão jurídica e convite a testadores (T-098, ver `docs/MVP-ALPHA-REVIEW.md`). Próxima: **T-110 — Onboarding e Diagnóstico v0 (Fase F13)**.
 
 ## Decisões que bloqueiam tarefas (ver `docs/ANALYSIS.md`)
 
@@ -199,11 +199,11 @@
 
 | ID | Phase | Task | Status | Dependencies | Files | Tests | Notes |
 |---|---|---|---|---|---|---|---|
-| T-105 | F12 | Domain: `Debt`, `DebtPayment` (amortização × juros), atraso derivado, `DebtPaidOff` | TODO | T-071 | `Domain/Debts/*` | Unit | — |
-| T-106 | F12 | Application + Infra + migration + UI de dívidas e visão consolidada | TODO | T-105 | `Application/Debts/*`, `Web/Components/Pages/Debts/*` | Integração + isolamento + AuditLog | FIN-053–FIN-056 |
-| T-107 | F12 | `DebtEngine` puro: simulação mensal Avalanche e Snowball, mínimos, aporte extra, premissas, `EngineVersion` | TODO | T-017 | `Domain/Engines/Debt/*` | Unit com fixtures DEBT-01/DEBT-02 de `23-testing-strategy.md` | — |
-| T-108 | F12 | UI de comparação de estratégias (`SfChart`, tabela acessível) + simulação de aporte extra | TODO | T-106, T-107 | `Web/Components/Pages/Debts/Planner/*` | bUnit | FIN-057, FIN-058 |
-| T-109 | F12 | Parcelas de dívidas integradas ao `CashFlowEngine` | TODO | T-106, T-100 | `Application/CashFlow/*` | Integração | — |
+| T-105 | F12 | Domain: `Debt`, `DebtPayment` (amortização × juros), atraso derivado, `DebtPaidOff` | DONE | T-071 | `Domain/Debts/*` | Unit | 2026-10-03 · `Debt` com pagamentos (`BalanceReduction` para desfazer com exatidão) e histórico de saldo; pagamento sem juros informados reduz pelo valor e marca o saldo como estimado (BR-DEBT-006); atraso e próximo vencimento derivados dos vencimentos após a data de referência do saldo, com override manual (BR-DEBT-005); `DebtPaidOff` quando o saldo chega a R$ 0,01 |
+| T-106 | F12 | Application + Infra + migration + UI de dívidas e visão consolidada | DONE | T-105 | `Application/Debts/*`, `Web/Components/Pages/Debts/*` | Integração + isolamento + AuditLog | 2026-10-03 · `/dividas` (resumo, atrasos, comprometimento da renda do mês, quitação prevista a partir do próximo vencimento), `/dividas/{id}` (pagamentos com desfazer, histórico, atraso manual, exclusão). Pagamento com conta gera a despesa paga na família "Dívidas". Desvio: o vínculo com a recorrência fica na dívida (`linked_recurring_transaction_id`), não na recorrência. Checklist "Informar dívidas" ativado. FIN-053–FIN-056 |
+| T-107 | F12 | `DebtEngine` puro: simulação mensal Avalanche e Snowball, mínimos, aporte extra, premissas, `EngineVersion` | DONE | T-017 | `Domain/Engines/Debt/*` | Unit com fixtures DEBT-01/DEBT-02 de `23-testing-strategy.md` | 2026-10-03 · Reproduz ao centavo todo o exemplo de docs/15 §5 (1.500, 2.000, bônus de 5.000 e 3.000 por mês, quitação por dívida e cronograma). SAC com diferença de centavos na última parcela; taxa desconhecida simulada como 0% com premissa explícita e no fim da Avalanche; sobra só de aporte pontual vira `UnallocatedAmount` |
+| T-108 | F12 | UI de comparação de estratégias (`SfChart`, tabela acessível) + simulação de aporte extra | DONE | T-106, T-107 | `Web/Components/Pages/Debts/*` | bUnit | 2026-10-03 · `/dividas/planejar`: valor mensal (padrão = soma dos mínimos), extra mensal com comparação base × extra, bônus pontual, tabela acessível, quitação por dívida, premissas e aviso de simulação (NEEDS LEGAL VALIDATION). Gráfico `SfChart` só com licença configurada. Começa no mês do primeiro vencimento em aberto. Pendentes para a V1: salvar plano (T-200) e `NO_SAFETY_MARGIN` (precisa da renda e despesas do diagnóstico, F13). FIN-057, FIN-058 |
+| T-109 | F12 | Parcelas de dívidas integradas ao `CashFlowEngine` | DONE | T-106, T-100 | `Application/CashFlow/*` | Integração | 2026-10-03 · Vencimentos em aberto de dívidas ativas entram como `LoanInstallment` (atrasados contam hoje, com premissa); dívida ligada a recorrência não duplica; limitado às parcelas restantes ou aos meses até quitar só com o mínimo. Alerta de saldo que já começa negativo ganhou texto próprio |
 
 ## Phase F13 — Onboarding + Diagnóstico v0 (EPIC-022 · FIN-094, FIN-096)
 

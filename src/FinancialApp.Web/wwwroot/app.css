@@ -1114,3 +1114,19 @@ select {
   padding-left: var(--space-6, 1.5rem);
   color: var(--color-text-muted, #5b6470);
 }
+
+/* Dívidas (F12) */
+.row-actions--nowrap {
+  flex-wrap: nowrap;
+}
+
+.debt-strategy--best {
+  background: color-mix(in srgb, var(--color-positive, #15803d) 8%, transparent);
+}
+
+.debt-inputs {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr));
+  gap: var(--space-4, 1rem);
+  align-items: end;
+}

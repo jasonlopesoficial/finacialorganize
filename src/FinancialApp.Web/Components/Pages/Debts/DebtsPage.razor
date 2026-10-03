@@ -1,0 +1,699 @@
+@page "/dividas"
+@using FinancialApp.Application.Accounts
+@using FinancialApp.Application.Common.Messaging
+@using FinancialApp.Application.Debts
+@using FinancialApp.Application.Recurring
+@using FinancialApp.Domain.Common
+@using FinancialApp.Domain.Debts
+@using FinancialApp.Domain.Transactions
+@using Syncfusion.Blazor.Popups
+@inject IQueryHandler<GetDebtsQuery, Result<DebtsOverview>> GetDebts
+@inject IQueryHandler<GetAccountsQuery, Result<AccountsOverview>> GetAccounts
+@inject IQueryHandler<GetRecurringsQuery, Result<RecurringOverview>> GetRecurrings
+@inject ICommandHandler<CreateDebtCommand, Result<Guid>> CreateDebt
+@inject ICommandHandler<UpdateDebtCommand, Result> UpdateDebt
+@inject ICommandHandler<RegisterDebtPaymentCommand, Result<Guid>> RegisterPayment
+@inject ICommandHandler<UpdateDebtBalanceCommand, Result> UpdateBalance
+
+<PageTitle>Dívidas · FinancialApp</PageTitle>
+
+<div class="row-between page-heading">
+    <PageHeader Title="Dívidas" Subtitle="O tamanho real do problema e o caminho para sair dele" />
+    @if (_overview is { Active.Count: > 0 })
+    {
+        <div class="row-actions">
+            <a class="btn" href="dividas/planejar">Planejar quitação</a>
+            @if (_overview.CanManage)
+            {
+                <button class="btn btn--primary" @onclick="OpenCreate">Nova dívida</button>
+            }
+        </div>
+    }
+</div>
+
+@if (_message is not null)
+{
+    <div class="status-message @(_message.IsError ? "status-message--error" : "status-message--success")" role="@(_message.IsError ? "alert" : "status")">
+        <strong>@(_message.IsError ? "Atenção:" : "Pronto:")</strong> @_message.Text
+    </div>
+}
+
+@if (_overview is null)
+{
+    <LoadingSkeleton Label="Carregando dívidas…" />
+}
+else if (_overview.Active.Count == 0 && _overview.PaidOff.Count == 0)
+{
+    <EmptyState Title="Nenhuma dívida cadastrada" Description="Cadastre empréstimos, financiamentos, cheque especial, cartão parcelado ou dívidas com pessoas. Você vê o total devido, quanto sai por mês, os atrasos e pode comparar estratégias de quitação.">
+        <Action>
+            @if (_overview.CanManage)
+            {
+                <button class="btn btn--primary" @onclick="OpenCreate">Cadastrar dívida</button>
+            }
+        </Action>
+    </EmptyState>
+}
+else
+{
+    @if (_overview.DelinquentCount > 0)
+    {
+        <div class="status-message status-message--error" role="alert">
+            <strong>@(_overview.DelinquentCount == 1 ? "1 dívida em atraso." : $"{_overview.DelinquentCount} dívidas em atraso.")</strong>
+            Atraso costuma gerar multa e juros de mora. Se não couber no orçamento, vale procurar o credor para renegociar.
+        </div>
+    }
+
+    <section class="card totals" aria-label="Resumo das dívidas">
+        <div>
+            <span class="totals__label">Total devido</span>
+            <strong class="totals__value"><MoneyText Value="_overview.TotalBalance" /></strong>
+        </div>
+        <div>
+            <span class="totals__label">Parcelas por mês</span>
+            <strong class="totals__value"><MoneyText Value="_overview.TotalMonthlyPayments" /></strong>
+        </div>
+        <div>
+            <span class="totals__label">Juros estimados no mês</span>
+            <strong class="totals__value"><MoneyText Value="_overview.MonthlyInterestEstimate" /></strong>
+        </div>
+        <div>
+            <span class="totals__label">Da renda prevista no mês</span>
+            <strong class="totals__value">@(_overview.CommitmentPercent is { } percent ? $"{percent:0.#}%" : "—")</strong>
+        </div>
+        <p class="field-hint">
+            @if (_overview.CommitmentPercent is null)
+            {
+                <span>Lance suas receitas do mês para ver quanto da renda vai para as parcelas.</span>
+            }
+            else
+            {
+                <span>Parcelas divididas pelas receitas do mês (<MoneyText Value="_overview.ExpectedMonthlyIncome" />). Juros estimados pela taxa informada sobre o saldo de hoje.</span>
+            }
+        </p>
+    </section>
+
+    @if (_overview.Active.Count > 0)
+    {
+        <section class="card cash-flow__section" aria-labelledby="active-title">
+            <h2 id="active-title">Em aberto</h2>
+            <div class="table-scroll">
+                <table class="data-table">
+                    <thead>
+                        <tr>
+                            <th scope="col">Credor</th>
+                            <th scope="col" class="numeric">Saldo</th>
+                            <th scope="col">Juros</th>
+                            <th scope="col" class="numeric">Parcela</th>
+                            <th scope="col">Próximo vencimento</th>
+                            <th scope="col">Situação</th>
+                            <th scope="col">Quitação prevista</th>
+                            <th scope="col"><span class="visually-hidden">Ações</span></th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var debt in _overview.Active)
+                        {
+                            <tr>
+                                <td>
+                                    <a href="@($"dividas/{debt.Id}")"><strong>@debt.Creditor</strong></a>
+                                    <br /><span class="field-hint">@DebtTexts.ShortTypeName(debt.Type)</span>
+                                </td>
+                                <td class="numeric nowrap">
+                                    <MoneyText Value="debt.CurrentBalance" />
+                                    @if (debt.BalanceIsEstimated)
+                                    {
+                                        <br /><span class="field-hint" title="Pagamentos sem separação de juros: confira o saldo no extrato">estimado</span>
+                                    }
+                                </td>
+                                <td>@DebtTexts.RateText(debt)</td>
+                                <td class="numeric nowrap">
+                                    @if (debt.MonthlyPayment > 0m)
+                                    {
+                                        <MoneyText Value="debt.MonthlyPayment" />
+                                    }
+                                    else
+                                    {
+                                        <span>—</span>
+                                    }
+                                </td>
+                                <td class="nowrap">@(debt.NextDueDate?.ToString("dd/MM/yyyy") ?? "—")</td>
+                                <td>
+                                    @if (debt.IsDelinquent)
+                                    {
+                                        <span class="status-badge status-badge--alert">@(debt.DaysDelinquent == 1 ? "1 dia de atraso" : $"{debt.DaysDelinquent} dias de atraso")</span>
+                                    }
+                                    else
+                                    {
+                                        <span class="status-badge status-badge--ok">Em dia</span>
+                                    }
+                                    @if (debt.HasIncompleteData)
+                                    {
+                                        <br /><span class="status-badge status-badge--muted" title="Sem taxa ou sem parcela: as simulações usam premissas explícitas">Dados incompletos</span>
+                                    }
+                                </td>
+                                <td class="nowrap">
+                                    @if (debt.ProjectedPayoffMonth is { } payoff)
+                                    {
+                                        @DebtTexts.MonthYear(payoff)
+                                    }
+                                    else if (debt.NeverPaysOffWithMinimum)
+                                    {
+                                        <span class="status-badge status-badge--alert" title="Os juros do mês são maiores que o pagamento">Não quita só com a parcela</span>
+                                    }
+                                    else
+                                    {
+                                        <span>—</span>
+                                    }
+                                </td>
+                                <td>
+                                    @if (_overview.CanManage)
+                                    {
+                                        <div class="row-actions row-actions--nowrap">
+                                            <button class="btn btn--small" @onclick="() => OpenPayment(debt)">Pagar</button>
+                                            <button class="btn btn--small" @onclick="() => OpenBalance(debt)">Saldo</button>
+                                            <button class="btn btn--small" @onclick="() => OpenEdit(debt)">Editar</button>
+                                        </div>
+                                    }
+                                </td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+            <p class="field-hint">Quitação prevista pagando só a parcela ou o mínimo, com a taxa informada. Para acelerar, veja <a href="dividas/planejar">Planejar quitação</a>.</p>
+        </section>
+    }
+
+    @if (_overview.PaidOff.Count > 0)
+    {
+        <section class="card cash-flow__section" aria-labelledby="paid-title">
+            <h2 id="paid-title">Quitadas 🎉</h2>
+            <ul class="plain-list">
+                @foreach (var debt in _overview.PaidOff)
+                {
+                    <li><a href="@($"dividas/{debt.Id}")">@debt.Creditor</a> · quitada em @debt.PaidOffOn?.ToString("dd/MM/yyyy")</li>
+                }
+            </ul>
+        </section>
+    }
+}
+
+<SfDialog Width="min(640px, 94vw)" IsModal="true" ShowCloseIcon="true" CloseOnEscape="true" @bind-Visible="_formOpen">
+    <DialogTemplates>
+        <Header>@(_form.EditingId is null ? "Nova dívida" : "Editar dívida")</Header>
+        <Content>
+            <EditForm Model="_form" OnValidSubmit="SaveAsync" class="form-stack" FormName="debt-form">
+                @if (_formError is not null)
+                {
+                    <div class="status-message status-message--error" role="alert">@_formError</div>
+                }
+                <div class="form-grid">
+                    <div class="form-field">
+                        <label for="debt-creditor">Credor</label>
+                        <InputText id="debt-creditor" @bind-Value="_form.Creditor" maxlength="100" placeholder="Ex.: Banco X, Tio João" />
+                    </div>
+                    <div class="form-field">
+                        <label for="debt-type">Tipo</label>
+                        <InputSelect id="debt-type" @bind-Value="_form.Type">
+                            @foreach (var type in DebtTexts.Types)
+                            {
+                                <option value="@type">@DebtTexts.TypeName(type)</option>
+                            }
+                        </InputSelect>
+                    </div>
+                </div>
+                @if (_form.EditingId is null)
+                {
+                    <div class="form-field">
+                        <label for="debt-balance">Saldo devedor hoje</label>
+                        <InputText id="debt-balance" @bind-Value="_form.Balance" inputmode="decimal" placeholder="0,00" />
+                        <span class="field-hint">Quanto falta pagar hoje, como aparece no extrato ou no app do credor.</span>
+                    </div>
+                }
+                <div class="form-grid">
+                    <div class="form-field">
+                        <label for="debt-rate">Taxa de juros (%)</label>
+                        <InputText id="debt-rate" @bind-Value="_form.Rate" inputmode="decimal" placeholder="Ex.: 3,5" />
+                        <span class="field-hint">Deixe em branco se não souber: a dívida fica marcada como "dados incompletos".</span>
+                    </div>
+                    <div class="form-field">
+                        <label for="debt-rate-period">Período da taxa</label>
+                        <InputSelect id="debt-rate-period" @bind-Value="_form.RatePeriod">
+                            <option value="@RatePeriod.Monthly">ao mês</option>
+                            <option value="@RatePeriod.Yearly">ao ano</option>
+                        </InputSelect>
+                    </div>
+                </div>
+                <div class="form-grid">
+                    <div class="form-field">
+                        <label for="debt-system">Como é paga</label>
+                        <InputSelect id="debt-system" @bind-Value="_form.Amortization">
+                            @foreach (var system in Enum.GetValues<AmortizationSystem>())
+                            {
+                                <option value="@system">@DebtTexts.AmortizationName(system)</option>
+                            }
+                        </InputSelect>
+                    </div>
+                    <div class="form-field">
+                        <label for="debt-due">Dia de vencimento</label>
+                        <InputNumber id="debt-due" @bind-Value="_form.DueDay" min="1" max="31" />
+                    </div>
+                </div>
+                <div class="form-grid">
+                    <div class="form-field">
+                        <label for="debt-installment">Valor da parcela</label>
+                        <InputText id="debt-installment" @bind-Value="_form.Installment" inputmode="decimal" placeholder="0,00" />
+                    </div>
+                    <div class="form-field">
+                        <label for="debt-minimum">Pagamento mínimo (se não houver parcela)</label>
+                        <InputText id="debt-minimum" @bind-Value="_form.Minimum" inputmode="decimal" placeholder="0,00" />
+                    </div>
+                </div>
+                <div class="form-grid">
+                    <div class="form-field">
+                        <label for="debt-total">Total de parcelas</label>
+                        <InputNumber id="debt-total" @bind-Value="_form.TotalInstallments" min="1" max="600" />
+                    </div>
+                    <div class="form-field">
+                        <label for="debt-remaining">Parcelas restantes</label>
+                        <InputNumber id="debt-remaining" @bind-Value="_form.RemainingInstallments" min="0" max="600" />
+                    </div>
+                </div>
+                <details class="more-fields">
+                    <summary>Mais detalhes (CET, antecipação, conta, recorrência, observações)</summary>
+                    <div class="form-grid">
+                        <div class="form-field">
+                            <label for="debt-cet">CET (%)</label>
+                            <InputText id="debt-cet" @bind-Value="_form.Cet" inputmode="decimal" placeholder="Opcional" />
+                        </div>
+                        <div class="form-field">
+                            <label for="debt-cet-period">Período do CET</label>
+                            <InputSelect id="debt-cet-period" @bind-Value="_form.CetPeriod">
+                                <option value="@RatePeriod.Monthly">ao mês</option>
+                                <option value="@RatePeriod.Yearly">ao ano</option>
+                            </InputSelect>
+                        </div>
+                    </div>
+                    <div class="form-field">
+                        <label for="debt-prepay">Aceita pagar adiantado?</label>
+                        <InputSelect id="debt-prepay" @bind-Value="_form.AllowsPrepayment">
+                            <option value="yes">Sim</option>
+                            <option value="no">Não</option>
+                            <option value="unknown">Não sei</option>
+                        </InputSelect>
+                        <span class="field-hint">Na lei, quitar antes reduz os juros proporcionalmente. Confira com o credor (NEEDS LEGAL VALIDATION).</span>
+                    </div>
+                    <div class="form-grid">
+                        <div class="form-field">
+                            <label for="debt-account">Conta que paga</label>
+                            <InputSelect id="debt-account" @bind-Value="_form.PaymentAccountId">
+                                <option value="">Qualquer conta do disponível</option>
+                                @foreach (var account in _accounts)
+                                {
+                                    <option value="@account.Id">@account.Name</option>
+                                }
+                            </InputSelect>
+                        </div>
+                        <div class="form-field">
+                            <label for="debt-recurring">Já é uma recorrência?</label>
+                            <InputSelect id="debt-recurring" @bind-Value="_form.LinkedRecurringId">
+                                <option value="">Não</option>
+                                @foreach (var recurring in _recurrings)
+                                {
+                                    <option value="@recurring.Id">@recurring.Description</option>
+                                }
+                            </InputSelect>
+                            <span class="field-hint">Se a parcela já está nas recorrências, ligue as duas para o fluxo de caixa não contar duas vezes.</span>
+                        </div>
+                    </div>
+                    <div class="form-field">
+                        <label for="debt-notes">Observações</label>
+                        <InputTextArea id="debt-notes" @bind-Value="_form.Notes" maxlength="2000" rows="2" />
+                    </div>
+                </details>
+                <div class="row-actions">
+                    <button type="submit" class="btn btn--primary" disabled="@_busy">Salvar</button>
+                    <button type="button" class="btn" @onclick="() => _formOpen = false">Cancelar</button>
+                </div>
+            </EditForm>
+        </Content>
+    </DialogTemplates>
+</SfDialog>
+
+<SfDialog Width="min(520px, 94vw)" IsModal="true" ShowCloseIcon="true" CloseOnEscape="true" @bind-Visible="_paymentOpen">
+    <DialogTemplates>
+        <Header>Registrar pagamento · @_payment.Creditor</Header>
+        <Content>
+            <EditForm Model="_payment" OnValidSubmit="SavePaymentAsync" class="form-stack" FormName="debt-payment-form">
+                @if (_formError is not null)
+                {
+                    <div class="status-message status-message--error" role="alert">@_formError</div>
+                }
+                <div class="form-grid">
+                    <div class="form-field">
+                        <label for="pay-amount">Valor pago</label>
+                        <InputText id="pay-amount" @bind-Value="_payment.Amount" inputmode="decimal" placeholder="0,00" />
+                    </div>
+                    <div class="form-field">
+                        <label for="pay-date">Data</label>
+                        <InputDate id="pay-date" @bind-Value="_payment.Date" max="@_overview?.Today.ToString("yyyy-MM-dd")" />
+                    </div>
+                </div>
+                <div class="form-grid">
+                    <div class="form-field">
+                        <label for="pay-kind">Tipo</label>
+                        <InputSelect id="pay-kind" @bind-Value="_payment.Kind">
+                            @foreach (var kind in Enum.GetValues<DebtPaymentKind>())
+                            {
+                                <option value="@kind">@DebtTexts.PaymentKindName(kind)</option>
+                            }
+                        </InputSelect>
+                    </div>
+                    <div class="form-field">
+                        <label for="pay-interest">Desse valor, quanto foi juros?</label>
+                        <InputText id="pay-interest" @bind-Value="_payment.Interest" inputmode="decimal" placeholder="Opcional" />
+                    </div>
+                </div>
+                <p class="field-hint">Com os juros informados, o saldo cai só pela amortização. Sem eles, cai pelo valor pago e fica marcado como estimado.</p>
+                <div class="form-field">
+                    <label for="pay-account">Saiu de qual conta?</label>
+                    <InputSelect id="pay-account" @bind-Value="_payment.AccountId">
+                        <option value="">Não lançar na conta (já lancei ou foi pago de outra forma)</option>
+                        @foreach (var account in _accounts)
+                        {
+                            <option value="@account.Id">@account.Name</option>
+                        }
+                    </InputSelect>
+                    <span class="field-hint">Com uma conta escolhida, a despesa paga entra nos lançamentos (categoria Dívidas).</span>
+                </div>
+                <div class="row-actions">
+                    <button type="submit" class="btn btn--primary" disabled="@_busy">Registrar</button>
+                    <button type="button" class="btn" @onclick="() => _paymentOpen = false">Cancelar</button>
+                </div>
+            </EditForm>
+        </Content>
+    </DialogTemplates>
+</SfDialog>
+
+<SfDialog Width="min(440px, 94vw)" IsModal="true" ShowCloseIcon="true" CloseOnEscape="true" @bind-Visible="_balanceOpen">
+    <DialogTemplates>
+        <Header>Atualizar saldo · @_balance.Creditor</Header>
+        <Content>
+            <EditForm Model="_balance" OnValidSubmit="SaveBalanceAsync" class="form-stack" FormName="debt-balance-form">
+                @if (_formError is not null)
+                {
+                    <div class="status-message status-message--error" role="alert">@_formError</div>
+                }
+                <div class="form-field">
+                    <label for="balance-value">Saldo devedor</label>
+                    <InputText id="balance-value" @bind-Value="_balance.Value" inputmode="decimal" placeholder="0,00" />
+                </div>
+                <div class="form-field">
+                    <label for="balance-date">Data do saldo</label>
+                    <InputDate id="balance-date" @bind-Value="_balance.Date" max="@_overview?.Today.ToString("yyyy-MM-dd")" />
+                </div>
+                <p class="field-hint">Use o valor do extrato. O histórico guarda o saldo anterior.</p>
+                <div class="row-actions">
+                    <button type="submit" class="btn btn--primary" disabled="@_busy">Salvar</button>
+                    <button type="button" class="btn" @onclick="() => _balanceOpen = false">Cancelar</button>
+                </div>
+            </EditForm>
+        </Content>
+    </DialogTemplates>
+</SfDialog>
+
+@code {
+    private DebtsOverview? _overview;
+    private IReadOnlyList<AccountView> _accounts = [];
+    private IReadOnlyList<RecurringView> _recurrings = [];
+    private StatusMessageContent? _message;
+    private bool _busy;
+    private bool _formOpen;
+    private bool _paymentOpen;
+    private bool _balanceOpen;
+    private string? _formError;
+    private DebtFormModel _form = new();
+    private PaymentFormModel _payment = new();
+    private BalanceFormModel _balance = new();
+
+    protected override async Task OnInitializedAsync()
+    {
+        var accounts = await GetAccounts.Handle(new GetAccountsQuery(), CancellationToken.None);
+        _accounts = accounts.IsSuccess ? accounts.Value.Accounts : [];
+        var recurrings = await GetRecurrings.Handle(new GetRecurringsQuery(), CancellationToken.None);
+        _recurrings = recurrings.IsSuccess ? [.. recurrings.Value.Items.Where(r => r.Type == TransactionType.Expense)] : [];
+        await LoadAsync();
+    }
+
+    private async Task LoadAsync()
+    {
+        var result = await GetDebts.Handle(new GetDebtsQuery(), CancellationToken.None);
+        if (result.IsSuccess)
+        {
+            _overview = result.Value;
+        }
+        else
+        {
+            _message = StatusMessageContent.Error(result.Error.Message);
+        }
+    }
+
+    private void OpenCreate()
+    {
+        _form = new DebtFormModel();
+        _formError = null;
+        _formOpen = true;
+    }
+
+    private void OpenEdit(DebtView debt)
+    {
+        _form = new DebtFormModel
+        {
+            EditingId = debt.Id,
+            Creditor = debt.Creditor,
+            Type = debt.Type,
+            Rate = debt.InterestRate is { } rate ? (rate * 100m).ToString("0.########", System.Globalization.CultureInfo.GetCultureInfo("pt-BR")) : string.Empty,
+            RatePeriod = debt.InterestRatePeriod ?? RatePeriod.Monthly,
+            Cet = debt.CetRate is { } cet ? (cet * 100m).ToString("0.########", System.Globalization.CultureInfo.GetCultureInfo("pt-BR")) : string.Empty,
+            CetPeriod = debt.CetPeriod ?? RatePeriod.Monthly,
+            Amortization = debt.Amortization,
+            Installment = debt.InstallmentAmount is { } i ? MoneyFormatter.ToInput(i) : string.Empty,
+            Minimum = debt.MinimumPayment is { } m ? MoneyFormatter.ToInput(m) : string.Empty,
+            DueDay = debt.DueDay,
+            TotalInstallments = debt.TotalInstallments,
+            RemainingInstallments = debt.RemainingInstallments,
+            AllowsPrepayment = debt.AllowsPrepayment switch { true => "yes", false => "no", _ => "unknown" },
+            PaymentAccountId = debt.PaymentAccountId?.ToString() ?? string.Empty,
+            LinkedRecurringId = debt.LinkedRecurringTransactionId?.ToString() ?? string.Empty,
+            Notes = debt.Notes,
+        };
+        _formError = null;
+        _formOpen = true;
+    }
+
+    private void OpenPayment(DebtView debt)
+    {
+        _payment = new PaymentFormModel
+        {
+            DebtId = debt.Id,
+            Creditor = debt.Creditor,
+            Amount = debt.MonthlyPayment > 0m ? MoneyFormatter.ToInput(Math.Min(debt.MonthlyPayment, debt.CurrentBalance + debt.MonthlyInterestEstimate)) : string.Empty,
+            Date = _overview!.Today,
+            AccountId = debt.PaymentAccountId?.ToString() ?? string.Empty,
+        };
+        _formError = null;
+        _paymentOpen = true;
+    }
+
+    private void OpenBalance(DebtView debt)
+    {
+        _balance = new BalanceFormModel { DebtId = debt.Id, Creditor = debt.Creditor, Value = MoneyFormatter.ToInput(debt.CurrentBalance), Date = _overview!.Today };
+        _formError = null;
+        _balanceOpen = true;
+    }
+
+    private async Task SaveAsync()
+    {
+        if (!TryOptional(_form.Rate, out var rate) || !TryOptional(_form.Cet, out var cet) || !TryOptional(_form.Installment, out var installment) || !TryOptional(_form.Minimum, out var minimum))
+        {
+            _formError = "Confira os valores: use números como 3,5 ou 827,00.";
+            return;
+        }
+
+        decimal balance = 0m;
+        if (_form.EditingId is null && (!MoneyFormatter.TryParse(_form.Balance, out balance) || balance <= 0m))
+        {
+            _formError = "Informe o saldo devedor de hoje, no formato 8.000,00.";
+            return;
+        }
+
+        var fields = new DebtFields(
+            _form.Creditor,
+            _form.Type,
+            rate,
+            rate is null ? null : _form.RatePeriod,
+            _form.Amortization,
+            installment,
+            minimum,
+            _form.DueDay,
+            _form.TotalInstallments,
+            _form.RemainingInstallments,
+            cet,
+            cet is null ? null : _form.CetPeriod,
+            _form.AllowsPrepayment switch { "yes" => true, "no" => false, _ => null },
+            null,
+            Guid.TryParse(_form.PaymentAccountId, out var account) ? account : null,
+            Guid.TryParse(_form.LinkedRecurringId, out var recurring) ? recurring : null,
+            _form.Notes);
+
+        _busy = true;
+        var result = _form.EditingId is { } editing
+            ? await UpdateDebt.Handle(new UpdateDebtCommand(editing, fields), CancellationToken.None)
+            : (Result)await CreateDebt.Handle(new CreateDebtCommand(fields, balance), CancellationToken.None);
+        _busy = false;
+        if (result.IsFailure)
+        {
+            _formError = ErrorText(result.Error);
+            return;
+        }
+
+        _formOpen = false;
+        _message = StatusMessageContent.Success(_form.EditingId is null ? $"Dívida com \"{_form.Creditor.Trim()}\" cadastrada." : "Dívida atualizada.");
+        await LoadAsync();
+    }
+
+    private async Task SavePaymentAsync()
+    {
+        if (!MoneyFormatter.TryParse(_payment.Amount, out var amount) || amount <= 0m || !TryOptional(_payment.Interest, out var interest))
+        {
+            _formError = "Informe o valor pago, no formato 827,00.";
+            return;
+        }
+
+        _busy = true;
+        var result = await RegisterPayment.Handle(
+            new RegisterDebtPaymentCommand(_payment.DebtId, _payment.Date, amount, null, interest, _payment.Kind, Guid.TryParse(_payment.AccountId, out var account) ? account : null),
+            CancellationToken.None);
+        _busy = false;
+        if (result.IsFailure)
+        {
+            _formError = ErrorText(result.Error);
+            return;
+        }
+
+        _paymentOpen = false;
+        await LoadAsync();
+        _message = _overview?.PaidOff.Any(d => d.Id == _payment.DebtId) == true
+            ? StatusMessageContent.Success($"Parabéns! A dívida com \"{_payment.Creditor}\" está quitada. Total devido agora: {MoneyFormatter.Format(_overview.TotalBalance)}.")
+            : StatusMessageContent.Success("Pagamento registrado e saldo atualizado.");
+    }
+
+    private async Task SaveBalanceAsync()
+    {
+        if (!MoneyFormatter.TryParse(_balance.Value, out var value) || value < 0m)
+        {
+            _formError = "Informe o saldo no formato 8.000,00.";
+            return;
+        }
+
+        _busy = true;
+        var result = await UpdateBalance.Handle(new UpdateDebtBalanceCommand(_balance.DebtId, value, _balance.Date), CancellationToken.None);
+        _busy = false;
+        if (result.IsFailure)
+        {
+            _formError = ErrorText(result.Error);
+            return;
+        }
+
+        _balanceOpen = false;
+        _message = StatusMessageContent.Success(value == 0m ? $"Parabéns! A dívida com \"{_balance.Creditor}\" está quitada." : "Saldo atualizado.");
+        await LoadAsync();
+    }
+
+    private static bool TryOptional(string? text, out decimal? value)
+    {
+        value = null;
+        if (string.IsNullOrWhiteSpace(text))
+        {
+            return true;
+        }
+
+        if (MoneyFormatter.TryParse(text, out var parsed))
+        {
+            value = parsed;
+            return true;
+        }
+
+        return false;
+    }
+
+    private static string ErrorText(Error error) =>
+        error is ValidationError validation ? string.Join(" ", validation.Errors.Select(e => e.Message)) : error.Message;
+
+    private sealed class DebtFormModel
+    {
+        public Guid? EditingId { get; set; }
+
+        public string Creditor { get; set; } = string.Empty;
+
+        public DebtType Type { get; set; } = DebtType.PersonalLoan;
+
+        public string Balance { get; set; } = string.Empty;
+
+        public string Rate { get; set; } = string.Empty;
+
+        public RatePeriod RatePeriod { get; set; } = RatePeriod.Monthly;
+
+        public string Cet { get; set; } = string.Empty;
+
+        public RatePeriod CetPeriod { get; set; } = RatePeriod.Monthly;
+
+        public AmortizationSystem Amortization { get; set; } = AmortizationSystem.Price;
+
+        public string Installment { get; set; } = string.Empty;
+
+        public string Minimum { get; set; } = string.Empty;
+
+        public int? DueDay { get; set; }
+
+        public int? TotalInstallments { get; set; }
+
+        public int? RemainingInstallments { get; set; }
+
+        public string AllowsPrepayment { get; set; } = "yes";
+
+        public string PaymentAccountId { get; set; } = string.Empty;
+
+        public string LinkedRecurringId { get; set; } = string.Empty;
+
+        public string? Notes { get; set; }
+    }
+
+    private sealed class PaymentFormModel
+    {
+        public Guid DebtId { get; set; }
+
+        public string Creditor { get; set; } = string.Empty;
+
+        public string Amount { get; set; } = string.Empty;
+
+        public DateOnly Date { get; set; }
+
+        public DebtPaymentKind Kind { get; set; } = DebtPaymentKind.Regular;
+
+        public string Interest { get; set; } = string.Empty;
+
+        public string AccountId { get; set; } = string.Empty;
+    }
+
+    private sealed class BalanceFormModel
+    {
+        public Guid DebtId { get; set; }
+
+        public string Creditor { get; set; } = string.Empty;
+
+        public string Value { get; set; } = string.Empty;
+
+        public DateOnly Date { get; set; }
+    }
+}

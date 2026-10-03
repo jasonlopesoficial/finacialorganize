@@ -38,8 +38,15 @@ else
     @if (_view.FirstDeficit is { } deficit)
     {
         <div class="status-message status-message--error" role="alert">
-            <strong>Seu saldo poderá ficar negativo em @deficit.StartDate.ToString("dd/MM/yyyy", PtBr).</strong>
-            Nesse dia ele chega a <MoneyText Value="deficit.BalanceAtStart" />, depois de <em>@deficit.TriggerDescription</em> (<MoneyText Value="deficit.TriggerAmount" />).
+            @if (deficit.StartDate == _view.AsOf && deficit.TriggerAmount == 0m)
+            {
+                <strong>Seu saldo disponível já está negativo hoje (<MoneyText Value="deficit.BalanceAtStart" />).</strong>
+            }
+            else
+            {
+                <strong>Seu saldo poderá ficar negativo em @deficit.StartDate.ToString("dd/MM/yyyy", PtBr).</strong>
+                <span>Nesse dia ele chega a <MoneyText Value="deficit.BalanceAtStart" />, depois de <em>@deficit.TriggerDescription</em> (<MoneyText Value="deficit.TriggerAmount" />).</span>
+            }
             @if (deficit.RecoveryDate is { } recovery)
             {
                 <span>Volta a ficar positivo em @recovery.ToString("dd/MM", PtBr).</span>

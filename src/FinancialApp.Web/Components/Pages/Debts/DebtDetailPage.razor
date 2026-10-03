@@ -1,0 +1,246 @@
+@page "/dividas/{DebtId:guid}"
+@using FinancialApp.Application.Common.Messaging
+@using FinancialApp.Application.Debts
+@using FinancialApp.Domain.Common
+@using FinancialApp.Domain.Debts
+@using Syncfusion.Blazor.Popups
+@inject IQueryHandler<GetDebtQuery, Result<DebtDetail>> GetDebt
+@inject ICommandHandler<DeleteDebtPaymentCommand, Result> DeletePayment
+@inject ICommandHandler<SetDebtDelinquencyCommand, Result> SetDelinquency
+@inject ICommandHandler<DeleteDebtCommand, Result> DeleteDebt
+@inject NavigationManager Navigation
+
+<PageTitle>@(_detail?.Debt.Creditor ?? "Dívida") · FinancialApp</PageTitle>
+
+<p><a href="dividas">‹ Dívidas</a></p>
+
+@if (_message is not null)
+{
+    <div class="status-message @(_message.IsError ? "status-message--error" : "status-message--success")" role="@(_message.IsError ? "alert" : "status")">
+        <strong>@(_message.IsError ? "Atenção:" : "Pronto:")</strong> @_message.Text
+    </div>
+}
+
+@if (_detail is null)
+{
+    @if (_notFound)
+    {
+        <EmptyState Title="Dívida não encontrada" Description="Ela pode ter sido excluída ou pertencer a outro espaço." />
+    }
+    else
+    {
+        <LoadingSkeleton Label="Carregando dívida…" />
+    }
+}
+else
+{
+    var debt = _detail.Debt;
+    <div class="row-between page-heading">
+        <PageHeader Title="@debt.Creditor" Subtitle="@DebtTexts.TypeName(debt.Type)" />
+        @if (_detail.CanManage)
+        {
+            <button class="btn btn--danger" @onclick="() => _confirmDelete = true">Excluir dívida</button>
+        }
+    </div>
+
+    @if (debt.Status == DebtStatus.PaidOff)
+    {
+        <div class="status-message status-message--success" role="status"><strong>Quitada em @debt.PaidOffOn?.ToString("dd/MM/yyyy").</strong> Uma dívida a menos. 🎉</div>
+    }
+    else if (debt.IsDelinquent)
+    {
+        <div class="status-message status-message--error" role="alert">
+            <strong>@debt.DaysDelinquent dias de atraso.</strong>
+            @(debt.DelinquencyIsManual ? "Atraso informado manualmente." : "Há vencimento passado sem pagamento registrado.")
+        </div>
+    }
+
+    <section class="card totals" aria-label="Resumo da dívida">
+        <div>
+            <span class="totals__label">Saldo devedor@(debt.BalanceIsEstimated ? " (estimado)" : null)</span>
+            <strong class="totals__value"><MoneyText Value="debt.CurrentBalance" /></strong>
+        </div>
+        <div>
+            <span class="totals__label">Juros</span>
+            <strong class="totals__value">@DebtTexts.RateText(debt)</strong>
+        </div>
+        <div>
+            <span class="totals__label">Parcela</span>
+            <strong class="totals__value">
+                @if (debt.MonthlyPayment > 0m)
+                {
+                    <MoneyText Value="debt.MonthlyPayment" />
+                }
+                else
+                {
+                    <span>—</span>
+                }
+            </strong>
+        </div>
+        <div>
+            <span class="totals__label">Quitação prevista</span>
+            <strong class="totals__value">@(debt.ProjectedPayoffMonth is { } m ? DebtTexts.MonthYear(m) : "—")</strong>
+        </div>
+    </section>
+
+    <section class="card cash-flow__section" aria-labelledby="terms-title">
+        <h2 id="terms-title">Condições</h2>
+        <dl class="summary-list">
+            <dt>Como é paga</dt>
+            <dd>@DebtTexts.AmortizationName(debt.Amortization)</dd>
+            <dt>Vencimento</dt>
+            <dd>@(debt.DueDay is { } day ? $"Todo dia {day}" : "Não informado") @(debt.NextDueDate is { } next ? $"· próximo em {next:dd/MM/yyyy}" : null)</dd>
+            <dt>Parcelas</dt>
+            <dd>@(debt.RemainingInstallments is { } r ? $"{r} restantes" : "—")@(debt.TotalInstallments is { } t ? $" de {t}" : null)</dd>
+            @if (debt.CetRate is { } cet)
+            {
+                <dt>CET</dt>
+                <dd>@DebtTexts.Percent(cet) @DebtTexts.RatePeriodName(debt.CetPeriod ?? RatePeriod.Monthly)</dd>
+            }
+            <dt>Aceita pagar adiantado</dt>
+            <dd>@(debt.AllowsPrepayment switch { true => "Sim", false => "Não", _ => "Não sei" })</dd>
+            <dt>Saldo informado em</dt>
+            <dd>@debt.BalanceReferenceDate.ToString("dd/MM/yyyy")</dd>
+            @if (!string.IsNullOrWhiteSpace(debt.Notes))
+            {
+                <dt>Observações</dt>
+                <dd>@debt.Notes</dd>
+            }
+        </dl>
+        @if (_detail.CanManage && debt.Status == DebtStatus.Active)
+        {
+            <div class="form-field form-field--inline cash-flow__section">
+                <label for="delinquent-since">Em atraso desde (opcional)</label>
+                <input id="delinquent-since" type="date" max="@_detail.Today.ToString("yyyy-MM-dd")" value="@debt.DelinquentSinceOverride?.ToString("yyyy-MM-dd")" @onchange="SetDelinquencyAsync" />
+                @if (debt.DelinquentSinceOverride is not null)
+                {
+                    <button class="btn btn--small" @onclick="() => SaveDelinquencyAsync(null)">Voltar ao cálculo automático</button>
+                }
+            </div>
+            <p class="field-hint">Use quando a dívida já está atrasada e você não tem o histórico de parcelas (ex.: negativada).</p>
+        }
+    </section>
+
+    <section class="card cash-flow__section" aria-labelledby="payments-title">
+        <h2 id="payments-title">Pagamentos</h2>
+        @if (_detail.Payments.Count == 0)
+        {
+            <p class="field-hint">Nenhum pagamento registrado. Use "Pagar" na lista de dívidas.</p>
+        }
+        else
+        {
+            <div class="table-scroll">
+                <table class="data-table">
+                    <thead>
+                        <tr><th scope="col">Data</th><th scope="col">Tipo</th><th scope="col" class="numeric">Valor</th><th scope="col" class="numeric">Juros</th><th scope="col">Na conta</th><th scope="col"><span class="visually-hidden">Ações</span></th></tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var payment in _detail.Payments)
+                        {
+                            <tr>
+                                <td class="nowrap">@payment.Date.ToString("dd/MM/yyyy")</td>
+                                <td>@DebtTexts.PaymentKindName(payment.Kind)</td>
+                                <td class="numeric nowrap"><MoneyText Value="payment.Amount" /></td>
+                                <td class="numeric nowrap">
+                                    @if (payment.Interest is { } interest)
+                                    {
+                                        <MoneyText Value="interest" />
+                                    }
+                                    else
+                                    {
+                                        <span>—</span>
+                                    }
+                                </td>
+                                <td>@(payment.TransactionId is null ? "Não lançado" : "Lançado")</td>
+                                <td>
+                                    @if (_detail.CanManage)
+                                    {
+                                        <button class="btn btn--small" disabled="@_busy" @onclick="() => UndoPaymentAsync(payment)">Desfazer</button>
+                                    }
+                                </td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+            <p class="field-hint">Desfazer devolve o valor ao saldo e exclui a despesa lançada pelo pagamento.</p>
+        }
+    </section>
+
+    <section class="card cash-flow__section" aria-labelledby="history-title">
+        <h2 id="history-title">Histórico do saldo</h2>
+        <ul class="plain-list">
+            @foreach (var entry in _detail.History)
+            {
+                <li>@entry.ReferenceDate.ToString("dd/MM/yyyy") · <MoneyText Value="entry.Balance" /> · @DebtTexts.SourceName(entry.Source)</li>
+            }
+        </ul>
+    </section>
+}
+
+<SfDialog Width="min(440px, 94vw)" IsModal="true" ShowCloseIcon="true" CloseOnEscape="true" @bind-Visible="_confirmDelete">
+    <DialogTemplates>
+        <Header>Excluir dívida?</Header>
+        <Content>
+            <p>A dívida sai da lista, do fluxo de caixa e das simulações. As despesas já lançadas pelos pagamentos continuam nos lançamentos.</p>
+            <div class="row-actions">
+                <button class="btn btn--danger" disabled="@_busy" @onclick="DeleteAsync">Excluir</button>
+                <button class="btn" @onclick="() => _confirmDelete = false">Cancelar</button>
+            </div>
+        </Content>
+    </DialogTemplates>
+</SfDialog>
+
+@code {
+    [Parameter]
+    public Guid DebtId { get; set; }
+
+    private DebtDetail? _detail;
+    private StatusMessageContent? _message;
+    private bool _notFound;
+    private bool _busy;
+    private bool _confirmDelete;
+
+    protected override Task OnParametersSetAsync() => LoadAsync();
+
+    private async Task LoadAsync()
+    {
+        var result = await GetDebt.Handle(new GetDebtQuery(DebtId), CancellationToken.None);
+        _detail = result.IsSuccess ? result.Value : null;
+        _notFound = result.IsFailure;
+    }
+
+    private async Task UndoPaymentAsync(DebtPaymentView payment)
+    {
+        _busy = true;
+        var result = await DeletePayment.Handle(new DeleteDebtPaymentCommand(DebtId, payment.Id), CancellationToken.None);
+        _busy = false;
+        _message = result.IsSuccess ? StatusMessageContent.Success("Pagamento desfeito e saldo restaurado.") : StatusMessageContent.Error(result.Error.Message);
+        await LoadAsync();
+    }
+
+    private Task SetDelinquencyAsync(Microsoft.AspNetCore.Components.ChangeEventArgs args) =>
+        SaveDelinquencyAsync(DateOnly.TryParse(args.Value?.ToString(), System.Globalization.CultureInfo.InvariantCulture, out var date) ? date : null);
+
+    private async Task SaveDelinquencyAsync(DateOnly? since)
+    {
+        var result = await SetDelinquency.Handle(new SetDebtDelinquencyCommand(DebtId, since), CancellationToken.None);
+        _message = result.IsSuccess ? StatusMessageContent.Success(since is null ? "Atraso volta a ser calculado pelos vencimentos." : "Atraso informado.") : StatusMessageContent.Error(result.Error.Message);
+        await LoadAsync();
+    }
+
+    private async Task DeleteAsync()
+    {
+        _busy = true;
+        var result = await DeleteDebt.Handle(new DeleteDebtCommand(DebtId), CancellationToken.None);
+        _busy = false;
+        if (result.IsSuccess)
+        {
+            Navigation.NavigateTo("dividas");
+            return;
+        }
+
+        _confirmDelete = false;
+        _message = StatusMessageContent.Error(result.Error.Message);
+    }
+}

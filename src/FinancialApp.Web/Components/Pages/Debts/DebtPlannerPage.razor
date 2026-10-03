@@ -1,0 +1,257 @@
+@page "/dividas/planejar"
+@using System.Globalization
+@using FinancialApp.Application.Common.Messaging
+@using FinancialApp.Application.Debts
+@using FinancialApp.Domain.Common
+@using FinancialApp.Domain.Engines.Debt
+@using Syncfusion.Blazor.Charts
+@inject IQueryHandler<GetDebtPlanQuery, Result<DebtPlanView>> GetPlan
+@inject IConfiguration Configuration
+
+<PageTitle>Planejar quitação · FinancialApp</PageTitle>
+
+<p><a href="dividas">‹ Dívidas</a></p>
+<div class="row-between page-heading">
+    <PageHeader Title="Planejar quitação" Subtitle="Compare estratégias e veja quando você fica livre das dívidas" />
+</div>
+
+@if (_error is not null)
+{
+    <div class="status-message status-message--error" role="alert"><strong>Atenção:</strong> @_error</div>
+}
+
+@if (_plan is null)
+{
+    @if (_noDebts)
+    {
+        <EmptyState Title="Nada para simular" Description="Cadastre ao menos uma dívida ativa com saldo para comparar as estratégias de quitação.">
+            <Action><a class="btn btn--primary" href="dividas">Ir para Dívidas</a></Action>
+        </EmptyState>
+    }
+    else if (_error is null)
+    {
+        <LoadingSkeleton Label="Simulando…" />
+    }
+}
+else
+{
+    <section class="card" aria-labelledby="inputs-title">
+        <h2 id="inputs-title">Quanto você pode pagar</h2>
+        <form class="debt-inputs" @onsubmit="SimulateAsync" @onsubmit:preventDefault>
+            <div class="form-field">
+                <label for="plan-budget">Valor por mês para dívidas</label>
+                <input id="plan-budget" inputmode="decimal" @bind="_budget" placeholder="0,00" />
+            </div>
+            <div class="form-field">
+                <label for="plan-extra">E se sobrar mais? Extra por mês</label>
+                <input id="plan-extra" inputmode="decimal" @bind="_extra" placeholder="Ex.: 500,00" />
+            </div>
+            <div class="form-field">
+                <label for="plan-bonus">Bônus ou dinheiro extra (uma vez)</label>
+                <input id="plan-bonus" inputmode="decimal" @bind="_bonus" placeholder="Opcional" />
+            </div>
+            <div class="form-field">
+                <label for="plan-bonus-month">Mês do bônus</label>
+                <input id="plan-bonus-month" type="month" min="@_plan.StartMonth.ToString("yyyy-MM")" value="@_bonusMonth" @onchange="@(e => _bonusMonth = e.Value?.ToString() ?? string.Empty)" />
+            </div>
+            <div class="form-field">
+                <button type="submit" class="btn btn--primary" disabled="@_busy">Simular</button>
+            </div>
+        </form>
+        <p class="field-hint">
+            O valor mensal inclui as parcelas e mínimos (<MoneyText Value="_plan.TotalMinimums" /> hoje). O que passar disso acelera a quitação.
+            Total devido: <MoneyText Value="_plan.TotalBalance" /> em @(_plan.Debts.Count == 1 ? "1 dívida" : $"{_plan.Debts.Count} dívidas").
+        </p>
+    </section>
+
+    @if (_plan.Base.Warnings.Count > 0)
+    {
+        <div class="status-message @(_plan.Base.HasCriticalWarning ? "status-message--error" : "status-message--success") cash-flow__section" role="@(_plan.Base.HasCriticalWarning ? "alert" : "status")">
+            <ul class="plain-list">
+                @foreach (var warning in _plan.Base.Warnings)
+                {
+                    <li>@warning</li>
+                }
+            </ul>
+        </div>
+    }
+
+    <ComparisonTable View="_plan.Base" Title="@($"Com {MoneyFormatter.Format(_plan.Base.MonthlyBudget)} por mês")" />
+
+    @if (_plan.WithExtra is { } extra)
+    {
+        var baseAvalanche = Scenario(_plan.Base, DebtStrategyKind.Avalanche);
+        var extraAvalanche = Scenario(extra, DebtStrategyKind.Avalanche);
+        <div class="status-message status-message--success cash-flow__section" role="status">
+            <strong>Com mais <MoneyText Value="_plan.ExtraMonthly" /> por mês</strong>
+            @if (baseAvalanche.PaidOff && extraAvalanche.PaidOff)
+            {
+                <span>
+                    você sai das dívidas @DebtTexts.Months(baseAvalanche.Months - extraAvalanche.Months) antes e paga
+                    <MoneyText Value="baseAvalanche.TotalInterest - extraAvalanche.TotalInterest" /> a menos de juros na Avalanche.
+                </span>
+            }
+        </div>
+        <ComparisonTable View="extra" Title="@($"Com {MoneyFormatter.Format(extra.MonthlyBudget)} por mês")" />
+    }
+
+    <section class="card cash-flow__section" aria-labelledby="payoff-title">
+        <h2 id="payoff-title">Quando cada dívida acaba</h2>
+        <div class="table-scroll">
+            <table class="data-table">
+                <thead>
+                    <tr>
+                        <th scope="col">Dívida</th>
+                        @foreach (var scenario in Shown.Scenarios)
+                        {
+                            <th scope="col">@scenario.Label</th>
+                        }
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var debt in _plan.Debts)
+                    {
+                        <tr>
+                            <th scope="row">
+                                @debt.Creditor
+                                @if (debt.RateUnknown)
+                                {
+                                    <br /><span class="status-badge status-badge--muted">sem taxa</span>
+                                }
+                            </th>
+                            @foreach (var scenario in Shown.Scenarios)
+                            {
+                                var payoff = scenario.Payoffs.FirstOrDefault(p => p.DebtId == debt.Id);
+                                <td class="nowrap">@(payoff is null ? "Não quita" : $"{DebtTexts.MonthYear(payoff.Month)} ({payoff.MonthIndex})")</td>
+                            }
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+        <p class="field-hint">Entre parênteses, o número do mês contando a partir de @DebtTexts.MonthYear(_plan.StartMonth).@(_plan.WithExtra is null ? null : " Valores com o extra mensal.")</p>
+    </section>
+
+    @if (_chartLicensed)
+    {
+        <section class="card cash-flow__section" aria-labelledby="chart-title">
+            <h2 id="chart-title">Total devido mês a mês</h2>
+            <SfChart Height="320px" Width="100%">
+                <ChartPrimaryXAxis ValueType="Syncfusion.Blazor.Charts.ValueType.Double" Minimum="0" Title="Mês" />
+                <ChartPrimaryYAxis LabelFormat="C0" Minimum="0" />
+                <ChartTooltipSettings Enable="true" Shared="true" />
+                <ChartLegendSettings Visible="true" />
+                <ChartSeriesCollection>
+                    @foreach (var scenario in Shown.Scenarios)
+                    {
+                        <ChartSeries DataSource="@Points(scenario)" XName="@nameof(ChartPoint.Month)" YName="@nameof(ChartPoint.Balance)" Type="ChartSeriesType.Line" Width="2" Name="@scenario.Label" />
+                    }
+                </ChartSeriesCollection>
+            </SfChart>
+        </section>
+    }
+
+    <section class="card cash-flow__section" aria-labelledby="how-title">
+        <h2 id="how-title">Como cada estratégia funciona</h2>
+        <dl class="summary-list">
+            <dt>Avalanche</dt>
+            <dd>O que sobra depois das parcelas vai primeiro para a dívida com <strong>maior juros</strong>. Costuma pagar menos juros no total.</dd>
+            <dt>Bola de neve</dt>
+            <dd>Vai primeiro para a dívida de <strong>menor saldo</strong>. Você quita uma dívida mais cedo, o que ajuda a manter o ritmo.</dd>
+            <dt>Liberação de fluxo</dt>
+            <dd>Vai primeiro para a dívida cuja parcela é <strong>maior em relação ao saldo</strong>: cada real pago libera mais parcela no mês.</dd>
+            <dt>Só mínimos</dt>
+            <dd>Paga só as parcelas e mínimos, sem extra. Serve de comparação.</dd>
+        </dl>
+        <p class="field-hint">Em todas, quando uma dívida acaba, a parcela dela passa a reforçar a próxima da fila. Não existe estratégia certa: a escolha é sua.</p>
+        <h3 class="cash-flow__subtitle">Premissas</h3>
+        <ul class="assumptions">
+            @foreach (var assumption in _plan.Assumptions)
+            {
+                <li>@assumption</li>
+            }
+        </ul>
+        <p class="field-hint">@DebtTexts.Disclaimer Motor @_plan.EngineVersion.</p>
+    </section>
+}
+
+@code {
+    private static readonly CultureInfo PtBr = CultureInfo.GetCultureInfo("pt-BR");
+
+    private DebtPlanView? _plan;
+    private string? _error;
+    private bool _noDebts;
+    private bool _busy;
+    private bool _chartLicensed;
+    private string _budget = string.Empty;
+    private string _extra = string.Empty;
+    private string _bonus = string.Empty;
+    private string _bonusMonth = string.Empty;
+
+    private DebtComparisonView Shown => _plan!.WithExtra ?? _plan.Base;
+
+    protected override async Task OnInitializedAsync()
+    {
+        _chartLicensed = !string.IsNullOrWhiteSpace(Configuration["SYNCFUSION_LICENSE_KEY"]);
+        await RunAsync(new GetDebtPlanQuery());
+        if (_plan is not null)
+        {
+            _budget = MoneyFormatter.ToInput(_plan.Base.MonthlyBudget);
+        }
+    }
+
+    private async Task SimulateAsync()
+    {
+        if (!MoneyFormatter.TryParse(_budget, out var budget) || budget <= 0m)
+        {
+            _error = "Informe o valor por mês para dívidas, no formato 1.500,00.";
+            return;
+        }
+
+        var extra = 0m;
+        if (!string.IsNullOrWhiteSpace(_extra) && (!MoneyFormatter.TryParse(_extra, out extra) || extra < 0m))
+        {
+            _error = "Extra por mês inválido.";
+            return;
+        }
+
+        decimal? bonus = null;
+        DateOnly? bonusMonth = null;
+        if (!string.IsNullOrWhiteSpace(_bonus))
+        {
+            if (!MoneyFormatter.TryParse(_bonus, out var value) || value <= 0m || !DateOnly.TryParseExact(_bonusMonth + "-01", "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var month))
+            {
+                _error = "Para simular o bônus, informe o valor e o mês.";
+                return;
+            }
+
+            bonus = value;
+            bonusMonth = month;
+        }
+
+        await RunAsync(new GetDebtPlanQuery(budget, extra, bonusMonth, bonus));
+    }
+
+    private async Task RunAsync(GetDebtPlanQuery query)
+    {
+        _busy = true;
+        var result = await GetPlan.Handle(query, CancellationToken.None);
+        _busy = false;
+        if (result.IsSuccess)
+        {
+            _plan = result.Value;
+            _error = null;
+            return;
+        }
+
+        _noDebts = result.Error == FinancialApp.Domain.Debts.DebtErrors.NoDebtsToPlan;
+        _error = _noDebts ? null : result.Error.Message;
+    }
+
+    private static DebtScenarioView Scenario(DebtComparisonView view, DebtStrategyKind kind) => view.Scenarios.Single(s => s.Strategy == kind);
+
+    private List<ChartPoint> Points(DebtScenarioView scenario) =>
+        [new ChartPoint(0, (double)_plan!.TotalBalance), .. scenario.TotalBalanceByMonth.Select((b, i) => new ChartPoint(i + 1, (double)b))];
+
+    private sealed record ChartPoint(int Month, double Balance);
+}

@@ -122,7 +122,16 @@ else
                 </dl>
                 @if (forecast.NextDeficitDate is { } deficitDate)
                 {
-                    <p class="status-message status-message--error" role="alert">Seu saldo poderá ficar negativo em @deficitDate.ToString("dd/MM") (<MoneyText Value="forecast.NextDeficitBalance ?? 0m" />).</p>
+                    <p class="status-message status-message--error" role="alert">
+                        @if (deficitDate == _view.Today)
+                        {
+                            <span>Seu saldo disponível já está negativo hoje (<MoneyText Value="forecast.NextDeficitBalance ?? 0m" />).</span>
+                        }
+                        else
+                        {
+                            <span>Seu saldo poderá ficar negativo em @deficitDate.ToString("dd/MM") (<MoneyText Value="forecast.NextDeficitBalance ?? 0m" />).</span>
+                        }
+                    </p>
                 }
                 <p class="field-hint">Receitas e despesas do mês inteiro (competência, com recorrências). O saldo segue as datas de pagamento: compras no cartão só saem na fatura. Projeção, não garantia. <a href="fluxo-de-caixa">ver fluxo de caixa</a></p>
             </section>
@@ -287,6 +296,7 @@ else
         ChecklistItem.AddCreditCard => ("cartoes", "Adicionar"),
         ChecklistItem.RegisterIncome => ("lancamentos?novo=receita", "Registrar"),
         ChecklistItem.RegisterExpenses => ("lancamentos?novo=despesa", "Lançar"),
+        ChecklistItem.InformDebts => ("dividas", "Informar"),
         _ => null,
     };
 
