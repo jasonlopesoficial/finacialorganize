@@ -1,65 +1,97 @@
 @inherits LayoutComponentBase
+@implements IDisposable
+@inject NavigationManager Navigation
 
 <a class="skip-link" href="#main-content">Pular para o conteúdo</a>
 
 @*
-    Menu sobreposto (Over) e deslocamento do conteúdo controlado por CSS próprio (.app-main--shifted, ≥ 1024px):
-    comportamento determinístico e independente do modo Push do componente. Largura casa com o CSS.
+    Shell próprio (CSS grid): menu lateral fixo a partir de 1024px; abaixo disso, gaveta sobreposta e barra
+    inferior com os atalhos mais usados. Sem JS: o estado da gaveta vive no circuito e fecha a cada navegação.
 *@
-<SfSidebar Width="240px"
-           Type="SidebarType.Over"
-           @bind-IsOpen="_sidebarOpen"
-           MediaQuery="(min-width: 1024px)"
-           class="app-sidebar">
-    <ChildContent>
-        <nav class="app-nav" aria-label="Navegação principal">
-            <div class="app-brand">FinancialApp</div>
-            <ul>
-                <li><NavLink href="" Match="NavLinkMatch.All">Início</NavLink></li>
-                <li><NavLink href="diagnostico">Diagnóstico</NavLink></li>
-                <li><NavLink href="lancamentos">Lançamentos</NavLink></li>
-                <li><NavLink href="contas">Contas</NavLink></li>
-                <li><NavLink href="cartoes">Cartões</NavLink></li>
-                <li><NavLink href="recorrencias">Recorrências</NavLink></li>
-                <li><NavLink href="fluxo-de-caixa">Fluxo de caixa</NavLink></li>
-                <li><NavLink href="dividas">Dívidas</NavLink></li>
-                <li><NavLink href="orcamento">Orçamento</NavLink></li>
-                <li><NavLink href="categorias">Categorias</NavLink></li>
-                <li><NavLink href="workspace/membros">Membros</NavLink></li>
-                <li><NavLink href="assinatura">Assinatura</NavLink></li>
-            </ul>
-        </nav>
-    </ChildContent>
-</SfSidebar>
+<div class="shell @(_navOpen ? "shell--nav-open" : null)">
+    <aside class="sidebar" id="app-sidebar" aria-label="Menu">
+        <div class="sidebar__brand">
+            <a href="inicio" class="brand">
+                <BrandMark />
+                <span class="brand__name">@BrandInfo.Name</span>
+            </a>
+            <button type="button" class="sidebar__close icon-button" @onclick="CloseNav" aria-label="Fechar menu">
+                <Icon Name="close" />
+            </button>
+        </div>
 
-@* O SfSidebar grava margem inline no elemento irmão; o contêiner externo absorve isso e o interno recebe o deslocamento. *@
-<div class="app-main-host">
-    <div class="app-main @(_sidebarOpen ? "app-main--shifted" : null)">
-        <header class="app-header">
-            <SfButton CssClass="e-flat app-menu-toggle" IconCss="e-icons e-menu" OnClick="ToggleSidebar"
-                      aria-label="Abrir ou fechar o menu" aria-expanded="@(_sidebarOpen ? "true" : "false")" />
+        <nav class="sidebar__nav" aria-label="Navegação principal">
+            @foreach (var group in Groups)
+            {
+                <p class="sidebar__group">@group.Title</p>
+                <ul>
+                    @foreach (var item in group.Items)
+                    {
+                        <li>
+                            <NavLink href="@item.Href" Match="@(item.Exact ? NavLinkMatch.All : NavLinkMatch.Prefix)" class="sidebar__link">
+                                <Icon Name="@item.Icon" />
+                                <span>@item.Label</span>
+                            </NavLink>
+                        </li>
+                    }
+                </ul>
+            }
+        </nav>
+
+        <AuthorizeView>
+            <Authorized>
+                <div class="sidebar__user">
+                    <a href="Account/Manage" class="sidebar__account" title="Minha conta">
+                        <span class="avatar" aria-hidden="true">@Initial(context.User.Identity?.Name)</span>
+                        <span class="sidebar__email">@context.User.Identity?.Name</span>
+                    </a>
+                    <form method="post" action="Account/Logout">
+                        <AntiforgeryToken />
+                        <button type="submit" class="icon-button icon-button--nav" aria-label="Sair" title="Sair">
+                            <Icon Name="logout" />
+                        </button>
+                    </form>
+                </div>
+            </Authorized>
+        </AuthorizeView>
+    </aside>
+
+    <div class="shell__backdrop" @onclick="CloseNav" aria-hidden="true"></div>
+
+    <div class="shell__main">
+        <header class="topbar">
+            <button type="button" class="icon-button topbar__menu" @onclick="ToggleNav"
+                    aria-label="Abrir menu" aria-controls="app-sidebar" aria-expanded="@(_navOpen ? "true" : "false")">
+                <Icon Name="menu" />
+            </button>
+            <a href="inicio" class="brand brand--compact topbar__brand" aria-label="@BrandInfo.Name, início"><BrandMark /></a>
             <WorkspaceSwitcher />
-            <AuthorizeView>
-                <Authorized>
-                    <div class="app-user">
-                        <NotificationCenter />
-                        <a class="app-user__name" href="Account/Manage">@context.User.Identity?.Name</a>
-                        <form method="post" action="Account/Logout">
-                            <AntiforgeryToken />
-                            <button type="submit" class="btn app-user__logout">Sair</button>
-                        </form>
-                    </div>
-                </Authorized>
-            </AuthorizeView>
+            <div class="topbar__actions">
+                <a href="lancamentos?novo=despesa" class="btn btn--primary btn--small topbar__new">
+                    <Icon Name="plus" Size="18" /><span>Lançamento</span>
+                </a>
+                <NotificationCenter />
+            </div>
         </header>
+
         <LegalConsentGate />
         <WorkspaceGate />
         <SubscriptionGate />
 
-        <main id="main-content" class="app-content" tabindex="-1">
+        <main id="main-content" class="content" tabindex="-1">
             @Body
         </main>
     </div>
+
+    <nav class="bottombar" aria-label="Atalhos">
+        <NavLink href="inicio" class="bottombar__link"><Icon Name="home" /><span>Início</span></NavLink>
+        <NavLink href="lancamentos" class="bottombar__link"><Icon Name="list" /><span>Lançamentos</span></NavLink>
+        <a href="lancamentos?novo=despesa" class="bottombar__add" aria-label="Novo lançamento"><Icon Name="plus" Size="24" /></a>
+        <NavLink href="fluxo-de-caixa" class="bottombar__link"><Icon Name="trend" /><span>Fluxo</span></NavLink>
+        <button type="button" class="bottombar__link" @onclick="ToggleNav" aria-controls="app-sidebar" aria-expanded="@(_navOpen ? "true" : "false")">
+            <Icon Name="menu" /><span>Menu</span>
+        </button>
+    </nav>
 </div>
 
 <div id="blazor-error-ui" role="alert" data-nosnippet>
@@ -69,7 +101,36 @@
 </div>
 
 @code {
-    private bool _sidebarOpen = true;
+    private static readonly NavGroup[] Groups =
+    [
+        new("Visão geral", [new("inicio", "Início", "home", true), new("diagnostico", "Diagnóstico", "compass")]),
+        new("Dia a dia", [new("lancamentos", "Lançamentos", "list"), new("contas", "Contas", "wallet"), new("cartoes", "Cartões", "card"), new("recorrencias", "Recorrências", "repeat")]),
+        new("Planejamento", [new("orcamento", "Orçamento", "pie"), new("fluxo-de-caixa", "Fluxo de caixa", "trend"), new("dividas", "Dívidas", "debt")]),
+        new("Configurações", [new("categorias", "Categorias", "tag"), new("workspace/membros", "Membros", "users"), new("assinatura", "Assinatura", "star")]),
+    ];
 
-    private void ToggleSidebar() => _sidebarOpen = !_sidebarOpen;
+    private bool _navOpen;
+
+    protected override void OnInitialized() => Navigation.LocationChanged += OnLocationChanged;
+
+    private void ToggleNav() => _navOpen = !_navOpen;
+
+    private void CloseNav() => _navOpen = false;
+
+    private void OnLocationChanged(object? sender, Microsoft.AspNetCore.Components.Routing.LocationChangedEventArgs e)
+    {
+        if (_navOpen)
+        {
+            _navOpen = false;
+            _ = InvokeAsync(StateHasChanged);
+        }
+    }
+
+    private static string Initial(string? name) => string.IsNullOrWhiteSpace(name) ? "?" : name.Trim()[..1].ToUpperInvariant();
+
+    public void Dispose() => Navigation.LocationChanged -= OnLocationChanged;
+
+    private sealed record NavItem(string Href, string Label, string Icon, bool Exact = false);
+
+    private sealed record NavGroup(string Title, NavItem[] Items);
 }

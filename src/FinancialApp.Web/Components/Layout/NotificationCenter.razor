@@ -13,9 +13,9 @@
     (docs/21 §7). O contador fica no rótulo acessível do botão, não só no número visual.
 *@
 <div class="notification-center">
-    <button class="btn notification-center__toggle" aria-expanded="@(_open ? "true" : "false")" aria-controls="notification-panel"
+    <button class="notification-center__toggle" aria-expanded="@(_open ? "true" : "false")" aria-controls="notification-panel"
             aria-label="@ToggleLabel" @onclick="ToggleAsync">
-        <span aria-hidden="true">🔔</span>
+        <Icon Name="bell" />
         @if (_overview?.UnreadCount > 0)
         {
             <span class="notification-center__badge" aria-hidden="true">@(_overview.UnreadCount > 9 ? "9+" : _overview.UnreadCount.ToString())</span>
