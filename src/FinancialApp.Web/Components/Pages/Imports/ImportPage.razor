@@ -1,0 +1,496 @@
+@page "/importar"
+@using System.Globalization
+@using FinancialApp.Application.Accounts
+@using FinancialApp.Application.Categories
+@using FinancialApp.Application.Common.Messaging
+@using FinancialApp.Application.Imports
+@using FinancialApp.Domain.Accounts
+@using FinancialApp.Domain.Common
+@using FinancialApp.Domain.Engines.Categorization
+@using FinancialApp.Domain.Engines.Imports
+@using FinancialApp.Domain.Imports
+@inject IQueryHandler<GetAccountsQuery, Result<AccountsOverview>> GetAccounts
+@inject IQueryHandler<GetCategoriesQuery, Result<CategoriesOverview>> GetCategories
+@inject IQueryHandler<GetImportsQuery, Result<IReadOnlyList<ImportSummary>>> GetImports
+@inject IQueryHandler<GetImportBatchQuery, Result<ImportBatchView>> GetBatch
+@inject IQueryHandler<GetCategorizationRulesQuery, Result<IReadOnlyList<CategorizationRuleView>>> GetRules
+@inject ICommandHandler<UploadStatementCommand, Result<Guid>> Upload
+@inject ICommandHandler<MapCsvColumnsCommand, Result> MapColumns
+@inject ICommandHandler<DecideImportRowCommand, Result> Decide
+@inject ICommandHandler<ConfirmImportCommand, Result<int>> Confirm
+@inject ICommandHandler<UndoImportCommand, Result<int>> Undo
+@inject ICommandHandler<CancelImportCommand, Result> Cancel
+@inject ICommandHandler<DeleteCategorizationRuleCommand, Result> DeleteRule
+@inject NavigationManager Navigation
+
+<PageTitle>Importar extrato · FinancialApp</PageTitle>
+
+<div class="row-between page-heading">
+    <PageHeader Title="Importar extrato" Subtitle="Traga os lançamentos do banco em OFX ou CSV, revise e confirme" />
+    @if (_batch is not null)
+    {
+        <a class="btn" href="importar">Nova importação</a>
+    }
+</div>
+
+@if (_message is not null)
+{
+    <div class="status-message @(_message.IsError ? "status-message--error" : "status-message--success")" role="@(_message.IsError ? "alert" : "status")">
+        <strong>@(_message.IsError ? "Atenção:" : "Pronto:")</strong> @_message.Text
+    </div>
+}
+
+@if (_batch is null)
+{
+    <section class="card" aria-labelledby="upload-title">
+        <h2 id="upload-title">Enviar arquivo</h2>
+        <p class="field-hint">Baixe o extrato no app ou site do banco, em OFX (recomendado) ou CSV. Até 5 MB e 5.000 lançamentos. Nada é gravado antes de você revisar e confirmar.</p>
+        <form class="debt-inputs" @onsubmit="UploadAsync" @onsubmit:preventDefault>
+            <div class="form-field">
+                <label for="imp-account">Conta</label>
+                <select id="imp-account" @bind="_accountId">
+                    @foreach (var account in _accounts)
+                    {
+                        <option value="@account.Id">@account.Name</option>
+                    }
+                </select>
+            </div>
+            <div class="form-field">
+                <label for="imp-file">Arquivo</label>
+                <InputFile id="imp-file" accept=".ofx,.csv,.txt" OnChange="OnFileAsync" />
+            </div>
+            <div class="form-field">
+                <button type="submit" class="btn btn--primary" disabled="@(_busy || _file is null || _accounts.Count == 0)">Ler arquivo</button>
+            </div>
+        </form>
+        @if (_accounts.Count == 0)
+        {
+            <p class="field-hint">Cadastre uma conta antes de importar. <a href="contas">Ir para Contas</a></p>
+        }
+    </section>
+
+    @if (_history.Count > 0)
+    {
+        <section class="card" aria-labelledby="history-title">
+            <h2 id="history-title">Importações recentes</h2>
+            <div class="table-scroll">
+                <table class="data-table data-table--stack">
+                    <thead>
+                        <tr><th scope="col">Arquivo</th><th scope="col">Conta</th><th scope="col">Quando</th><th scope="col">Situação</th><th scope="col"><span class="visually-hidden">Ações</span></th></tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var item in _history)
+                        {
+                            <tr>
+                                <td data-label="Arquivo">@item.FileName</td>
+                                <td data-label="Conta">@item.AccountName</td>
+                                <td data-label="Quando" class="nowrap">@DisplayTime.ToBrasilia(item.CreatedAt).ToString("dd/MM/yyyy HH:mm")</td>
+                                <td data-label="Situação"><span class="status-badge @StatusClass(item.Status)">@StatusText(item.Status, item.ImportedRows)</span></td>
+                                <td>
+                                    <span class="row-actions">
+                                        <a class="btn btn--small" href="@($"importar?lote={item.Id}")">Ver</a>
+                                        @if (item.CanUndo)
+                                        {
+                                            <button class="btn btn--small" disabled="@_busy" @onclick="() => UndoAsync(item.Id)">Desfazer</button>
+                                        }
+                                    </span>
+                                </td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        </section>
+    }
+
+    @if (_rules.Count > 0)
+    {
+        <section class="card" aria-labelledby="rules-title">
+            <h2 id="rules-title">Regras de categorização</h2>
+            <p class="field-hint">Criadas por você ao corrigir uma categoria na revisão. Valem para as próximas importações.</p>
+            <ul class="plain-list rule-list">
+                @foreach (var rule in _rules)
+                {
+                    <li class="row-between">
+                        <span><strong>@rule.Pattern</strong> → @rule.CategoryName <span class="field-hint">· @(rule.IsExpense ? "despesa" : "receita") · usada @rule.HitCount @(rule.HitCount == 1 ? "vez" : "vezes")</span></span>
+                        <button class="btn btn--small btn--danger" disabled="@_busy" @onclick="() => DeleteRuleAsync(rule)">Excluir</button>
+                    </li>
+                }
+            </ul>
+        </section>
+    }
+}
+else if (_batch.Status == ImportStatus.Mapping)
+{
+    <section class="card" aria-labelledby="map-title">
+        <h2 id="map-title">Quais colunas são quais?</h2>
+        <p class="field-hint">Arquivo <strong>@_batch.FileName</strong> para a conta <strong>@_batch.AccountName</strong>. Confira as primeiras linhas e indique as colunas.</p>
+        <div class="table-scroll">
+            <table class="data-table">
+                <thead><tr>@foreach (var header in _batch.Headers) { <th scope="col">@header</th> }</tr></thead>
+                <tbody>
+                    @foreach (var row in _batch.SampleCells)
+                    {
+                        <tr>@foreach (var cell in row) { <td>@cell</td> }</tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+        <form class="debt-inputs cash-flow__section" @onsubmit="MapAsync" @onsubmit:preventDefault>
+            <div class="form-field">
+                <label for="map-date">Data</label>
+                <select id="map-date" @bind="_mapDate">@ColumnOptions()</select>
+            </div>
+            <div class="form-field">
+                <label for="map-description">Descrição</label>
+                <select id="map-description" @bind="_mapDescription">@ColumnOptions()</select>
+            </div>
+            <div class="form-field">
+                <label for="map-amount">Valor</label>
+                <select id="map-amount" @bind="_mapAmount">@ColumnOptions()</select>
+            </div>
+            <label class="checkbox-field">
+                <input type="checkbox" @bind="_invertSign" />
+                As saídas aparecem como valores positivos
+            </label>
+            <div class="form-field">
+                <button type="submit" class="btn btn--primary" disabled="@_busy">Continuar</button>
+            </div>
+        </form>
+        <div class="row-actions"><button class="btn" disabled="@_busy" @onclick="CancelAsync">Cancelar importação</button></div>
+    </section>
+}
+else
+{
+    <section class="card totals" aria-label="Resumo da importação">
+        <div><span class="totals__label">Linhas no arquivo</span><strong class="totals__value">@_batch.Rows.Count</strong></div>
+        <div><span class="totals__label">@(_batch.Status == ImportStatus.Reviewing ? "Para importar" : "Importadas")</span><strong class="totals__value">@(_batch.Status == ImportStatus.Reviewing ? _batch.ToImport : _batch.ImportedRows)</strong></div>
+        <div><span class="totals__label">Possíveis duplicados</span><strong class="totals__value">@_batch.Duplicates</strong></div>
+        <div><span class="totals__label">Com problema</span><strong class="totals__value">@_batch.WithIssues</strong></div>
+        <p class="field-hint">@_batch.FileName · conta @_batch.AccountName</p>
+    </section>
+
+    @if (_batch.SameFileImportedBefore && _batch.Status == ImportStatus.Reviewing)
+    {
+        <div class="status-message status-message--error" role="alert"><strong>Este mesmo arquivo já foi importado nesta conta.</strong> Os lançamentos repetidos começam desmarcados.</div>
+    }
+
+    @if (_batch.Status == ImportStatus.Completed)
+    {
+        <div class="status-message status-message--success" role="status">
+            <strong>@_batch.ImportedRows lançamentos importados.</strong>
+            <a href="lancamentos">Ver lançamentos</a>
+            @if (_batch.CanUndo && _batch.UndoUntil is { } until)
+            {
+                <span>· Dá para desfazer até @DisplayTime.ToBrasilia(until).ToString("dd/MM/yyyy").</span>
+                <button class="btn btn--small" disabled="@_busy" @onclick="() => UndoAsync(_batch.Id)">Desfazer importação</button>
+            }
+        </div>
+    }
+    else if (_batch.Status is ImportStatus.Undone or ImportStatus.Canceled)
+    {
+        <div class="status-message status-message--success" role="status">@(_batch.Status == ImportStatus.Undone ? "Importação desfeita." : "Importação cancelada.")</div>
+    }
+
+    <section class="card table-scroll" aria-label="Revisão das linhas">
+        <table class="data-table data-table--stack import-table">
+            <thead>
+                <tr>
+                    <th scope="col"><span class="visually-hidden">Importar</span></th>
+                    <th scope="col">Data</th>
+                    <th scope="col">Descrição</th>
+                    <th scope="col" class="numeric">Valor</th>
+                    <th scope="col">Categoria</th>
+                    <th scope="col">Observações</th>
+                </tr>
+            </thead>
+            <tbody>
+                @foreach (var row in _batch.Rows)
+                {
+                    var editable = _batch.Status == ImportStatus.Reviewing;
+                    <tr @key="row.RowNumber" class="@(row.Decision == ImportDecision.Skip ? "is-archived" : null)">
+                        <td data-label="Importar">
+                            <input type="checkbox" aria-label="@($"Importar linha {row.RowNumber}")" checked="@(row.Decision == ImportDecision.Import)"
+                                   disabled="@(!editable || !row.IsValid)" @onchange="e => ToggleAsync(row, e.Value is true)" />
+                        </td>
+                        <td data-label="Data" class="nowrap">@(row.Date?.ToString("dd/MM/yyyy") ?? "—")</td>
+                        <td data-label="Descrição">@row.Description</td>
+                        <td data-label="Valor" class="numeric">
+                            @if (row.Amount is { } amount)
+                            {
+                                <MoneyText Value="amount" ShowTone="true" ShowPlusSign="@(amount > 0)" />
+                            }
+                            else
+                            {
+                                <span>—</span>
+                            }
+                        </td>
+                        <td data-label="Categoria">
+                            @if (row.Amount is { } a && a != 0m)
+                            {
+                                <select aria-label="@($"Categoria da linha {row.RowNumber}")" disabled="@(!editable)" value="@(row.CategoryId?.ToString() ?? string.Empty)"
+                                        @onchange="e => CategoryAsync(row, e.Value?.ToString())">
+                                    <option value="">Escolha…</option>
+                                    @foreach (var (id, label) in a < 0m ? _expenseOptions : _incomeOptions)
+                                    {
+                                        <option value="@id">@label</option>
+                                    }
+                                </select>
+                                <div class="import-suggestion">
+                                    <span class="status-badge @SourceClass(row.SuggestionSource)" title="@row.SuggestionReason">@SourceText(row.SuggestionSource)</span>
+                                    @if (editable && row.CategoryId is not null && row.CategoryId != row.SuggestedCategoryId && row.Merchant.Length >= 2)
+                                    {
+                                        <button class="btn-link" disabled="@_busy" @onclick="() => CreateRuleAsync(row)">Sempre usar para "@row.Merchant"</button>
+                                    }
+                                </div>
+                            }
+                        </td>
+                        <td data-label="Observações">
+                            @if (row.Duplicate != DuplicateKind.None)
+                            {
+                                <span class="status-badge status-badge--pending">@(row.Duplicate == DuplicateKind.SameExternalId ? "Já importado" : "Possível duplicado")</span>
+                            }
+                            @foreach (var issue in row.Issues)
+                            {
+                                <span class="status-badge status-badge--alert">@issue</span>
+                            }
+                        </td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </section>
+
+    @if (_batch.Status == ImportStatus.Reviewing)
+    {
+        <div class="row-actions">
+            <button class="btn btn--primary" disabled="@(_busy || _batch.ToImport == 0)" @onclick="ConfirmAsync">Importar @_batch.ToImport @(_batch.ToImport == 1 ? "lançamento" : "lançamentos")</button>
+            <button class="btn" disabled="@_busy" @onclick="CancelAsync">Cancelar importação</button>
+        </div>
+        <p class="field-hint">Os lançamentos entram como pagos, na data do extrato. Lançamentos anteriores ao saldo inicial da conta não alteram o saldo.</p>
+    }
+}
+
+@code {
+    private const long MaxBytes = ImportBatch.MaxFileBytes;
+
+    [SupplyParameterFromQuery(Name = "lote")]
+    public Guid? BatchId { get; set; }
+
+    private IReadOnlyList<AccountView> _accounts = [];
+    private IReadOnlyList<ImportSummary> _history = [];
+    private IReadOnlyList<CategorizationRuleView> _rules = [];
+    private List<(Guid Id, string Label)> _expenseOptions = [];
+    private List<(Guid Id, string Label)> _incomeOptions = [];
+    private ImportBatchView? _batch;
+    private StatusMessageContent? _message;
+    private bool _busy;
+    private string _accountId = string.Empty;
+    private byte[]? _file;
+    private string _fileName = string.Empty;
+    private int _mapDate;
+    private int _mapDescription = 1;
+    private int _mapAmount = 2;
+    private bool _invertSign;
+
+    protected override async Task OnInitializedAsync()
+    {
+        var accounts = await GetAccounts.Handle(new GetAccountsQuery(), CancellationToken.None);
+        _accounts = accounts.IsSuccess ? [.. accounts.Value.Accounts.Where(a => a.Status == AccountStatus.Active)] : [];
+        _accountId = (_accounts.FirstOrDefault(a => a.IncludeInTotal) ?? _accounts.FirstOrDefault())?.Id.ToString() ?? string.Empty;
+        var categories = await GetCategories.Handle(new GetCategoriesQuery(), CancellationToken.None);
+        if (categories.IsSuccess)
+        {
+            _expenseOptions = Flatten(categories.Value.Expenses);
+            _incomeOptions = Flatten(categories.Value.Incomes);
+        }
+    }
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (BatchId is { } id)
+        {
+            await LoadBatchAsync(id);
+        }
+        else
+        {
+            _batch = null;
+            await LoadListsAsync();
+        }
+    }
+
+    private async Task LoadListsAsync()
+    {
+        var history = await GetImports.Handle(new GetImportsQuery(), CancellationToken.None);
+        _history = history.IsSuccess ? history.Value : [];
+        var rules = await GetRules.Handle(new GetCategorizationRulesQuery(), CancellationToken.None);
+        _rules = rules.IsSuccess ? rules.Value : [];
+    }
+
+    private async Task LoadBatchAsync(Guid id)
+    {
+        var result = await GetBatch.Handle(new GetImportBatchQuery(id), CancellationToken.None);
+        if (result.IsFailure)
+        {
+            _message = StatusMessageContent.Error(result.Error.Message);
+            _batch = null;
+            return;
+        }
+
+        _batch = result.Value;
+        if (_batch.Status == ImportStatus.Mapping && _batch.SuggestedMapping is { } m)
+        {
+            (_mapDate, _mapDescription, _mapAmount, _invertSign) = (m.DateColumn, m.DescriptionColumn, m.AmountColumn, m.InvertSign);
+        }
+    }
+
+    private async Task OnFileAsync(InputFileChangeEventArgs e)
+    {
+        _message = null;
+        if (e.File.Size > MaxBytes)
+        {
+            _file = null;
+            _message = StatusMessageContent.Error("O arquivo passa de 5 MB.");
+            return;
+        }
+
+        await using var stream = e.File.OpenReadStream(MaxBytes);
+        using var memory = new MemoryStream();
+        await stream.CopyToAsync(memory);
+        _file = memory.ToArray();
+        _fileName = e.File.Name;
+    }
+
+    private async Task UploadAsync()
+    {
+        if (_file is null || !Guid.TryParse(_accountId, out var account))
+        {
+            return;
+        }
+
+        _busy = true;
+        var result = await Upload.Handle(new UploadStatementCommand(account, _fileName, _file), CancellationToken.None);
+        _busy = false;
+        if (result.IsFailure)
+        {
+            _message = StatusMessageContent.Error(ErrorText(result.Error));
+            return;
+        }
+
+        _message = null;
+        Navigation.NavigateTo($"importar?lote={result.Value}");
+    }
+
+    private async Task MapAsync()
+    {
+        await RunAsync(MapColumns.Handle(new MapCsvColumnsCommand(_batch!.Id, new CsvMapping(_mapDate, _mapDescription, _mapAmount, _invertSign)), CancellationToken.None), null);
+    }
+
+    private Task ToggleAsync(ImportRowView row, bool selected) =>
+        RunAsync(Decide.Handle(new DecideImportRowCommand(_batch!.Id, row.RowNumber, selected ? ImportDecision.Import : ImportDecision.Skip, row.CategoryId), CancellationToken.None), null);
+
+    private Task CategoryAsync(ImportRowView row, string? value) =>
+        RunAsync(Decide.Handle(new DecideImportRowCommand(_batch!.Id, row.RowNumber, row.Decision, Guid.TryParse(value, out var id) ? id : null), CancellationToken.None), null);
+
+    private Task CreateRuleAsync(ImportRowView row) =>
+        RunAsync(Decide.Handle(new DecideImportRowCommand(_batch!.Id, row.RowNumber, row.Decision, row.CategoryId, CreateRule: true), CancellationToken.None), $"Regra criada: \"{row.Merchant}\" vai sempre para esta categoria.");
+
+    private async Task ConfirmAsync()
+    {
+        _busy = true;
+        var result = await Confirm.Handle(new ConfirmImportCommand(_batch!.Id), CancellationToken.None);
+        _busy = false;
+        // Sucesso aparece no quadro do lote (com o "desfazer"); aqui só o erro.
+        _message = result.IsSuccess ? null : StatusMessageContent.Error(ErrorText(result.Error));
+        await LoadBatchAsync(_batch.Id);
+    }
+
+    private async Task UndoAsync(Guid id)
+    {
+        _busy = true;
+        var result = await Undo.Handle(new UndoImportCommand(id), CancellationToken.None);
+        _busy = false;
+        _message = result.IsSuccess
+            ? StatusMessageContent.Success($"Importação desfeita: {result.Value} lançamentos removidos. Os que você alterou depois foram mantidos.")
+            : StatusMessageContent.Error(result.Error.Message);
+        if (_batch is not null)
+        {
+            await LoadBatchAsync(_batch.Id);
+        }
+        else
+        {
+            await LoadListsAsync();
+        }
+    }
+
+    private async Task CancelAsync()
+    {
+        await RunAsync(Cancel.Handle(new CancelImportCommand(_batch!.Id), CancellationToken.None), "Importação cancelada. Nada foi gravado.");
+    }
+
+    private async Task DeleteRuleAsync(CategorizationRuleView rule)
+    {
+        _busy = true;
+        var result = await DeleteRule.Handle(new DeleteCategorizationRuleCommand(rule.Id), CancellationToken.None);
+        _busy = false;
+        _message = result.IsSuccess ? StatusMessageContent.Success($"Regra \"{rule.Pattern}\" excluída.") : StatusMessageContent.Error(result.Error.Message);
+        await LoadListsAsync();
+    }
+
+    private async Task RunAsync(Task<Result> action, string? success)
+    {
+        _busy = true;
+        var result = await action;
+        _busy = false;
+        _message = result.IsFailure ? StatusMessageContent.Error(ErrorText(result.Error)) : success is null ? null : StatusMessageContent.Success(success);
+        await LoadBatchAsync(_batch!.Id);
+    }
+
+    private RenderFragment ColumnOptions() => builder =>
+    {
+        for (var i = 0; i < _batch!.Headers.Count; i++)
+        {
+            builder.OpenElement(0, "option");
+            builder.AddAttribute(1, "value", i);
+            builder.AddContent(2, _batch.Headers[i]);
+            builder.CloseElement();
+        }
+    };
+
+    private static List<(Guid, string)> Flatten(IReadOnlyList<CategoryNode> roots) =>
+        [.. roots.Where(r => !r.Archived).SelectMany(r => new[] { (r.Id, $"{r.Name} (geral)") }.Concat(r.Children.Where(c => !c.Archived).Select(c => (c.Id, $"{r.Name} › {c.Name}"))))];
+
+    private static string ErrorText(Error error) =>
+        error is ValidationError validation ? string.Join(" ", validation.Errors.Select(e => e.Message)) : error.Message;
+
+    private static string SourceText(CategorySuggestionSource source) => source switch
+    {
+        CategorySuggestionSource.Rule => "Sua regra",
+        CategorySuggestionSource.History => "Pelo histórico",
+        CategorySuggestionSource.Dictionary => "Comerciante conhecido",
+        _ => "Sem sugestão",
+    };
+
+    private static string SourceClass(CategorySuggestionSource source) => source switch
+    {
+        CategorySuggestionSource.Rule or CategorySuggestionSource.History => "status-badge--ok",
+        CategorySuggestionSource.Dictionary => "status-badge--pending",
+        _ => "status-badge--muted",
+    };
+
+    private static string StatusText(ImportStatus status, int imported) => status switch
+    {
+        ImportStatus.Completed => $"{imported} importados",
+        ImportStatus.Undone => "Desfeita",
+        ImportStatus.Mapping => "Aguardando colunas",
+        ImportStatus.Reviewing => "Em revisão",
+        _ => "Cancelada",
+    };
+
+    private static string StatusClass(ImportStatus status) => status switch
+    {
+        ImportStatus.Completed => "status-badge--ok",
+        ImportStatus.Reviewing or ImportStatus.Mapping => "status-badge--pending",
+        _ => "status-badge--muted",
+    };
+}

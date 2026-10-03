@@ -24,7 +24,7 @@
 
 ## ▶ Próxima tarefa recomendada
 
-**Fases 0 a F3 concluídas (2026-10-02)**, exceto T-057/T-058 (BLOCKED por D1). Fases F4 a F13 e redesenho visual (F13.5) entregues; marco MVP-α aguardando revisão jurídica e convite a testadores (T-098, ver `docs/MVP-ALPHA-REVIEW.md`). Próxima: **Fase F14 — Importação OFX/CSV**.
+**Fases 0 a F3 concluídas (2026-10-02)**, exceto T-057/T-058 (BLOCKED por D1). Fases F4 a F14 e redesenho visual (F13.5) entregues; marco MVP-α aguardando revisão jurídica e convite a testadores (T-098, ver `docs/MVP-ALPHA-REVIEW.md`). Próxima: **Fase F15 — Hardening e lançamento MVP-β**.
 
 ## Decisões que bloqueiam tarefas (ver `docs/ANALYSIS.md`)
 
@@ -224,11 +224,11 @@
 
 | ID | Phase | Task | Status | Dependencies | Files | Tests | Notes |
 |---|---|---|---|---|---|---|---|
-| T-115 | F14 | Parsers OFX e CSV (encoding, delimitador, decimal pt-BR) com limites de tamanho | TODO | T-071 | `Infrastructure/Imports/Parsers/*` | Unit com arquivos de exemplo anonimizados | Avaliar biblioteca OFX × parser próprio |
-| T-116 | F14 | `ImportBatch` + fluxo upload → preview → confirmação → desfazer | TODO | T-115 | `Domain/Imports/*`, `Application/Imports/*` | Integração | FIN-097, FIN-098 |
-| T-117 | F14 | Detecção de duplicados (FITID + heurística) | TODO | T-116 | `Domain/Engines/Imports/DuplicateDetector.cs` | Unit | FIN-099 |
-| T-118 | F14 | `TransactionCategorizationEngine` (normalização de comerciante, regras, histórico) + regras a partir de correções | TODO | T-116 | `Domain/Engines/Categorization/*`, `Application/Categorization/*` | Unit + integração | FIN-100 |
-| T-119 | F14 | UI de importação (`SfUploader`, `SfGrid` de revisão) | TODO | T-117, T-118 | `Web/Components/Pages/Imports/*` | Playwright | — |
+| T-115 | F14 | Parsers OFX e CSV (encoding, delimitador, decimal pt-BR) com limites de tamanho | DONE | T-071 | `Infrastructure/Imports/StatementReader.cs`, `Application/Imports/StatementReading.cs` | Unit com arquivos de exemplo fictícios | 2026-10-03 · Parser próprio, sem biblioteca: OFX 1.x (SGML, CHARSET 1252) e 2.x (XML); CSV com UTF-8 ou Windows-1252, delimitador `;`/`,`/tabulação, aspas, cabeçalho opcional e sugestão de colunas. Valores pt-BR ("1.234,56", "(45,90)", "45,90 D") e datas comuns. Variações reais de bancos: NEEDS VALIDATION |
+| T-116 | F14 | `ImportBatch` + fluxo upload → preview → confirmação → desfazer | DONE | T-115 | `Domain/Imports/*`, `Application/Imports/*` | Integração | 2026-10-03 · `ImportBatch`/`ImportRow` (arquivo não é guardado; células do CSV só até o mapeamento), limites de 5 MB e 5.000 linhas, aviso de arquivo idêntico (SHA-256), lançamentos pagos com `source = Import`, `import_batch_id` e `external_id`; desfazer em 7 dias mantém os editados depois. API com arquivo em Base64 num JSON (não multipart, por CSRF). **Escopo:** extratos de conta; fatura de cartão em OFX fica para a V1. FIN-097, FIN-098 |
+| T-117 | F14 | Detecção de duplicados (FITID + heurística) | DONE | T-116 | `Domain/Engines/Imports/DuplicateDetector.cs` | Unit | 2026-10-03 · FITID igual (no banco ou repetido no arquivo) e heurística conta + valor + data ±2 dias + comerciante semelhante; duplicados começam desmarcados. Índice de `external_id` não é único (a decisão final é da pessoa). FIN-099 |
+| T-118 | F14 | `TransactionCategorizationEngine` (normalização de comerciante, regras, histórico) + regras a partir de correções | DONE | T-116 | `Domain/Engines/Categorization/*`, `Application/Imports/*` | Unit + integração | 2026-10-03 · `MerchantNormalizer` 1.0, `CategorizationEngine` (regras do workspace → histórico ≥ 2 e ≥ 80% → dicionário curado em `MerchantDictionary` → nada), regra criada só quando a pessoa pede ("Sempre usar para…") e aplicada às demais linhas do lote. Dicionário: NEEDS VALIDATION. FIN-100 |
+| T-119 | F14 | UI de importação (`SfUploader`, `SfGrid` de revisão) | DONE | T-117, T-118 | `Web/Components/Pages/Imports/*` | Playwright | 2026-10-03 · `/importar`: envio, mapeamento de colunas, revisão com categoria e origem da sugestão, duplicados e problemas, confirmar, desfazer, histórico e regras. **Desvio:** `InputFile` e tabela própria em vez de `SfUploader`/`SfGrid` (mesmo padrão das demais telas). Validado no contêiner |
 
 ## Phase F15 — Hardening e lançamento MVP-β (EPIC-020, EPIC-021, EPIC-003)
 

@@ -848,3 +848,29 @@ section.empty-state h2 {
     padding-bottom: var(--space-2);
   }
 }
+
+/* Importação */
+.import-table select {
+  min-width: 13rem;
+  max-width: 100%;
+}
+
+.import-suggestion {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  margin-top: var(--space-1);
+}
+
+.import-suggestion .btn-link {
+  font-size: var(--font-size-xs);
+}
+
+.import-table td .status-badge + .status-badge {
+  margin-left: var(--space-1);
+}
+
+.rule-list li:last-child {
+  border-bottom: 0;
+}
