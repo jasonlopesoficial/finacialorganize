@@ -1,0 +1,603 @@
+@page "/comecar"
+@using FinancialApp.Application.Accounts
+@using FinancialApp.Application.Common.Messaging
+@using FinancialApp.Application.CreditCards
+@using FinancialApp.Application.Dashboard
+@using FinancialApp.Application.Debts
+@using FinancialApp.Application.Onboarding
+@using FinancialApp.Domain.Accounts
+@using FinancialApp.Domain.Common
+@using FinancialApp.Domain.CreditCards
+@using FinancialApp.Domain.Debts
+@using FinancialApp.Domain.Onboarding
+@using FinancialApp.Web.Components.Pages.Accounts
+@using FinancialApp.Web.Components.Pages.CreditCards
+@using FinancialApp.Web.Components.Pages.Debts
+@inject IQueryHandler<GetOnboardingQuery, Result<OnboardingView>> GetOnboarding
+@inject IQueryHandler<GetAccountsQuery, Result<AccountsOverview>> GetAccounts
+@inject IQueryHandler<GetCreditCardsQuery, Result<CreditCardsOverview>> GetCards
+@inject IQueryHandler<GetDebtsQuery, Result<DebtsOverview>> GetDebts
+@inject ICommandHandler<CreateAccountCommand, Result<Guid>> CreateAccount
+@inject ICommandHandler<CreateCreditCardCommand, Result<Guid>> CreateCard
+@inject ICommandHandler<CreateDebtCommand, Result<Guid>> CreateDebt
+@inject ICommandHandler<SkipChecklistItemCommand, Result> SkipChecklist
+@inject ICommandHandler<SaveIncomeStepCommand, Result> SaveIncome
+@inject ICommandHandler<SaveExpensesStepCommand, Result> SaveExpenses
+@inject ICommandHandler<SaveCardsStepCommand, Result> SaveCards
+@inject ICommandHandler<SaveReserveStepCommand, Result> SaveReserve
+@inject ICommandHandler<AdvanceOnboardingCommand, Result> Advance
+@inject ICommandHandler<GoToOnboardingStepCommand, Result> GoTo
+@inject ICommandHandler<FinishOnboardingCommand, Result<DiagnosisView>> Finish
+@inject NavigationManager Navigation
+
+<PageTitle>Perfil financeiro · FinancialApp</PageTitle>
+
+<div class="row-between page-heading">
+    <PageHeader Title="Seu perfil financeiro" Subtitle="Algumas perguntas para o app já começar com a sua realidade. Pode pular e voltar depois." />
+</div>
+
+@if (_error is not null)
+{
+    <div class="status-message status-message--error" role="alert"><strong>Atenção:</strong> @_error</div>
+}
+
+@if (_view is null)
+{
+    <LoadingSkeleton Label="Carregando…" />
+}
+else if (!_view.CanManage)
+{
+    <EmptyState Title="Só quem administra o espaço responde o perfil" Description="Peça a quem é dono ou administrador deste espaço para preencher o perfil financeiro. Você pode ver o diagnóstico depois.">
+        <Action><a class="btn" href="diagnostico">Ver diagnóstico</a></Action>
+    </EmptyState>
+}
+else
+{
+    <nav aria-label="Etapas" class="wizard-steps">
+        <ol>
+            @foreach (var step in Enum.GetValues<OnboardingStep>())
+            {
+                <li class="@(step == _step ? "is-current" : null) @(_view.CompletedSteps.Contains(step) ? "is-done" : null)">
+                    <button type="button" class="wizard-steps__button" aria-current="@(step == _step ? "step" : null)" @onclick="() => GoToAsync(step)">
+                        <span aria-hidden="true">@(_view.CompletedSteps.Contains(step) ? "✓" : ((int)step).ToString())</span>
+                        @StepName(step)
+                    </button>
+                </li>
+            }
+        </ol>
+    </nav>
+
+    <section class="card cash-flow__section" aria-labelledby="step-title">
+        <h2 id="step-title">@StepName(_step)</h2>
+
+        @switch (_step)
+        {
+            case OnboardingStep.Accounts:
+                <p>Onde seu dinheiro está hoje? Cadastre conta corrente, poupança ou carteira com o saldo de hoje.</p>
+                @if (_accounts.Count > 0)
+                {
+                    <ul class="plain-list">
+                        @foreach (var account in _accounts)
+                        {
+                            <li>✓ @account.Name · <MoneyText Value="account.CurrentBalance" /></li>
+                        }
+                    </ul>
+                }
+                <form class="debt-inputs" @onsubmit="AddAccountAsync" @onsubmit:preventDefault>
+                    <div class="form-field">
+                        <label for="acc-name">Nome</label>
+                        <input id="acc-name" @bind="_accountName" maxlength="60" placeholder="Ex.: Nubank" />
+                    </div>
+                    <div class="form-field">
+                        <label for="acc-type">Tipo</label>
+                        <select id="acc-type" @bind="_accountType">
+                            @foreach (var type in AccountTexts.Types)
+                            {
+                                <option value="@type">@AccountTexts.TypeName(type)</option>
+                            }
+                        </select>
+                    </div>
+                    <div class="form-field">
+                        <label for="acc-balance">Saldo hoje</label>
+                        <input id="acc-balance" @bind="_accountBalance" inputmode="decimal" placeholder="0,00" />
+                    </div>
+                    <div class="form-field"><button type="submit" class="btn" disabled="@_busy">Adicionar conta</button></div>
+                </form>
+                <div class="row-actions cash-flow__section">
+                    <button class="btn btn--primary" disabled="@(_busy || _accounts.Count == 0)" @onclick="() => AdvanceAsync(OnboardingStep.Accounts)">Continuar</button>
+                    @if (_accounts.Count == 0)
+                    {
+                        <span class="field-hint">Cadastre ao menos uma conta: é nela que a renda vai cair.</span>
+                    }
+                </div>
+                break;
+
+            case OnboardingStep.Income:
+                <p>Quanto você recebe por mês, já descontados impostos? Criamos a recorrência "Salário" com esse valor.</p>
+                <form class="form-stack" @onsubmit="SaveIncomeAsync" @onsubmit:preventDefault>
+                    <div class="form-grid">
+                        <div class="form-field">
+                            <label for="inc-amount">Renda líquida mensal</label>
+                            <input id="inc-amount" @bind="_income" inputmode="decimal" placeholder="0,00" />
+                        </div>
+                        <div class="form-field">
+                            <label for="inc-type">Como é a renda</label>
+                            <select id="inc-type" @bind="_incomeType">
+                                <option value="@IncomeType.Fixed">Fixa (salário, aposentadoria)</option>
+                                <option value="@IncomeType.Variable">Variável (autônomo, comissão)</option>
+                                <option value="@IncomeType.Mixed">Mista</option>
+                            </select>
+                        </div>
+                    </div>
+                    <div class="form-grid">
+                        <div class="form-field">
+                            <label for="inc-day">Dia em que costuma receber</label>
+                            <input id="inc-day" type="number" min="1" max="31" @bind="_incomeDay" />
+                        </div>
+                        <div class="form-field">
+                            <label for="inc-account">Cai em qual conta</label>
+                            <select id="inc-account" @bind="_incomeAccount">
+                                @foreach (var account in _accounts)
+                                {
+                                    <option value="@account.Id">@account.Name</option>
+                                }
+                            </select>
+                        </div>
+                    </div>
+                    <p class="field-hint">Renda variável ou mista entra como valor estimado: use uma média dos últimos meses.</p>
+                    <div class="row-actions"><button type="submit" class="btn btn--primary" disabled="@(_busy || _accounts.Count == 0)">Salvar e continuar</button></div>
+                </form>
+                break;
+
+            case OnboardingStep.Expenses:
+                <p>Quanto você gasta por mês com o essencial? Some moradia (aluguel, condomínio, luz, água, gás, internet), alimentação básica, saúde, transporte e educação.</p>
+                <form class="form-stack" @onsubmit="SaveExpensesAsync" @onsubmit:preventDefault>
+                    <div class="form-grid">
+                        <div class="form-field">
+                            <label for="exp-total">Despesas essenciais por mês</label>
+                            <input id="exp-total" @bind="_essentials" inputmode="decimal" placeholder="0,00" />
+                        </div>
+                        <div class="form-field">
+                            <label for="exp-dependents">Pessoas que dependem da sua renda</label>
+                            <input id="exp-dependents" type="number" min="0" max="30" @bind="_dependents" />
+                        </div>
+                    </div>
+                    <p class="field-hint">Uma estimativa basta. Parcelas de dívidas e a fatura do cartão entram nas próximas etapas.</p>
+                    <div class="row-actions"><button type="submit" class="btn btn--primary" disabled="@_busy">Salvar e continuar</button></div>
+                </form>
+                break;
+
+            case OnboardingStep.Cards:
+                <p>Usa cartão de crédito? Cadastre cada um com limite e os dias de fechamento e vencimento.</p>
+                @if (_cards.Count > 0)
+                {
+                    <ul class="plain-list">
+                        @foreach (var card in _cards)
+                        {
+                            <li>✓ @card.Name · limite <MoneyText Value="card.CreditLimit" /></li>
+                        }
+                    </ul>
+                }
+                <form class="debt-inputs" @onsubmit="AddCardAsync" @onsubmit:preventDefault>
+                    <div class="form-field">
+                        <label for="card-name">Apelido</label>
+                        <input id="card-name" @bind="_cardName" maxlength="60" placeholder="Ex.: Visa Itaú" />
+                    </div>
+                    <div class="form-field">
+                        <label for="card-brand">Bandeira</label>
+                        <select id="card-brand" @bind="_cardBrand">
+                            @foreach (var brand in Enum.GetValues<CardBrand>())
+                            {
+                                <option value="@brand">@CardTexts.BrandName(brand)</option>
+                            }
+                        </select>
+                    </div>
+                    <div class="form-field">
+                        <label for="card-limit">Limite</label>
+                        <input id="card-limit" @bind="_cardLimit" inputmode="decimal" placeholder="0,00" />
+                    </div>
+                    <div class="form-field">
+                        <label for="card-closing">Fecha dia</label>
+                        <input id="card-closing" type="number" min="1" max="31" @bind="_cardClosing" />
+                    </div>
+                    <div class="form-field">
+                        <label for="card-due">Vence dia</label>
+                        <input id="card-due" type="number" min="1" max="31" @bind="_cardDue" />
+                    </div>
+                    <div class="form-field"><button type="submit" class="btn" disabled="@_busy">Adicionar cartão</button></div>
+                </form>
+                <p class="field-hint">Nunca digite o número do cartão: só um apelido.</p>
+                <div class="form-field cash-flow__section">
+                    <label for="card-bill">Quanto costuma vir de fatura por mês, somando os cartões?</label>
+                    <input id="card-bill" @bind="_cardBill" inputmode="decimal" placeholder="0,00" />
+                </div>
+                <div class="row-actions">
+                    <button class="btn btn--primary" disabled="@_busy" @onclick="SaveCardsAsync">Continuar</button>
+                    @if (_cards.Count == 0)
+                    {
+                        <button class="btn" disabled="@_busy" @onclick="NoCardsAsync">Não uso cartão</button>
+                    }
+                </div>
+                break;
+
+            case OnboardingStep.Debts:
+                <p>Tem empréstimo, financiamento, cheque especial, cartão parcelado ou dívida com alguém? Cadastre aqui para ver o tamanho real e planejar a saída.</p>
+                @if (_debts.Count > 0)
+                {
+                    <ul class="plain-list">
+                        @foreach (var debt in _debts)
+                        {
+                            <li>✓ @debt.Creditor · <MoneyText Value="debt.CurrentBalance" /></li>
+                        }
+                    </ul>
+                }
+                <form class="debt-inputs" @onsubmit="AddDebtAsync" @onsubmit:preventDefault>
+                    <div class="form-field">
+                        <label for="debt-creditor">Credor</label>
+                        <input id="debt-creditor" @bind="_debtCreditor" maxlength="100" placeholder="Ex.: Banco X" />
+                    </div>
+                    <div class="form-field">
+                        <label for="debt-type">Tipo</label>
+                        <select id="debt-type" @bind="_debtType">
+                            @foreach (var type in DebtTexts.Types)
+                            {
+                                <option value="@type">@DebtTexts.ShortTypeName(type)</option>
+                            }
+                        </select>
+                    </div>
+                    <div class="form-field">
+                        <label for="debt-balance">Quanto falta pagar</label>
+                        <input id="debt-balance" @bind="_debtBalance" inputmode="decimal" placeholder="0,00" />
+                    </div>
+                    <div class="form-field">
+                        <label for="debt-rate">Juros ao mês (%)</label>
+                        <input id="debt-rate" @bind="_debtRate" inputmode="decimal" placeholder="Se souber" />
+                    </div>
+                    <div class="form-field">
+                        <label for="debt-installment">Parcela ou mínimo</label>
+                        <input id="debt-installment" @bind="_debtInstallment" inputmode="decimal" placeholder="0,00" />
+                    </div>
+                    <div class="form-field">
+                        <label for="debt-due">Vence dia</label>
+                        <input id="debt-due" type="number" min="1" max="31" @bind="_debtDue" />
+                    </div>
+                    <div class="form-field"><button type="submit" class="btn" disabled="@_busy">Adicionar dívida</button></div>
+                </form>
+                <p class="field-hint">Mais detalhes (CET, parcelas restantes, sistema de amortização) podem ser completados depois em Dívidas.</p>
+                <div class="row-actions cash-flow__section">
+                    <button class="btn btn--primary" disabled="@_busy" @onclick="() => AdvanceAsync(OnboardingStep.Debts)">Continuar</button>
+                    @if (_debts.Count == 0)
+                    {
+                        <button class="btn" disabled="@_busy" @onclick="NoDebtsAsync">Não tenho dívidas</button>
+                    }
+                </div>
+                break;
+
+            default:
+                <p>Por último: quanto você tem guardado para imprevistos e o que quer conquistar.</p>
+                <form class="form-stack" @onsubmit="FinishAsync" @onsubmit:preventDefault>
+                    <div class="form-field">
+                        <label for="reserve">Reserva para emergências</label>
+                        <input id="reserve" @bind="_reserve" inputmode="decimal" placeholder="0,00" />
+                        <span class="field-hint">Dinheiro separado e fácil de usar. Se não tiver, deixe 0.</span>
+                    </div>
+                    <fieldset class="form-field">
+                        <legend>Objetivos</legend>
+                        @foreach (var (code, label) in Goals)
+                        {
+                            <label class="checkbox-field">
+                                <input type="checkbox" checked="@_goals.Contains(code)" @onchange="e => ToggleGoal(code, e.Value is true)" />
+                                @label
+                            </label>
+                        }
+                    </fieldset>
+                    <div class="row-actions"><button type="submit" class="btn btn--primary" disabled="@_busy">Ver meu diagnóstico</button></div>
+                </form>
+                break;
+        }
+    </section>
+}
+
+@code {
+    private static readonly (string Code, string Label)[] Goals =
+    [
+        ("debts", "Sair das dívidas"),
+        ("reserve", "Montar uma reserva"),
+        ("organize", "Organizar os gastos"),
+        ("home", "Comprar ou reformar a casa"),
+        ("retirement", "Aposentadoria"),
+        ("travel", "Viajar"),
+        ("education", "Estudos"),
+    ];
+
+    private OnboardingView? _view;
+    private OnboardingStep _step;
+    private IReadOnlyList<AccountView> _accounts = [];
+    private IReadOnlyList<CreditCardView> _cards = [];
+    private IReadOnlyList<DebtView> _debts = [];
+    private string? _error;
+    private bool _busy;
+
+    private string _accountName = string.Empty;
+    private AccountType _accountType = AccountType.Checking;
+    private string _accountBalance = string.Empty;
+    private string _income = string.Empty;
+    private IncomeType _incomeType = IncomeType.Fixed;
+    private int _incomeDay = 5;
+    private string _incomeAccount = string.Empty;
+    private string _essentials = string.Empty;
+    private int? _dependents;
+    private string _cardName = string.Empty;
+    private CardBrand _cardBrand = CardBrand.Visa;
+    private string _cardLimit = string.Empty;
+    private int _cardClosing = 1;
+    private int _cardDue = 10;
+    private string _cardBill = string.Empty;
+    private string _debtCreditor = string.Empty;
+    private DebtType _debtType = DebtType.PersonalLoan;
+    private string _debtBalance = string.Empty;
+    private string _debtRate = string.Empty;
+    private string _debtInstallment = string.Empty;
+    private int? _debtDue;
+    private string _reserve = string.Empty;
+    private HashSet<string> _goals = [];
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadAsync();
+        if (_view is null)
+        {
+            return;
+        }
+
+        _step = _view.CurrentStep;
+        _income = _view.DeclaredMonthlyIncome is { } income ? MoneyFormatter.ToInput(income) : string.Empty;
+        _incomeType = _view.IncomeType ?? IncomeType.Fixed;
+        _incomeDay = _view.UsualIncomeDay ?? 5;
+        _incomeAccount = (_view.IncomeAccountId ?? DefaultAccount())?.ToString() ?? string.Empty;
+        _essentials = _view.DeclaredEssentialExpenses is { } essentials ? MoneyFormatter.ToInput(essentials) : string.Empty;
+        _dependents = _view.DependentsCount;
+        _cardBill = _view.DeclaredCardMonthlyBill is { } bill ? MoneyFormatter.ToInput(bill) : string.Empty;
+        _reserve = _view.DeclaredEmergencyFund is { } reserve ? MoneyFormatter.ToInput(reserve) : string.Empty;
+        _goals = [.. _view.Goals];
+    }
+
+    private async Task LoadAsync()
+    {
+        var view = await GetOnboarding.Handle(new GetOnboardingQuery(), CancellationToken.None);
+        if (view.IsFailure)
+        {
+            _error = view.Error.Message;
+            return;
+        }
+
+        _view = view.Value;
+        var accounts = await GetAccounts.Handle(new GetAccountsQuery(), CancellationToken.None);
+        _accounts = accounts.IsSuccess ? [.. accounts.Value.Accounts.Where(a => a.Status == AccountStatus.Active)] : [];
+        var cards = await GetCards.Handle(new GetCreditCardsQuery(), CancellationToken.None);
+        _cards = cards.IsSuccess ? cards.Value.Cards : [];
+        var debts = await GetDebts.Handle(new GetDebtsQuery(), CancellationToken.None);
+        _debts = debts.IsSuccess ? debts.Value.Active : [];
+        if (string.IsNullOrEmpty(_incomeAccount) && _accounts.Count > 0)
+        {
+            _incomeAccount = DefaultAccount()?.ToString() ?? string.Empty;
+        }
+    }
+
+    /// <summary>Conta sugerida para a renda: a primeira do disponível (investimentos ficam de fora).</summary>
+    private Guid? DefaultAccount() => (_accounts.FirstOrDefault(a => a.IncludeInTotal) ?? _accounts.FirstOrDefault())?.Id;
+
+    private async Task<bool> RunAsync(Func<Task<Result>> action)
+    {
+        _busy = true;
+        var result = await action();
+        _busy = false;
+        _error = result.IsFailure ? (result.Error is ValidationError v ? string.Join(" ", v.Errors.Select(e => e.Message)) : result.Error.Message) : null;
+        return result.IsSuccess;
+    }
+
+    private async Task MoveOnAsync()
+    {
+        await LoadAsync();
+        _step = _view!.CurrentStep;
+    }
+
+    private async Task GoToAsync(OnboardingStep step)
+    {
+        if (await RunAsync(async () => await GoTo.Handle(new GoToOnboardingStepCommand(step), CancellationToken.None)))
+        {
+            _step = step;
+        }
+    }
+
+    private async Task AdvanceAsync(OnboardingStep step)
+    {
+        if (await RunAsync(async () => await Advance.Handle(new AdvanceOnboardingCommand(step), CancellationToken.None)))
+        {
+            await MoveOnAsync();
+        }
+    }
+
+    private async Task AddAccountAsync()
+    {
+        if (!MoneyFormatter.TryParse(string.IsNullOrWhiteSpace(_accountBalance) ? "0" : _accountBalance, out var balance))
+        {
+            _error = "Saldo inválido. Use o formato 1.234,56.";
+            return;
+        }
+
+        if (await RunAsync(async () => await CreateAccount.Handle(new CreateAccountCommand(_accountName, _accountType, balance), CancellationToken.None)))
+        {
+            _accountName = string.Empty;
+            _accountBalance = string.Empty;
+            await LoadAsync();
+        }
+    }
+
+    private async Task SaveIncomeAsync()
+    {
+        if (!MoneyFormatter.TryParse(_income, out var income) || income <= 0m)
+        {
+            _error = "Informe a renda no formato 5.000,00.";
+            return;
+        }
+
+        if (await RunAsync(async () => await SaveIncome.Handle(new SaveIncomeStepCommand(income, _incomeType, _incomeDay, Guid.TryParse(_incomeAccount, out var account) ? account : Guid.Empty), CancellationToken.None)))
+        {
+            await MoveOnAsync();
+        }
+    }
+
+    private async Task SaveExpensesAsync()
+    {
+        if (!MoneyFormatter.TryParse(_essentials, out var essentials) || essentials < 0m)
+        {
+            _error = "Informe as despesas essenciais no formato 3.000,00.";
+            return;
+        }
+
+        if (await RunAsync(async () => await SaveExpenses.Handle(new SaveExpensesStepCommand(essentials, _dependents), CancellationToken.None)))
+        {
+            await MoveOnAsync();
+        }
+    }
+
+    private async Task AddCardAsync()
+    {
+        if (!MoneyFormatter.TryParse(_cardLimit, out var limit) || limit < 0m)
+        {
+            _error = "Limite inválido. Use o formato 5.000,00.";
+            return;
+        }
+
+        if (await RunAsync(async () => await CreateCard.Handle(new CreateCreditCardCommand(_cardName, _cardBrand, limit, _cardClosing, _cardDue), CancellationToken.None)))
+        {
+            _cardName = string.Empty;
+            _cardLimit = string.Empty;
+            await LoadAsync();
+        }
+    }
+
+    private async Task SaveCardsAsync()
+    {
+        decimal? bill = null;
+        if (!string.IsNullOrWhiteSpace(_cardBill))
+        {
+            if (!MoneyFormatter.TryParse(_cardBill, out var value) || value < 0m)
+            {
+                _error = "Fatura inválida. Use o formato 1.200,00.";
+                return;
+            }
+
+            bill = value;
+        }
+
+        if (await RunAsync(async () => await SaveCards.Handle(new SaveCardsStepCommand(bill), CancellationToken.None)))
+        {
+            await MoveOnAsync();
+        }
+    }
+
+    private async Task NoCardsAsync()
+    {
+        await SkipChecklist.Handle(new SkipChecklistItemCommand(ChecklistItem.AddCreditCard), CancellationToken.None);
+        if (await RunAsync(async () => await SaveCards.Handle(new SaveCardsStepCommand(0m), CancellationToken.None)))
+        {
+            await MoveOnAsync();
+        }
+    }
+
+    private async Task AddDebtAsync()
+    {
+        if (!MoneyFormatter.TryParse(_debtBalance, out var balance) || balance <= 0m)
+        {
+            _error = "Informe quanto falta pagar, no formato 8.000,00.";
+            return;
+        }
+
+        decimal? rate = null;
+        decimal? installment = null;
+        if (!string.IsNullOrWhiteSpace(_debtRate) && MoneyFormatter.TryParse(_debtRate, out var r))
+        {
+            rate = r;
+        }
+
+        if (!string.IsNullOrWhiteSpace(_debtInstallment) && MoneyFormatter.TryParse(_debtInstallment, out var i))
+        {
+            installment = i;
+        }
+
+        var revolving = _debtType is DebtType.CreditCard or DebtType.Overdraft;
+        var fields = new DebtFields(
+            _debtCreditor,
+            _debtType,
+            rate,
+            rate is null ? null : RatePeriod.Monthly,
+            revolving ? AmortizationSystem.None : AmortizationSystem.Unknown,
+            revolving ? null : installment,
+            revolving ? installment : null,
+            _debtDue);
+        if (await RunAsync(async () => await CreateDebt.Handle(new CreateDebtCommand(fields, balance), CancellationToken.None)))
+        {
+            _debtCreditor = string.Empty;
+            _debtBalance = string.Empty;
+            _debtRate = string.Empty;
+            _debtInstallment = string.Empty;
+            await LoadAsync();
+        }
+    }
+
+    private async Task NoDebtsAsync()
+    {
+        await SkipChecklist.Handle(new SkipChecklistItemCommand(ChecklistItem.InformDebts), CancellationToken.None);
+        await AdvanceAsync(OnboardingStep.Debts);
+    }
+
+    private void ToggleGoal(string code, bool selected)
+    {
+        if (selected)
+        {
+            _goals.Add(code);
+        }
+        else
+        {
+            _goals.Remove(code);
+        }
+    }
+
+    private async Task FinishAsync()
+    {
+        decimal reserve = 0m;
+        if (!string.IsNullOrWhiteSpace(_reserve) && (!MoneyFormatter.TryParse(_reserve, out reserve) || reserve < 0m))
+        {
+            _error = "Reserva inválida. Use o formato 1.000,00.";
+            return;
+        }
+
+        if (!await RunAsync(async () => await SaveReserve.Handle(new SaveReserveStepCommand(reserve, [.. _goals]), CancellationToken.None)))
+        {
+            return;
+        }
+
+        _busy = true;
+        var result = await Finish.Handle(new FinishOnboardingCommand(), CancellationToken.None);
+        _busy = false;
+        if (result.IsFailure)
+        {
+            _error = result.Error.Message;
+            return;
+        }
+
+        Navigation.NavigateTo("diagnostico");
+    }
+
+    private static string StepName(OnboardingStep step) => step switch
+    {
+        OnboardingStep.Accounts => "Contas",
+        OnboardingStep.Income => "Renda",
+        OnboardingStep.Expenses => "Despesas essenciais",
+        OnboardingStep.Cards => "Cartões",
+        OnboardingStep.Debts => "Dívidas",
+        _ => "Reserva e objetivos",
+    };
+}

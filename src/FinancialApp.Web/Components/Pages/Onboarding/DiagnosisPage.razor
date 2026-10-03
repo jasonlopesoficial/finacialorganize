@@ -1,0 +1,219 @@
+@page "/diagnostico"
+@using System.Globalization
+@using FinancialApp.Application.Common.Messaging
+@using FinancialApp.Application.Onboarding
+@using FinancialApp.Domain.Common
+@using FinancialApp.Domain.Engines.Health
+@using FinancialApp.Domain.Onboarding
+@inject IQueryHandler<GetDiagnosisQuery, Result<DiagnosisView>> GetDiagnosis
+@inject IQueryHandler<GetOnboardingQuery, Result<OnboardingView>> GetOnboarding
+@inject ICommandHandler<RefreshDiagnosisCommand, Result<DiagnosisView>> Refresh
+
+<PageTitle>Diagnóstico · FinancialApp</PageTitle>
+
+<div class="row-between page-heading">
+    <PageHeader Title="Seu diagnóstico" Subtitle="Onde você está hoje e por onde começar" />
+    @if (_view is not null && _canManage)
+    {
+        <div class="row-actions">
+            <a class="btn" href="comecar">Revisar perfil</a>
+            <button class="btn btn--primary" disabled="@_busy" @onclick="RefreshAsync">Atualizar diagnóstico</button>
+        </div>
+    }
+</div>
+
+@if (_message is not null)
+{
+    <div class="status-message @(_message.IsError ? "status-message--error" : "status-message--success")" role="@(_message.IsError ? "alert" : "status")">@_message.Text</div>
+}
+
+@if (_view is null)
+{
+    @if (_missing)
+    {
+        <EmptyState Title="Ainda sem diagnóstico" Description="Responda o perfil financeiro (cerca de 5 minutos). O diagnóstico mostra quanto sobra no mês, o peso das dívidas, o uso dos cartões e a sua reserva, com os primeiros passos sugeridos.">
+            <Action><a class="btn btn--primary" href="comecar">Responder o perfil</a></Action>
+        </EmptyState>
+    }
+    else
+    {
+        <LoadingSkeleton Label="Carregando diagnóstico…" />
+    }
+}
+else
+{
+    <section class="card totals" aria-label="Resumo">
+        <div>
+            <span class="totals__label">Fase da jornada</span>
+            <strong class="totals__value">@_view.StageName</strong>
+        </div>
+        <div>
+            <span class="totals__label">Sobra livre no mês</span>
+            <strong class="totals__value"><MoneyText Value="_view.FreeMargin" ShowTone="true" /></strong>
+        </div>
+        <div>
+            <span class="totals__label">Renda já comprometida</span>
+            <strong class="totals__value">@Percent(_view.CommittedRatio)</strong>
+        </div>
+        <p class="field-hint">Gerado em @_view.Date.ToString("dd/MM/yyyy"). Renda @(Source(_view.IncomeSource, plural: false)); despesas essenciais @(Source(_view.EssentialSource, plural: true)).</p>
+    </section>
+
+    @if (_view.FreeMargin < 0m && _view.MonthlyIncome > 0m)
+    {
+        <div class="status-message status-message--error cash-flow__section" role="alert">
+            <strong>Déficit mensal.</strong> Essenciais, cartão e parcelas somam @Percent(_view.CommittedRatio) da renda: faltam <MoneyText Value="-_view.FreeMargin" /> por mês. O primeiro passo é equilibrar as contas.
+        </div>
+    }
+    else if (_view.FlowCommitted)
+    {
+        <div class="status-message status-message--error cash-flow__section" role="alert">
+            <strong>Fluxo comprometido.</strong> @Percent(_view.CommittedRatio) da renda já sai com essenciais, cartão e parcelas. Qualquer imprevisto vira dívida: o primeiro passo é abrir espaço no orçamento.
+        </div>
+    }
+
+    <section class="card cash-flow__section" aria-labelledby="priorities-title">
+        <h2 id="priorities-title">Por onde começar</h2>
+        <ol class="priority-list">
+            @foreach (var priority in _view.Priorities)
+            {
+                <li>
+                    <strong>@priority.Title</strong>
+                    <br /><span>@priority.Reason</span>
+                    @if (priority.Link is { } link)
+                    {
+                        <br /><a href="@link">@LinkText(priority.Step)</a>
+                    }
+                </li>
+            }
+        </ol>
+        <p class="field-hint">Sugestões na ordem do Plano de Recuperação: estabilizar, eliminar o déficit, reserva mínima, dívidas caras, demais dívidas, reserva completa e patrimônio.</p>
+    </section>
+
+    <div class="indicator-grid">
+        @foreach (var indicator in _view.Indicators)
+        {
+            <section class="card" aria-labelledby="@($"ind-{indicator.Code}")">
+                <div class="row-between">
+                    <h2 id="@($"ind-{indicator.Code}")" class="dashboard-panel__title">@indicator.Name</h2>
+                    <span class="status-badge @BadgeClass(indicator.Classification)">@ClassificationName(indicator.Classification)</span>
+                </div>
+                <p class="indicator__value">@ValueText(indicator)</p>
+                <p>@indicator.Explanation</p>
+                <p class="field-hint">@BandsText(indicator.Code)</p>
+            </section>
+        }
+    </div>
+
+    <section class="card cash-flow__section" aria-labelledby="calc-title">
+        <h2 id="calc-title">Como calculamos a sobra do mês</h2>
+        <dl class="summary-list explanation">
+            @foreach (var line in _view.Explanation)
+            {
+                <dt>@Symbol(line.Operator) @line.Label</dt>
+                <dd>
+                    @if (line.Amount is { } amount)
+                    {
+                        <MoneyText Value="amount" ShowTone="@(line.Operator == "Equals")" />
+                    }
+                </dd>
+            }
+        </dl>
+        <h3 class="cash-flow__subtitle">Premissas</h3>
+        <ul class="assumptions">
+            @foreach (var assumption in _view.Assumptions)
+            {
+                <li>@assumption</li>
+            }
+        </ul>
+        <p class="field-hint">Faixas de referência educacionais (NEEDS VALIDATION por especialista). Não é recomendação financeira. Motor @_view.EngineVersion.</p>
+    </section>
+}
+
+@code {
+    private static readonly CultureInfo PtBr = CultureInfo.GetCultureInfo("pt-BR");
+
+    private DiagnosisView? _view;
+    private StatusMessageContent? _message;
+    private bool _missing;
+    private bool _busy;
+    private bool _canManage;
+
+    protected override async Task OnInitializedAsync()
+    {
+        var onboarding = await GetOnboarding.Handle(new GetOnboardingQuery(), CancellationToken.None);
+        _canManage = onboarding.IsSuccess && onboarding.Value.CanManage;
+        var result = await GetDiagnosis.Handle(new GetDiagnosisQuery(), CancellationToken.None);
+        _view = result.IsSuccess ? result.Value : null;
+        _missing = result.IsFailure;
+    }
+
+    private async Task RefreshAsync()
+    {
+        _busy = true;
+        var result = await Refresh.Handle(new RefreshDiagnosisCommand(), CancellationToken.None);
+        _busy = false;
+        if (result.IsSuccess)
+        {
+            _view = result.Value;
+            _message = StatusMessageContent.Success("Diagnóstico atualizado com os dados de hoje.");
+        }
+        else
+        {
+            _message = StatusMessageContent.Error(result.Error.Message);
+        }
+    }
+
+    private static string Percent(decimal fraction) => (fraction < 0m ? "−" : string.Empty) + Math.Abs(fraction * 100m).ToString("0.#", PtBr) + "%";
+
+    private static string Source(DataSource source, bool plural) => source == DataSource.Declared
+        ? (plural ? "declaradas no perfil" : "declarada no perfil")
+        : "pelas recorrências cadastradas";
+
+    private static string ValueText(IndicatorView indicator) => indicator.Value is not { } value
+        ? "—"
+        : indicator.Code == HealthIndicatorCode.EmergencyFundCoverage
+            ? $"{value.ToString("0.#", PtBr)} {(value < 2m ? "mês" : "meses")}"
+            : Percent(value);
+
+    private static string ClassificationName(HealthClassification classification) => classification switch
+    {
+        HealthClassification.Excellent => "Excelente",
+        HealthClassification.Good => "Bom",
+        HealthClassification.Attention => "Atenção",
+        HealthClassification.Critical => "Crítico",
+        HealthClassification.NotApplicable => "Não se aplica",
+        _ => "Faltam dados",
+    };
+
+    private static string BadgeClass(HealthClassification classification) => classification switch
+    {
+        HealthClassification.Excellent or HealthClassification.Good => "status-badge--ok",
+        HealthClassification.Attention => "status-badge--pending",
+        HealthClassification.Critical => "status-badge--alert",
+        _ => "status-badge--muted",
+    };
+
+    private static string BandsText(HealthIndicatorCode code) => code switch
+    {
+        HealthIndicatorCode.CashFlowMargin => "Referência: 10% ou mais, bom; de 0 a 10%, atenção; negativo, crítico.",
+        HealthIndicatorCode.DebtServiceRatio => "Referência: até 15%, bom; de 15% a 30%, atenção; acima de 30%, crítico.",
+        HealthIndicatorCode.CreditCardUtilization => "Referência: até 30%, bom; de 30% a 70%, atenção; acima de 70%, crítico.",
+        _ => "Referência: 6 meses ou mais, excelente; de 3 a 6, bom; de 1 a 3, atenção; menos de 1, crítico.",
+    };
+
+    private static string LinkText(RecoveryStep step) => step switch
+    {
+        RecoveryStep.StabilizeCashFlow => "Ver lançamentos",
+        RecoveryStep.EliminateDeficit => "Montar o orçamento",
+        RecoveryStep.ExpensiveDebts or RecoveryStep.OtherDebts => "Planejar a quitação",
+        _ => "Ver o fluxo de caixa",
+    };
+
+    private static string Symbol(string op) => op switch
+    {
+        "Subtract" => "−",
+        "Add" => "+",
+        "Equals" => "=",
+        _ => string.Empty,
+    };
+}

@@ -1130,3 +1130,59 @@ select {
   gap: var(--space-4, 1rem);
   align-items: end;
 }
+
+/* Perfil financeiro e diagnóstico (F13) */
+.wizard-steps ol {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2, 0.5rem);
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.wizard-steps__button {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2, 0.5rem);
+  padding: 0.35rem 0.75rem;
+  border-radius: 999px;
+  border: 1px solid var(--color-border, #d4d9df);
+  background: var(--color-surface, #fff);
+  color: inherit;
+  cursor: pointer;
+  font: inherit;
+}
+
+.wizard-steps .is-done .wizard-steps__button {
+  border-color: var(--color-positive, #15803d);
+  color: var(--color-positive, #15803d);
+}
+
+.wizard-steps .is-current .wizard-steps__button {
+  background: var(--color-primary, #1f6f5c);
+  border-color: var(--color-primary, #1f6f5c);
+  color: #fff;
+}
+
+.indicator-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(16rem, 1fr));
+  gap: var(--space-4, 1rem);
+  margin-top: var(--space-4, 1rem);
+}
+
+.indicator__value {
+  font-size: 1.6rem;
+  font-weight: 600;
+  margin: var(--space-2, 0.5rem) 0;
+}
+
+.priority-list {
+  margin: 0;
+  padding-left: var(--space-6, 1.5rem);
+}
+
+.priority-list li + li {
+  margin-top: var(--space-3, 0.75rem);
+}

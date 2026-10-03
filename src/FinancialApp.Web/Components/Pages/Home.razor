@@ -108,6 +108,19 @@ else
             <p class="field-hint">Pelo mês de competência, pagas e pendentes. <a href="lancamentos">ver lançamentos</a></p>
         </section>
 
+        @if (_view.Diagnosis is { } diagnosis)
+        {
+            <section class="card dashboard-panel" aria-labelledby="diagnosis-title">
+                <h2 id="diagnosis-title" class="dashboard-panel__title">Seu diagnóstico</h2>
+                <strong class="dashboard-panel__value">@diagnosis.StageName</strong>
+                @if (diagnosis.FirstPriority is { } priority)
+                {
+                    <p>Próximo passo: @if (diagnosis.FirstPriorityLink is { } link) { <a href="@link">@priority</a> } else { <span>@priority</span> }</p>
+                }
+                <p class="field-hint">Gerado em @diagnosis.Date.ToString("dd/MM/yyyy"). <a href="diagnostico">ver diagnóstico</a></p>
+            </section>
+        }
+
         @if (_view.Forecast is { } forecast && _view.AccountCount > 0)
         {
             <section class="card dashboard-panel" aria-labelledby="forecast-title">
@@ -292,6 +305,8 @@ else
 
     private static (string Href, string Label)? ActionFor(ChecklistItem item) => item switch
     {
+        ChecklistItem.FinancialProfile => ("comecar", "Começar"),
+        ChecklistItem.ReceiveDiagnosis => ("diagnostico", "Ver"),
         ChecklistItem.AddAccount => ("contas", "Adicionar"),
         ChecklistItem.AddCreditCard => ("cartoes", "Adicionar"),
         ChecklistItem.RegisterIncome => ("lancamentos?novo=receita", "Registrar"),
