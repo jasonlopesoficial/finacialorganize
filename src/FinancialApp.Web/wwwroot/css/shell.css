@@ -208,8 +208,8 @@
   gap: var(--space-3);
   height: var(--topbar-height);
   padding: 0 var(--space-4);
-  background: color-mix(in srgb, var(--color-background) 85%, transparent);
-  backdrop-filter: blur(12px);
+  /* Sem backdrop-filter: ele vira bloco de contenção de elementos fixed e prenderia o fundo do menu de espaços. */
+  background: color-mix(in srgb, var(--color-background) 96%, transparent);
 }
 
 .topbar__actions {
@@ -223,15 +223,176 @@
   display: none;
 }
 
-.workspace-switcher select {
-  max-width: 14rem;
-  height: 2.5rem;
-  padding: 0 2rem 0 var(--space-4);
-  font-weight: var(--font-weight-bold);
+/* Troca de espaço: botão em pílula + menu próprio */
+.ws-switcher {
+  position: relative;
+  min-width: 0;
+}
+
+.ws-switcher__toggle {
+  position: relative;
+  z-index: 51;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  max-width: min(18rem, 60vw);
+  height: 2.75rem;
+  padding: 0 var(--space-3) 0 var(--space-1);
   border: 0;
   border-radius: var(--radius-pill);
-  background-color: var(--color-surface);
+  background: var(--color-surface);
   box-shadow: var(--shadow-1);
+  color: var(--color-text);
+  font: inherit;
+  cursor: pointer;
+  transition: box-shadow 0.15s;
+}
+
+.ws-switcher__toggle:hover,
+.ws-switcher--open .ws-switcher__toggle {
+  box-shadow: var(--shadow-2);
+}
+
+.ws-switcher__avatar {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 2.25rem;
+  height: 2.25rem;
+  border-radius: 50%;
+  background: var(--color-primary-soft);
+  color: var(--color-primary);
+}
+
+.ws-switcher__avatar--new {
+  background: var(--color-surface-muted);
+  color: var(--color-text-muted);
+}
+
+.ws-switcher__text {
+  display: grid;
+  min-width: 0;
+  text-align: left;
+  line-height: 1.2;
+}
+
+.ws-switcher__label {
+  font-size: 0.6875rem;
+  font-weight: var(--font-weight-strong);
+  color: var(--color-text-muted);
+}
+
+.ws-switcher__name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: var(--font-size-sm);
+  font-weight: var(--font-weight-bold);
+}
+
+.ws-switcher__chevron {
+  flex: none;
+  color: var(--color-text-muted);
+  transition: transform 0.15s;
+}
+
+.ws-switcher--open .ws-switcher__chevron {
+  transform: rotate(180deg);
+}
+
+.ws-switcher__backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 49;
+}
+
+.ws-menu {
+  position: absolute;
+  top: calc(100% + var(--space-2));
+  left: 0;
+  z-index: 50;
+  width: min(20rem, calc(100vw - 2rem));
+  padding: var(--space-2);
+  border-radius: 18px;
+  background: var(--color-surface);
+  box-shadow: var(--shadow-2), 0 0 0 1px var(--color-border);
+  animation: ws-menu-in 0.12s ease-out;
+}
+
+@keyframes ws-menu-in {
+  from {
+    opacity: 0;
+    transform: translateY(-4px);
+  }
+}
+
+.ws-menu__title {
+  margin: var(--space-2) var(--space-3) var(--space-2);
+  font-size: var(--font-size-xs);
+  font-weight: var(--font-weight-bold);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--color-text-muted);
+}
+
+.ws-menu__item {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  width: 100%;
+  padding: var(--space-2);
+  border: 0;
+  border-radius: 12px;
+  background: none;
+  color: var(--color-text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.ws-menu__item:hover,
+.ws-menu__item:focus-visible {
+  background: var(--color-surface-muted);
+}
+
+.ws-menu__item.is-selected {
+  background: var(--color-primary-soft);
+}
+
+.ws-menu__text {
+  display: grid;
+  flex: 1;
+  min-width: 0;
+  line-height: 1.3;
+}
+
+.ws-menu__name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: var(--font-weight-bold);
+  font-size: var(--font-size-sm);
+}
+
+.ws-menu__meta {
+  font-size: var(--font-size-xs);
+  color: var(--color-text-muted);
+}
+
+.ws-menu__check {
+  color: var(--color-primary);
+}
+
+.ws-menu__divider {
+  height: 1px;
+  margin: var(--space-2) var(--space-2);
+  background: var(--color-border);
+}
+
+@media (max-width: 479px) {
+  .ws-switcher__label {
+    display: none;
+  }
 }
 
 .content {

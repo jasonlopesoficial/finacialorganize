@@ -1,41 +1,104 @@
 @using FinancialApp.Application.Common.Abstractions
+@using FinancialApp.Domain.Workspaces
 @using FinancialApp.Web.Tenancy
 @inject CurrentWorkspace CurrentWorkspace
 @inject WorkspaceSelector Selector
 @inject ICurrentUser CurrentUser
 @inject NavigationManager NavigationManager
 
-@* FIN-012: troca de espaço financeiro. Recarrega a página para um circuito novo já no workspace escolhido. *@
+@*
+    FIN-012: troca de espaço financeiro. Menu próprio (não o <select> nativo, que no macOS segue o modo escuro do
+    sistema e destoa do app). Trocar recarrega a página para um circuito novo já no workspace escolhido.
+*@
 @if (CurrentWorkspace.Current is { } current)
 {
-    <div class="workspace-switcher">
-        <label for="workspace-switcher" class="visually-hidden">Espaço financeiro</label>
-        <select id="workspace-switcher" value="@current.WorkspaceId" @onchange="OnChangeAsync">
-            @foreach (var workspace in CurrentWorkspace.All)
-            {
-                <option value="@workspace.WorkspaceId">@workspace.WorkspaceName</option>
-            }
-            <option value="@NewWorkspaceValue">+ Criar novo espaço</option>
-        </select>
+    <div class="ws-switcher @(_open ? "ws-switcher--open" : null)">
+        <button type="button" class="ws-switcher__toggle" aria-haspopup="true" aria-expanded="@(_open ? "true" : "false")"
+                aria-controls="ws-menu" @onclick="() => _open = !_open" @onkeydown="OnKeyDown">
+            <span class="ws-switcher__avatar" aria-hidden="true"><Icon Name="@IconFor(current.Type)" Size="18" /></span>
+            <span class="ws-switcher__text">
+                <span class="ws-switcher__label">Espaço</span>
+                <span class="ws-switcher__name">@current.WorkspaceName</span>
+            </span>
+            <Icon Name="chevron-down" Size="18" Class="ws-switcher__chevron" />
+        </button>
+
+        @if (_open)
+        {
+            <div class="ws-switcher__backdrop" @onclick="() => _open = false" aria-hidden="true"></div>
+            <div class="ws-menu" id="ws-menu" role="menu" aria-label="Espaços financeiros" @onkeydown="OnKeyDown">
+                <p class="ws-menu__title">Seus espaços</p>
+                @foreach (var workspace in CurrentWorkspace.All)
+                {
+                    var selected = workspace.WorkspaceId == current.WorkspaceId;
+                    <button type="button" role="menuitemradio" aria-checked="@(selected ? "true" : "false")"
+                            class="ws-menu__item @(selected ? "is-selected" : null)" disabled="@_busy"
+                            @onclick="() => SwitchAsync(workspace.WorkspaceId, selected)">
+                        <span class="ws-switcher__avatar" aria-hidden="true"><Icon Name="@IconFor(workspace.Type)" Size="18" /></span>
+                        <span class="ws-menu__text">
+                            <span class="ws-menu__name">@workspace.WorkspaceName</span>
+                            <span class="ws-menu__meta">@TypeText(workspace.Type) · @RoleText(workspace.Role)</span>
+                        </span>
+                        @if (selected)
+                        {
+                            <span class="ws-menu__check" aria-hidden="true"><Icon Name="check" Size="18" /></span>
+                        }
+                    </button>
+                }
+                <div class="ws-menu__divider" role="separator"></div>
+                <button type="button" role="menuitem" class="ws-menu__item ws-menu__item--new" @onclick="CreateNew">
+                    <span class="ws-switcher__avatar ws-switcher__avatar--new" aria-hidden="true"><Icon Name="plus" Size="18" /></span>
+                    <span class="ws-menu__text">
+                        <span class="ws-menu__name">Criar novo espaço</span>
+                        <span class="ws-menu__meta">Pessoal ou da família</span>
+                    </span>
+                </button>
+            </div>
+        }
     </div>
 }
 
 @code {
-    private const string NewWorkspaceValue = "new";
+    private bool _open;
+    private bool _busy;
 
-    private async Task OnChangeAsync(Microsoft.AspNetCore.Components.ChangeEventArgs e)
+    private async Task SwitchAsync(Guid workspaceId, bool alreadySelected)
     {
-        var value = e.Value?.ToString();
-        if (value == NewWorkspaceValue)
+        if (alreadySelected)
         {
-            NavigationManager.NavigateTo("onboarding/workspace", forceLoad: true);
+            _open = false;
             return;
         }
 
-        if (Guid.TryParse(value, out var workspaceId) && CurrentUser.UserId is { } userId
-            && await Selector.SwitchAsync(userId, workspaceId, CancellationToken.None))
+        _busy = true;
+        if (CurrentUser.UserId is { } userId && await Selector.SwitchAsync(userId, workspaceId, CancellationToken.None))
         {
             NavigationManager.NavigateTo(NavigationManager.Uri, forceLoad: true);
+            return;
+        }
+
+        _busy = false;
+    }
+
+    private void CreateNew() => NavigationManager.NavigateTo("onboarding/workspace", forceLoad: true);
+
+    private void OnKeyDown(KeyboardEventArgs e)
+    {
+        if (e.Key == "Escape")
+        {
+            _open = false;
         }
     }
+
+    private static string IconFor(WorkspaceType type) => type == WorkspaceType.Family ? "family" : "user";
+
+    private static string TypeText(WorkspaceType type) => type == WorkspaceType.Family ? "Familiar" : "Pessoal";
+
+    private static string RoleText(WorkspaceRole role) => role switch
+    {
+        WorkspaceRole.Owner => "proprietário",
+        WorkspaceRole.Admin => "administrador",
+        WorkspaceRole.Member => "membro",
+        _ => "somente leitura",
+    };
 }
