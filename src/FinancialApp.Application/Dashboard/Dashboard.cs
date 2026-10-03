@@ -50,7 +50,14 @@ public sealed record DashboardView(
     IReadOnlyList<CardSummary> Cards,
     BudgetSummary Budget,
     ChecklistView Checklist,
-    bool CanCreateTransactions);
+    bool CanCreateTransactions,
+    MonthForecast? Forecast = null);
+
+/// <summary>
+/// FIN-113: resultado previsto do mês (receitas − despesas, realizadas e previstas, por competência) e saldo
+/// projetado no último dia do mês pelo fluxo de caixa. <c>NextDeficitDate</c> = 1º saldo negativo nos 30 dias.
+/// </summary>
+public sealed record MonthForecast(decimal ExpectedIncome, decimal ExpectedExpense, decimal ProjectedEndOfMonthBalance, DateOnly? NextDeficitDate, decimal? NextDeficitBalance);
 
 [RequiresPermission(Permission.WorkspaceView)]
 public sealed record GetDashboardQuery : IQuery<Result<DashboardView>>;
@@ -63,6 +70,7 @@ public sealed record SkipChecklistItemCommand(ChecklistItem Item, bool Skipped =
 public sealed record DismissChecklistCommand : ICommand<Result>;
 
 public sealed class DashboardQueryHandler(
+    FinancialApp.Application.CashFlow.CashFlowInputBuilder cashFlow,
     IAppDbContext db,
     ITenantContext tenant,
     ICurrentUser currentUser,
@@ -137,6 +145,18 @@ public sealed class DashboardQueryHandler(
             budgetSummary = new BudgetSummary(true, result.TotalPlanned, result.TotalActual, result.TotalUsedPercent, top);
         }
 
+        // Previsão do mês: fluxo de caixa até 30 dias (cobre o fim do mês) + compras recorrentes no cartão ainda virtuais no mês.
+        var (cashInput, _) = await cashFlow.BuildAsync(tenant.WorkspaceId, today, today.AddDays(30) > monthEnd ? today.AddDays(30) : monthEnd, cancellationToken);
+        var projection = new FinancialApp.Domain.Engines.CashFlow.CashFlowEngine().Calculate(cashInput).Value;
+        var virtualCardThisMonth = await VirtualCardRecurringAsync(today, monthEnd, cancellationToken);
+        var deficit = projection.Deficits.FirstOrDefault();
+        var forecast = new MonthForecast(
+            month?.Income ?? 0m,
+            (month?.Expense ?? 0m) + virtualCardThisMonth,
+            projection.ProjectedEndOfMonthBalance,
+            deficit?.StartDate,
+            deficit?.BalanceAtStart);
+
         var checklist = await ChecklistAsync(accounts.Count > 0 || await db.Set<Account>().AnyAsync(cancellationToken), cards.Count > 0, cancellationToken);
         var user = currentUser.UserId is { } userId ? await users.GetAsync(userId, cancellationToken) : null;
         var firstName = user?.FullName.Split(' ', StringSplitOptions.RemoveEmptyEntries).FirstOrDefault() ?? string.Empty;
@@ -153,7 +173,28 @@ public sealed class DashboardQueryHandler(
             cardViews,
             budgetSummary,
             checklist,
-            membership.Role is { } role && RolePermissions.Allows(role, Permission.TransactionsWrite));
+            membership.Role is { } role && RolePermissions.Allows(role, Permission.TransactionsWrite),
+            forecast);
+    }
+
+    /// <summary>Recorrências no cartão ainda não lançadas neste mês (as de conta já estão materializadas como pendentes).</summary>
+    private async Task<decimal> VirtualCardRecurringAsync(DateOnly today, DateOnly monthEnd, CancellationToken cancellationToken)
+    {
+        var rules = await db.Set<FinancialApp.Domain.Recurring.RecurringTransaction>().AsNoTracking()
+            .Where(r => r.Status == FinancialApp.Domain.Recurring.RecurringStatus.Active && r.CreditCardId != null && r.Type == TransactionType.Expense)
+            .ToListAsync(cancellationToken);
+        var engine = new FinancialApp.Domain.Engines.Recurrence.RecurrenceEngine();
+        decimal total = 0m;
+        foreach (var r in rules.Where(r => r.Rule.Validate() is null))
+        {
+            var start = r.MaterializedUntil is { } m && m >= today ? m.AddDays(1) : today;
+            if (start <= monthEnd)
+            {
+                total += engine.Calculate(new FinancialApp.Domain.Engines.Recurrence.RecurrenceInput(r.WorkspaceId, today, r.Amount.Currency, r.Rule, start, monthEnd)).Value.Count * r.Amount.Amount;
+            }
+        }
+
+        return total;
     }
 
     private async Task<ChecklistView> ChecklistAsync(bool hasAccount, bool hasCard, CancellationToken cancellationToken)
