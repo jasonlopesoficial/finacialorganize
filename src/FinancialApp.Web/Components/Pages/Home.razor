@@ -7,7 +7,6 @@
 @using FinancialApp.Domain.Engines.Budget
 @using FinancialApp.Domain.Onboarding
 @using FinancialApp.Web.Components.Pages.CreditCards
-@using Syncfusion.Blazor.ProgressBar
 @inject IQueryHandler<GetDashboardQuery, Result<DashboardView>> GetDashboard
 @inject ICommandHandler<SkipChecklistItemCommand, Result> SkipItem
 @inject ICommandHandler<DismissChecklistCommand, Result> DismissChecklist
@@ -18,27 +17,41 @@
 @if (_view is null)
 {
     <PageHeader Title="Início" Subtitle="Carregando seu painel…" />
-    <div class="dashboard-grid">
-        <section class="card"><LoadingSkeleton Label="Carregando saldo…" /></section>
+    <div class="home-grid">
+        <section class="card home-hero home-hero--loading"><LoadingSkeleton Label="Carregando saldo…" /></section>
         <section class="card"><LoadingSkeleton Label="Carregando o mês…" /></section>
         <section class="card"><LoadingSkeleton Label="Carregando contas a pagar…" /></section>
-        <section class="card"><LoadingSkeleton Label="Carregando cartões…" /></section>
     </div>
 }
 else
 {
-    <div class="row-between page-heading">
-        <PageHeader Title="@Greeting" Subtitle="@($"Hoje é {_view.Today.ToString("dddd, d 'de' MMMM", PtBr)}.")" />
-    </div>
+    <header class="home-heading">
+        <div>
+            <p class="home-heading__date">@Capitalize(_view.Today.ToString("dddd, d 'de' MMMM", PtBr))</p>
+            <h1>@Greeting</h1>
+        </div>
+        @if (_view.Diagnosis is { } stage)
+        {
+            <a class="stage-pill" href="diagnostico" title="Ver diagnóstico">
+                <Icon Name="compass" Size="18" />
+                <span>Fase: <strong>@stage.StageName</strong></span>
+            </a>
+        }
+    </header>
 
     @if (_view.Checklist.Visible)
     {
         <section class="card checklist" aria-labelledby="checklist-title">
-            <div class="row-between">
-                <h2 id="checklist-title">Seu progresso</h2>
-                <span>@_view.Checklist.Completed de @_view.Checklist.Total</span>
+            <div class="checklist__head">
+                <div>
+                    <h2 id="checklist-title">Seu progresso</h2>
+                    <p class="field-hint">Complete os passos para o app conhecer sua vida financeira.</p>
+                </div>
+                <span class="checklist__count">@_view.Checklist.Completed de @_view.Checklist.Total</span>
             </div>
-            <SfProgressBar Type="ProgressType.Linear" Value="@ChecklistPercent" Minimum="0" Maximum="100" Height="12" TrackThickness="6" ProgressThickness="6" CornerRadius="CornerType.Round" ProgressColor="#1F6F5C"></SfProgressBar>
+            <div class="meter" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="@((int)ChecklistPercent)" aria-label="Progresso do primeiro acesso">
+                <span class="meter__fill" style="width: @(ChecklistPercent.ToString("0", CultureInfo.InvariantCulture))%"></span>
+            </div>
             <ul class="checklist__items">
                 @foreach (var item in _view.Checklist.Items)
                 {
@@ -76,171 +89,253 @@ else
         </section>
     }
 
-    <div class="dashboard-grid">
-        <section class="card dashboard-panel" aria-labelledby="balance-title">
-            <h2 id="balance-title" class="dashboard-panel__title">Saldo disponível</h2>
+    <div class="home-grid">
+        <section class="home-hero" aria-labelledby="balance-title">
+            <div class="home-hero__top">
+                <h2 id="balance-title" class="home-hero__label">Saldo disponível</h2>
+                <a class="home-hero__link" href="contas">@_view.AccountCount @(_view.AccountCount == 1 ? "conta" : "contas") <Icon Name="chevron-right" Size="16" /></a>
+            </div>
             @if (_view.AccountCount == 0)
             {
-                <p>Cadastre suas contas para ver quanto você tem hoje.</p>
-                <a class="btn btn--small btn--primary" href="contas">Cadastrar conta</a>
+                <p class="home-hero__empty">Cadastre suas contas para ver quanto você tem hoje.</p>
+                <a class="btn btn--light" href="contas"><Icon Name="plus" Size="18" />Cadastrar conta</a>
             }
             else
             {
-                <strong class="dashboard-panel__value"><MoneyText Value="_view.AvailableBalance" /></strong>
-                <p class="field-hint">@_view.AccountCount @(_view.AccountCount == 1 ? "conta" : "contas") · investimentos ficam fora · <a href="contas">ver contas</a></p>
-            }
-        </section>
-
-        <section class="card dashboard-panel" aria-labelledby="month-title">
-            <h2 id="month-title" class="dashboard-panel__title">@MonthName(_view.Today)</h2>
-            <dl class="summary-list">
-                <dt>Receitas</dt>
-                <dd><MoneyText Value="_view.MonthIncome" /></dd>
-                <dt>Despesas</dt>
-                <dd><MoneyText Value="_view.MonthExpense" /></dd>
-                <dt>Resultado</dt>
-                <dd><strong><MoneyText Value="_view.MonthIncome - _view.MonthExpense" ShowTone="true" ShowPlusSign="true" /></strong></dd>
-            </dl>
-            <p class="field-hint">Pelo mês de competência, pagas e pendentes. <a href="lancamentos">ver lançamentos</a></p>
-        </section>
-
-        @if (_view.Diagnosis is { } diagnosis)
-        {
-            <section class="card dashboard-panel" aria-labelledby="diagnosis-title">
-                <h2 id="diagnosis-title" class="dashboard-panel__title">Seu diagnóstico</h2>
-                <strong class="dashboard-panel__value">@diagnosis.StageName</strong>
-                @if (diagnosis.FirstPriority is { } priority)
+                <HeroAmount Value="_view.AvailableBalance" Class="home-hero__amount" />
+                @if (_view.Forecast is { } heroForecast)
                 {
-                    <p>Próximo passo: @if (diagnosis.FirstPriorityLink is { } link) { <a href="@link">@priority</a> } else { <span>@priority</span> }</p>
-                }
-                <p class="field-hint">Gerado em @diagnosis.Date.ToString("dd/MM/yyyy"). <a href="diagnostico">ver diagnóstico</a></p>
-            </section>
-        }
-
-        @if (_view.Forecast is { } forecast && _view.AccountCount > 0)
-        {
-            <section class="card dashboard-panel" aria-labelledby="forecast-title">
-                <h2 id="forecast-title" class="dashboard-panel__title">Previsão do mês</h2>
-                <dl class="summary-list">
-                    <dt>Receitas previstas</dt>
-                    <dd><MoneyText Value="forecast.ExpectedIncome" /></dd>
-                    <dt>Despesas previstas</dt>
-                    <dd><MoneyText Value="forecast.ExpectedExpense" /></dd>
-                    <dt>Saldo em conta no fim do mês</dt>
-                    <dd><strong><MoneyText Value="forecast.ProjectedEndOfMonthBalance" ShowTone="true" /></strong></dd>
-                </dl>
-                @if (forecast.NextDeficitDate is { } deficitDate)
-                {
-                    <p class="status-message status-message--error" role="alert">
-                        @if (deficitDate == _view.Today)
-                        {
-                            <span>Seu saldo disponível já está negativo hoje (<MoneyText Value="forecast.NextDeficitBalance ?? 0m" />).</span>
-                        }
-                        else
-                        {
-                            <span>Seu saldo poderá ficar negativo em @deficitDate.ToString("dd/MM") (<MoneyText Value="forecast.NextDeficitBalance ?? 0m" />).</span>
-                        }
+                    <p class="home-hero__forecast">
+                        Previsto para o fim do mês: <strong><MoneyText Value="heroForecast.ProjectedEndOfMonthBalance" /></strong>
                     </p>
                 }
-                <p class="field-hint">Receitas e despesas do mês inteiro (competência, com recorrências). O saldo segue as datas de pagamento: compras no cartão só saem na fatura. Projeção, não garantia. <a href="fluxo-de-caixa">ver fluxo de caixa</a></p>
-            </section>
-        }
-
-        <section class="card dashboard-panel" aria-labelledby="bills-title">
-            <h2 id="bills-title" class="dashboard-panel__title">Próximas contas (7 dias)</h2>
-            @if (_view.UpcomingBills.Count == 0)
+                @if (TrendValues is { Count: > 1 } trend)
+                {
+                    <Sparkline Values="trend" Class="home-hero__spark" Label="@TrendLabel" />
+                    <p class="home-hero__caption">Saldo projetado nos próximos 30 dias · projeção, não garantia</p>
+                }
+            }
+            @if (_view.CanCreateTransactions && _view.AccountCount > 0)
             {
-                <p>Nada vencendo nos próximos 7 dias.</p>
-                <p class="field-hint">Cadastre contas fixas em <a href="recorrencias">Recorrências</a> para elas aparecerem aqui antes do vencimento.</p>
+                <nav class="quick-actions" aria-label="Ações rápidas">
+                    <a class="quick-action" href="lancamentos?novo=despesa"><span class="quick-action__icon"><Icon Name="expense" Size="20" /></span>Despesa</a>
+                    <a class="quick-action" href="lancamentos?novo=receita"><span class="quick-action__icon"><Icon Name="income" Size="20" /></span>Receita</a>
+                    <a class="quick-action" href="lancamentos"><span class="quick-action__icon"><Icon Name="transfer" Size="20" /></span>Transferir</a>
+                    <a class="quick-action" href="fluxo-de-caixa"><span class="quick-action__icon"><Icon Name="trend" Size="20" /></span>Futuro</a>
+                </nav>
+            }
+        </section>
+
+        <section class="card home-spending" aria-labelledby="spending-title">
+            <div class="panel-head">
+                <h2 id="spending-title">Gastos de @MonthOnly(_view.Today)</h2>
+                <a href="lancamentos" class="panel-head__link">ver tudo</a>
+            </div>
+            @if (_view.SpendingByCategory is not { Count: > 0 } spending)
+            {
+                <div class="panel-empty">
+                    <span class="panel-empty__icon"><Icon Name="pie" Size="24" /></span>
+                    <p>Nenhuma despesa neste mês ainda. Seus gastos por categoria aparecem aqui.</p>
+                </div>
             }
             else
             {
+                <div class="spending">
+                    <Donut Slices="@spending.Select(s => (s.Color, s.Amount)).ToList()" Label="@SpendingLabel(spending)"
+                           CenterTop="Total" CenterValue="@CompactMoney(spending.Sum(s => s.Amount))" Class="spending__donut" />
+                    <ul class="legend">
+                        @foreach (var item in spending)
+                        {
+                            <li>
+                                <span class="legend__dot" style="background-color: @item.Color" aria-hidden="true"></span>
+                                <span class="legend__name">@item.Name</span>
+                                <span class="legend__share">@Share(item.Amount, spending.Sum(s => s.Amount))</span>
+                                <MoneyText Value="item.Amount" />
+                            </li>
+                        }
+                    </ul>
+                </div>
+            }
+        </section>
+
+        <section class="home-kpis" aria-label="Resumo do mês">
+            <div class="kpi">
+                <span class="kpi__icon kpi__icon--positive"><Icon Name="income" Size="20" /></span>
+                <span class="kpi__label">Receitas do mês</span>
+                <strong class="kpi__value"><MoneyText Value="_view.MonthIncome" /></strong>
+            </div>
+            <div class="kpi">
+                <span class="kpi__icon kpi__icon--negative"><Icon Name="expense" Size="20" /></span>
+                <span class="kpi__label">Despesas do mês</span>
+                <strong class="kpi__value"><MoneyText Value="_view.MonthExpense" /></strong>
+            </div>
+            <div class="kpi">
+                <span class="kpi__icon"><Icon Name="spark" Size="20" /></span>
+                <span class="kpi__label">Resultado</span>
+                <strong class="kpi__value"><MoneyText Value="_view.MonthIncome - _view.MonthExpense" ShowTone="true" ShowPlusSign="true" /></strong>
+            </div>
+            @if (_view.Forecast is { } kpiForecast)
+            {
+                <div class="kpi">
+                    <span class="kpi__icon kpi__icon--info"><Icon Name="calendar" Size="20" /></span>
+                    <span class="kpi__label">Previsto no mês</span>
+                    <strong class="kpi__value"><MoneyText Value="kpiForecast.ExpectedIncome - kpiForecast.ExpectedExpense" ShowTone="true" ShowPlusSign="true" /></strong>
+                </div>
+            }
+            <p class="kpi-note">Por competência, pagas e pendentes. <a href="lancamentos">ver lançamentos</a></p>
+        </section>
+
+        @if (_view.Forecast?.NextDeficitDate is { } deficitDate)
+        {
+            <section class="alert-card" role="alert">
+                <span class="alert-card__icon"><Icon Name="shield" Size="22" /></span>
+                <div>
+                    @if (deficitDate == _view.Today)
+                    {
+                        <strong>Seu saldo disponível já está negativo hoje (<MoneyText Value="_view.Forecast.NextDeficitBalance ?? 0m" />).</strong>
+                    }
+                    else
+                    {
+                        <strong>Seu saldo poderá ficar negativo em @deficitDate.ToString("dd/MM") (<MoneyText Value="_view.Forecast.NextDeficitBalance ?? 0m" />).</strong>
+                    }
+                    <p>Veja o que provoca o aperto e quando ele passa.</p>
+                </div>
+                <a class="btn btn--small" href="fluxo-de-caixa">Ver fluxo de caixa</a>
+            </section>
+        }
+
+        <section class="card home-bills" aria-labelledby="bills-title">
+            <div class="panel-head">
+                <h2 id="bills-title">Próximas contas</h2>
                 @if (_view.OverdueCount > 0)
                 {
-                    <p class="status-badge status-badge--alert">@_view.OverdueCount @(_view.OverdueCount == 1 ? "atrasada" : "atrasadas")</p>
+                    <span class="status-badge status-badge--alert">@_view.OverdueCount @(_view.OverdueCount == 1 ? "atrasada" : "atrasadas")</span>
                 }
-                <ul class="plain-list compact-list">
+                else
+                {
+                    <span class="panel-head__hint">7 dias</span>
+                }
+            </div>
+            @if (_view.UpcomingBills.Count == 0)
+            {
+                <div class="panel-empty">
+                    <span class="panel-empty__icon"><Icon Name="calendar" Size="24" /></span>
+                    <p>Nada vencendo nos próximos 7 dias. Cadastre contas fixas em <a href="recorrencias">Recorrências</a> para vê-las aqui.</p>
+                </div>
+            }
+            else
+            {
+                <ul class="item-list">
                     @foreach (var bill in _view.UpcomingBills)
                     {
-                        <li class="row-between">
-                            <span>
-                                <span class="nowrap">@bill.DueDate.ToString("dd/MM")</span>
-                                @bill.Description
-                                @if (bill.IsOverdue)
-                                {
-                                    <span class="status-badge status-badge--alert">Atrasada</span>
-                                }
+                        <li class="item-row">
+                            <span class="item-row__icon @(bill.IsIncome ? "item-row__icon--positive" : bill.IsOverdue ? "item-row__icon--negative" : null)">
+                                <Icon Name="@(bill.IsIncome ? "income" : "receipt")" Size="20" />
+                            </span>
+                            <span class="item-row__main">
+                                <span class="item-row__title">@bill.Description</span>
+                                <span class="item-row__meta">
+                                    @(bill.IsOverdue ? "Venceu" : "Vence") em @bill.DueDate.ToString("dd/MM")@(bill.AccountName is { } account ? $" · {account}" : null)
+                                </span>
                             </span>
                             <MoneyText Value="bill.IsIncome ? bill.Amount : -bill.Amount" ShowTone="true" ShowPlusSign="@bill.IsIncome" />
                         </li>
                     }
                 </ul>
-                <a class="field-hint" href="lancamentos">ver todas em Lançamentos › A pagar</a>
+                <a class="panel-foot" href="lancamentos">Ver todas em Lançamentos <Icon Name="chevron-right" Size="16" /></a>
             }
         </section>
 
-        <section class="card dashboard-panel" aria-labelledby="cards-title">
-            <h2 id="cards-title" class="dashboard-panel__title">Cartões</h2>
+        <section class="card home-cards" aria-labelledby="cards-title">
+            <div class="panel-head">
+                <h2 id="cards-title">Cartões</h2>
+                <a href="cartoes" class="panel-head__link">gerenciar</a>
+            </div>
             @if (_view.Cards.Count == 0)
             {
-                <p>Nenhum cartão cadastrado.</p>
-                <a class="btn btn--small" href="cartoes">Cadastrar cartão</a>
+                <div class="panel-empty">
+                    <span class="panel-empty__icon"><Icon Name="card" Size="24" /></span>
+                    <p>Nenhum cartão cadastrado.</p>
+                    <a class="btn btn--small" href="cartoes">Cadastrar cartão</a>
+                </div>
             }
             else
             {
                 @foreach (var card in _view.Cards)
                 {
-                    <div class="dashboard-card">
-                        <div class="row-between">
-                            <strong><span class="account-dot" style="background-color: @card.Color" aria-hidden="true"></span>@card.Name</strong>
-                            <span class="status-badge status-badge--@CardTexts.StatusClass(card.CurrentInvoice)">@CardTexts.StatusText(card.CurrentInvoice)</span>
-                        </div>
-                        <p>
-                            Fatura de @CardTexts.ShortMonth(card.CurrentInvoice.ReferenceMonth): <strong><MoneyText Value="Math.Max(card.CurrentInvoice.Remaining, 0m)" /></strong>
-                            · fecha @card.CurrentInvoice.ClosingDate.ToString("dd/MM") · vence @card.CurrentInvoice.DueDate.ToString("dd/MM")
-                        </p>
-                        <p class="field-hint">
-                            <MoneyText Value="card.Available" /> disponíveis (@card.UsagePercent% do limite usado)
-                            @if (card.NextInvoices.Count > 0)
-                            {
-                                <span> · próximas: @string.Join(" · ", card.NextInvoices.Select(n => $"{CardTexts.ShortMonth(n.Month)} {MoneyFormatter.Format(n.Total)}"))</span>
-                            }
-                        </p>
-                        <a class="field-hint" href="@($"cartoes/{card.CardId}")">ver faturas</a>
+                    <a class="mini-card" href="@($"cartoes/{card.CardId}")" style="--card-color: @card.Color">
+                        <span class="mini-card__top">
+                            <span class="mini-card__name">@card.Name</span>
+                            <span class="mini-card__status">@CardTexts.StatusText(card.CurrentInvoice)</span>
+                        </span>
+                        <span class="mini-card__label">Fatura de @CardTexts.ShortMonth(card.CurrentInvoice.ReferenceMonth)</span>
+                        <HeroAmount Value="Math.Max(card.CurrentInvoice.Remaining, 0m)" Class="mini-card__amount" />
+                        <span class="mini-card__meta">Fecha @card.CurrentInvoice.ClosingDate.ToString("dd/MM") · vence @card.CurrentInvoice.DueDate.ToString("dd/MM")</span>
+                    </a>
+                    <div class="usage-line">
+                        <span class="usage-line__bar"><span style="width: @(Math.Min(card.UsagePercent, 100))%"></span></span>
+                        <span class="usage-line__text"><MoneyText Value="card.Available" /> disponíveis · @card.UsagePercent% usado</span>
                     </div>
                 }
             }
         </section>
 
-        <section class="card dashboard-panel dashboard-panel--wide" aria-labelledby="budget-title">
-            <h2 id="budget-title" class="dashboard-panel__title">Orçamento do mês</h2>
+        <section class="card home-budget" aria-labelledby="budget-title">
+            <div class="panel-head">
+                <h2 id="budget-title">Orçamento do mês</h2>
+                <a href="orcamento" class="panel-head__link">ver orçamento</a>
+            </div>
             @if (!_view.Budget.Exists)
             {
-                <p>Sem orçamento para este mês. Defina limites por categoria e receba avisos antes de estourar.</p>
-                <a class="btn btn--small" href="orcamento">Criar orçamento</a>
+                <div class="panel-empty">
+                    <span class="panel-empty__icon"><Icon Name="target" Size="24" /></span>
+                    <p>Sem orçamento para este mês. Defina limites por categoria e receba avisos antes de estourar.</p>
+                    <a class="btn btn--small" href="orcamento">Criar orçamento</a>
+                </div>
             }
             else
             {
-                <p>
-                    <MoneyText Value="_view.Budget.Actual" /> de <MoneyText Value="_view.Budget.Planned" />
+                <p class="budget-total">
+                    <strong><MoneyText Value="_view.Budget.Actual" /></strong> de <MoneyText Value="_view.Budget.Planned" />
                     @if (_view.Budget.UsedPercent is { } used)
                     {
-                        <span> (@Percent(used))</span>
+                        <span class="budget-total__pct">@Percent(used)</span>
                     }
                 </p>
-                <ul class="plain-list">
+                <ul class="budget-bars">
                     @foreach (var item in _view.Budget.TopItems)
                     {
-                        <li class="budget-row">
-                            <span class="budget-row__name">@item.CategoryName</span>
-                            <SfProgressBar Type="ProgressType.Linear" Value="@Bar(item.UsedPercent)" Minimum="0" Maximum="100" Height="12" TrackThickness="6" ProgressThickness="6" CornerRadius="CornerType.Round" ProgressColor="@ColorOf(item.State)"></SfProgressBar>
-                            <span class="nowrap">@Percent(item.UsedPercent)@(item.State == BudgetItemState.Exceeded ? " · estourado" : null)</span>
+                        <li>
+                            <span class="budget-bars__head">
+                                <span>@item.CategoryName</span>
+                                <span class="budget-bars__pct budget-bars__pct--@ToneOf(item.State)">@Percent(item.UsedPercent)@(item.State == BudgetItemState.Exceeded ? " · estourado" : null)</span>
+                            </span>
+                            <span class="budget-bars__track"><span class="budget-bars__fill budget-bars__fill--@ToneOf(item.State)" style="width: @(Bar(item.UsedPercent).ToString("0.#", CultureInfo.InvariantCulture))%"></span></span>
                         </li>
                     }
                 </ul>
-                <a class="field-hint" href="orcamento">ver orçamento</a>
             }
         </section>
+
+        @if (_view.Diagnosis is { } diagnosis)
+        {
+            <section class="card home-diagnosis" aria-labelledby="diagnosis-title">
+                <span class="home-diagnosis__icon"><Icon Name="compass" Size="24" /></span>
+                <div>
+                    <h2 id="diagnosis-title">Próximo passo</h2>
+                    @if (diagnosis.FirstPriority is { } priority)
+                    {
+                        <p class="home-diagnosis__text">@priority</p>
+                    }
+                    else
+                    {
+                        <p class="home-diagnosis__text">Você está na fase <strong>@diagnosis.StageName</strong>.</p>
+                    }
+                    <p class="field-hint">Diagnóstico de @diagnosis.Date.ToString("dd/MM/yyyy")</p>
+                </div>
+                <a class="btn btn--primary btn--small" href="@(diagnosis.FirstPriorityLink ?? "diagnostico")">Começar</a>
+            </section>
+        }
     </div>
 }
 
@@ -281,11 +376,28 @@ else
         await LoadAsync();
     }
 
-    private static string MonthName(DateOnly day)
+    private IReadOnlyList<decimal>? TrendValues => _view?.BalanceTrend?.Select(p => p.Balance).ToList();
+
+    private string TrendLabel
     {
-        var text = day.ToString("MMMM 'de' yyyy", PtBr);
-        return char.ToUpper(text[0], PtBr) + text[1..];
+        get
+        {
+            var trend = _view!.BalanceTrend!;
+            return $"Saldo projetado de {MoneyFormatter.Format(trend[0].Balance)} hoje para {MoneyFormatter.Format(trend[^1].Balance)} em {trend[^1].Date:dd/MM}.";
+        }
     }
+
+    private static string Capitalize(string text) => char.ToUpper(text[0], PtBr) + text[1..];
+
+    private static string MonthOnly(DateOnly day) => day.ToString("MMMM", PtBr);
+
+    private static string Share(decimal part, decimal total) => total == 0m ? "0%" : (part / total).ToString("P0", PtBr);
+
+    private static string SpendingLabel(IReadOnlyList<SpendingSlice> spending) =>
+        "Gastos por categoria: " + string.Join("; ", spending.Select(s => $"{s.Name} {MoneyFormatter.Format(s.Amount)}"));
+
+    /// <summary>Total no centro da rosca: sem centavos para caber (o valor exato está na legenda).</summary>
+    private static string CompactMoney(decimal value) => "R$ " + Math.Round(value, 0, MidpointRounding.AwayFromZero).ToString("N0", PtBr);
 
     private static string ItemLabel(ChecklistItem item) => item switch
     {
@@ -331,11 +443,10 @@ else
 
     private static string Percent(decimal percent) => (Math.Round(percent, 1, MidpointRounding.AwayFromZero) / 100m).ToString("P1", PtBr);
 
-    private static string ColorOf(BudgetItemState state) => state switch
+    private static string ToneOf(BudgetItemState state) => state switch
     {
-        BudgetItemState.Exceeded => "#B42318",
-        BudgetItemState.Critical => "#C2410C",
-        BudgetItemState.Warning or BudgetItemState.Attention => "#B45309",
-        _ => "#1F6F5C",
+        BudgetItemState.Exceeded or BudgetItemState.Critical => "negative",
+        BudgetItemState.Warning or BudgetItemState.Attention => "warning",
+        _ => "positive",
     };
 }

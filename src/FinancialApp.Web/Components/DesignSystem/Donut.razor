@@ -1,0 +1,62 @@
+@*
+    Gráfico de rosca em SVG (sem biblioteca). As fatias vêm prontas do servidor (valores reais); aqui só se
+    converte cada valor em fração do círculo. O total aparece no centro; a legenda fica com quem usa o componente.
+*@
+<svg class="donut @Class" viewBox="0 0 120 120" role="img" aria-label="@Label">
+    <circle cx="60" cy="60" r="@Radius" fill="none" class="donut__track" stroke-width="@Stroke" />
+    @foreach (var slice in _slices)
+    {
+        <circle cx="60" cy="60" r="@Radius" fill="none" stroke="@slice.Color" stroke-width="@Stroke"
+                stroke-dasharray="@F(slice.Length) @F(Circumference - slice.Length)" stroke-dashoffset="@F(-slice.Offset)"
+                transform="rotate(-90 60 60)" stroke-linecap="butt" />
+    }
+    @* <text> é palavra reservada do Razor: o rótulo central sai como marcação pronta, com o texto codificado. *@
+    @((MarkupString)CenterMarkup)
+</svg>
+
+@code {
+    private const double Radius = 46;
+    private const double Stroke = 16;
+    private static readonly double Circumference = 2 * Math.PI * Radius;
+    private List<(string Color, double Offset, double Length)> _slices = [];
+
+    [Parameter, EditorRequired]
+    public IReadOnlyList<(string Color, decimal Value)> Slices { get; set; } = [];
+
+    [Parameter, EditorRequired]
+    public string Label { get; set; } = string.Empty;
+
+    [Parameter]
+    public string? CenterTop { get; set; }
+
+    [Parameter]
+    public string? CenterValue { get; set; }
+
+    [Parameter]
+    public string? Class { get; set; }
+
+    protected override void OnParametersSet()
+    {
+        var total = (double)Slices.Where(s => s.Value > 0).Sum(s => s.Value);
+        _slices = [];
+        if (total <= 0)
+        {
+            return;
+        }
+
+        const double Gap = 1.5;
+        var offset = 0.0;
+        foreach (var (color, value) in Slices.Where(s => s.Value > 0))
+        {
+            var length = (double)value / total * Circumference;
+            _slices.Add((color, offset, Math.Max(length - (Slices.Count > 1 ? Gap : 0), 0.5)));
+            offset += length;
+        }
+    }
+
+    private string CenterMarkup =>
+        (CenterTop is null ? string.Empty : $"<text x=\"60\" y=\"55\" text-anchor=\"middle\" class=\"donut__caption\">{System.Net.WebUtility.HtmlEncode(CenterTop)}</text>")
+        + (CenterValue is null ? string.Empty : $"<text x=\"60\" y=\"72\" text-anchor=\"middle\" class=\"donut__value\">{System.Net.WebUtility.HtmlEncode(CenterValue)}</text>");
+
+    private static string F(double value) => value.ToString("0.###", System.Globalization.CultureInfo.InvariantCulture);
+}

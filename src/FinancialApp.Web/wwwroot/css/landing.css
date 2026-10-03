@@ -138,7 +138,7 @@
   display: flex;
   gap: 6px;
   padding: 12px 14px;
-  background: var(--color-nav);
+  background: var(--color-hero);
 }
 
 .lp-mock__bar span {
@@ -261,8 +261,8 @@
 .lp-section--dark {
   background:
     radial-gradient(40rem 20rem at 100% 0%, rgb(61 214 166 / 16%), transparent 60%),
-    var(--color-nav);
-  color: var(--color-nav-text);
+    var(--color-hero);
+  color: var(--color-hero-muted);
 }
 
 .lp-section--dark .lp-h2 {
@@ -620,4 +620,32 @@
   .lp-hero__actions .btn {
     width: 100%;
   }
+}
+
+/* Ilustração alinhada ao app (direção "Claro e leve"): o primeiro indicador é o cartão de saldo em destaque. */
+.lp-mock__bar {
+  background: var(--color-surface);
+  border-bottom: 1px solid var(--color-border);
+}
+
+.lp-mock__bar span {
+  background: var(--color-border-strong);
+}
+
+.lp-mock__kpi:first-child {
+  background:
+    radial-gradient(120% 120% at 100% 0%, rgb(61 214 166 / 35%), transparent 60%),
+    linear-gradient(140deg, var(--color-hero-2), var(--color-hero) 75%);
+  color: var(--color-hero-text);
+  box-shadow: var(--shadow-hero);
+}
+
+.lp-mock__kpi:first-child small {
+  color: var(--color-hero-muted);
+}
+
+.lp-mock__kpi,
+.lp-mock__chart,
+.lp-mock__plan {
+  border-radius: 16px;
 }

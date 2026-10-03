@@ -1,0 +1,26 @@
+@*
+    Valor monetário em destaque: inteiro grande e centavos menores, como nos apps bancários. Mesmo texto do
+    MoneyFormatter (sinal de menos explícito); o leitor de tela recebe o valor completo em aria-label.
+*@
+<span class="hero-amount @Class" aria-label="@_formatted" role="text">
+    <span aria-hidden="true">@_whole</span><span class="hero-amount__cents" aria-hidden="true">@_cents</span>
+</span>
+
+@code {
+    private string _formatted = string.Empty;
+    private string _whole = string.Empty;
+    private string _cents = string.Empty;
+
+    [Parameter, EditorRequired]
+    public decimal Value { get; set; }
+
+    [Parameter]
+    public string? Class { get; set; }
+
+    protected override void OnParametersSet()
+    {
+        _formatted = MoneyFormatter.Format(Value);
+        var comma = _formatted.LastIndexOf(',');
+        (_whole, _cents) = comma < 0 ? (_formatted, string.Empty) : (_formatted[..comma], _formatted[comma..]);
+    }
+}

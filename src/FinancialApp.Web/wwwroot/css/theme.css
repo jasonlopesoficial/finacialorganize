@@ -9,6 +9,9 @@ html {
 }
 
 body {
+  font-family: var(--font-family);
+  background: var(--color-background);
+  color: var(--color-text);
   font-size: var(--font-size-md);
   line-height: 1.55;
   -webkit-font-smoothing: antialiased;
@@ -17,14 +20,15 @@ body {
 
 h1 {
   font-size: var(--font-size-xl);
-  font-weight: var(--font-weight-bold);
-  letter-spacing: -0.02em;
+  font-weight: var(--font-weight-black);
+  letter-spacing: -0.03em;
+  line-height: 1.15;
 }
 
 h2 {
   font-size: var(--font-size-lg);
-  font-weight: var(--font-weight-strong);
-  letter-spacing: -0.01em;
+  font-weight: var(--font-weight-bold);
+  letter-spacing: -0.02em;
 }
 
 h3 {
@@ -59,7 +63,7 @@ a:hover {
 
 @media (min-width: 640px) {
   h1 {
-    font-size: var(--font-size-2xl);
+    font-size: 2rem;
   }
 }
 
@@ -83,9 +87,13 @@ a:hover {
 
 /* ---------- Botões ---------- */
 .btn {
-  min-height: 2.5rem;
-  padding: 0 var(--space-4);
-  border-radius: var(--radius-input);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-2);
+  min-height: 2.625rem;
+  padding: 0 var(--space-5);
+  border-radius: var(--radius-pill);
   border: 1px solid var(--color-border-strong);
   background: var(--color-surface);
   color: var(--color-text);
@@ -106,7 +114,7 @@ a:hover {
   border-color: var(--color-primary);
   background: var(--color-primary);
   color: var(--color-primary-contrast);
-  box-shadow: var(--shadow-1);
+  box-shadow: 0 6px 16px rgb(14 107 92 / 24%);
 }
 
 .btn--primary:hover {
@@ -116,8 +124,8 @@ a:hover {
 }
 
 .btn--small {
-  min-height: 2rem;
-  padding: 0 var(--space-3);
+  min-height: 2.125rem;
+  padding: 0 var(--space-4);
   font-size: var(--font-size-sm);
   border-color: var(--color-border-strong);
   background: var(--color-surface);
@@ -144,7 +152,7 @@ a:hover {
 
 .btn--block {
   width: 100%;
-  min-height: 2.75rem;
+  min-height: 3rem;
 }
 
 .btn:disabled,
@@ -237,7 +245,7 @@ input[type="radio"] {
 .card {
   padding: var(--space-5);
   margin-bottom: var(--space-5);
-  border: 1px solid var(--color-border);
+  border: 1px solid color-mix(in srgb, var(--color-border) 55%, transparent);
   border-radius: var(--radius-card);
   background: var(--color-surface);
   box-shadow: var(--shadow-1);
@@ -264,39 +272,71 @@ input[type="radio"] {
   gap: var(--space-5);
 }
 
-/* ---------- Indicadores em destaque (totais) ---------- */
+/* ---------- Indicadores em destaque (totais) ----------
+ * Cada indicador vira um bloco próprio; o primeiro ganha o destaque verde-petróleo do Início.
+ */
+/* Flex (não grid auto-fit): a nota que ocupa a linha inteira não pode criar colunas vazias. */
 .card.totals {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 11rem), 1fr));
-  gap: var(--space-4);
-  padding: var(--space-4);
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+  padding: 0;
+  border: 0;
+  background: none;
+  box-shadow: none;
 }
 
 .card.totals > div {
-  padding: var(--space-3) var(--space-4);
-  border-radius: var(--radius-input);
-  background: var(--color-surface-muted);
+  flex: 1 1 11rem;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  min-width: 0;
+  padding: var(--space-4) var(--space-5);
+  border-radius: var(--radius-card);
+  background: var(--color-surface);
+  box-shadow: var(--shadow-1);
+}
+
+.card.totals > div:first-child {
+  background:
+    radial-gradient(120% 120% at 100% 0%, rgb(61 214 166 / 30%), transparent 60%),
+    linear-gradient(140deg, var(--color-hero-2), var(--color-hero) 75%);
+  color: var(--color-hero-text);
+  box-shadow: var(--shadow-hero);
+}
+
+.card.totals > div:first-child .totals__label {
+  color: var(--color-hero-muted);
+}
+
+.card.totals > div:first-child .money,
+.card.totals > div:first-child .money--positive,
+.card.totals > div:first-child .money--negative {
+  color: inherit;
 }
 
 .totals__label {
   font-size: var(--font-size-xs);
   font-weight: var(--font-weight-strong);
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
   color: var(--color-text-muted);
 }
 
 .totals__value {
-  font-size: 1.5rem;
-  font-weight: var(--font-weight-bold);
-  letter-spacing: -0.02em;
+  font-size: 1.625rem;
+  font-weight: var(--font-weight-black);
+  letter-spacing: -0.03em;
+  line-height: 1.2;
+  overflow-wrap: anywhere;
 }
 
 .card.totals > .field-hint,
 .card.totals > p {
-  grid-column: 1 / -1;
+  flex-basis: 100%;
+  margin: 0;
   padding: 0 var(--space-1);
   background: none;
+  box-shadow: none;
 }
 
 /* ---------- Tabelas ---------- */
@@ -322,8 +362,6 @@ input[type="radio"] {
   background: var(--color-surface-muted);
   font-size: var(--font-size-xs);
   font-weight: var(--font-weight-strong);
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
   color: var(--color-text-muted);
 }
 
@@ -479,6 +517,7 @@ input[type="radio"] {
   border: 1px solid transparent;
   border-left-width: 4px;
   border-radius: var(--radius-input);
+  margin-bottom: var(--space-5);
   font-size: var(--font-size-sm);
   line-height: 1.5;
 }
@@ -531,9 +570,9 @@ input[type="radio"] {
   display: inline-flex;
   flex-wrap: wrap;
   gap: 2px;
-  padding: 3px;
+  padding: 4px;
   border: 0;
-  border-radius: var(--radius-input);
+  border-radius: var(--radius-pill);
   background: color-mix(in srgb, var(--color-text) 6%, var(--color-background));
   overflow: visible;
 }
@@ -541,7 +580,8 @@ input[type="radio"] {
 .segmented__option {
   min-height: 2.125rem;
   padding: 0 var(--space-3);
-  border-radius: calc(var(--radius-input) - 3px);
+  padding: 0 var(--space-4);
+  border-radius: var(--radius-pill);
   background: transparent;
   color: var(--color-text-muted);
   font-size: var(--font-size-sm);
@@ -561,10 +601,10 @@ input[type="radio"] {
 
 .month-nav {
   gap: var(--space-1);
-  padding: 3px;
-  border-radius: var(--radius-input);
+  padding: 4px;
+  border-radius: var(--radius-pill);
   background: var(--color-surface);
-  box-shadow: inset 0 0 0 1px var(--color-border);
+  box-shadow: var(--shadow-1);
 }
 
 .month-nav .btn--small {
@@ -624,13 +664,16 @@ input[type="radio"] {
 }
 
 .dashboard-panel__title {
-  font-size: var(--font-size-xs);
-  letter-spacing: 0.06em;
+  font-size: var(--font-size-sm);
+  font-weight: var(--font-weight-strong);
+  letter-spacing: 0;
+  text-transform: none;
+  color: var(--color-text-muted);
 }
 
 .dashboard-panel__value {
   font-size: var(--font-size-2xl);
-  font-weight: var(--font-weight-bold);
+  font-weight: var(--font-weight-black);
   letter-spacing: -0.02em;
   line-height: 1.2;
 }
@@ -751,17 +794,21 @@ section.empty-state h2 {
   }
 
   .card.totals {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: var(--space-2);
-    padding: var(--space-3);
+    padding: 0;
   }
 
   .card.totals > div {
-    padding: var(--space-3);
+    flex-basis: calc(50% - var(--space-1));
+    padding: var(--space-3) var(--space-4);
+  }
+
+  .card.totals > div:first-child {
+    flex-basis: 100%;
   }
 
   .totals__value {
-    font-size: 1.125rem;
+    font-size: 1.25rem;
   }
 
   .row-between.page-heading {
@@ -886,9 +933,19 @@ section.empty-state h2 {
   border-bottom: 0;
 }
 
-/* Administração */
+/* Administração: menu escuro para nunca confundir com o app do cliente. */
 .sidebar.admin-sidebar {
-  background: #1b1f2a;
+  --color-nav: #1b1f2a;
+  --color-nav-text: #c4c9d6;
+  --color-nav-muted: #8790a3;
+  --color-nav-active: #ffffff;
+  --color-nav-active-bg: rgb(255 255 255 / 10%);
+  --color-nav-hover: rgb(255 255 255 / 6%);
+  --color-nav-border: #1b1f2a;
+}
+
+.sidebar.admin-sidebar .brand__name {
+  color: #ffffff;
 }
 
 .admin-notice {

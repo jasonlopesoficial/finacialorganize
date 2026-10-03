@@ -60,14 +60,15 @@
     justify-content: space-between;
     padding: var(--space-12);
     overflow: hidden;
-    color: var(--color-nav-text);
+    color: var(--color-hero-muted);
     background:
       radial-gradient(circle at 15% 85%, rgb(61 214 166 / 22%), transparent 45%),
       radial-gradient(circle at 90% 10%, rgb(14 107 92 / 55%), transparent 50%),
-      var(--color-nav);
+      var(--color-hero);
   }
 
-  .account-aside__brand {
+  .account-aside__brand,
+  .account-aside__brand .brand__name {
     color: #fff;
   }
 
@@ -120,7 +121,7 @@
     gap: var(--space-2);
     margin: 0;
     font-size: var(--font-size-sm);
-    color: var(--color-nav-muted);
+    color: var(--color-hero-muted);
   }
 
   .account-main {

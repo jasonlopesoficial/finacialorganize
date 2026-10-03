@@ -1,0 +1,66 @@
+@*
+    Linha de tendência em SVG (sem biblioteca). Só desenha valores já calculados pelos engines: a escala é
+    apenas geométrica. Uma linha tracejada marca o zero quando a série cruza para o negativo.
+*@
+@if (_path is not null)
+{
+    <svg class="sparkline @Class" viewBox="0 0 @Width @Height" preserveAspectRatio="none" role="img" aria-label="@Label">
+        <defs>
+            <linearGradient id="@_gradientId" x1="0" y1="0" x2="0" y2="1">
+                <stop offset="0%" stop-color="currentColor" stop-opacity="0.35" />
+                <stop offset="100%" stop-color="currentColor" stop-opacity="0" />
+            </linearGradient>
+        </defs>
+        @if (_zeroY is { } zero)
+        {
+            <line class="sparkline__zero" x1="0" x2="@Width" y1="@F(zero)" y2="@F(zero)" />
+        }
+        <path d="@_area" fill="url(#@_gradientId)" stroke="none" />
+        <path d="@_path" fill="none" stroke="currentColor" stroke-width="2.25" stroke-linejoin="round" stroke-linecap="round" vector-effect="non-scaling-stroke" />
+        <circle cx="@F(_lastX)" cy="@F(_lastY)" r="3.5" fill="currentColor" vector-effect="non-scaling-stroke" />
+    </svg>
+}
+
+@code {
+    private const double Width = 300;
+    private const double Height = 80;
+    private const double Pad = 6;
+    private readonly string _gradientId = $"spark-{Guid.NewGuid():N}";
+    private string? _path;
+    private string? _area;
+    private double? _zeroY;
+    private double _lastX;
+    private double _lastY;
+
+    [Parameter, EditorRequired]
+    public IReadOnlyList<decimal> Values { get; set; } = [];
+
+    [Parameter, EditorRequired]
+    public string Label { get; set; } = string.Empty;
+
+    [Parameter]
+    public string? Class { get; set; }
+
+    protected override void OnParametersSet()
+    {
+        if (Values.Count < 2)
+        {
+            _path = null;
+            return;
+        }
+
+        var min = (double)Values.Min();
+        var max = (double)Values.Max();
+        var span = max - min == 0 ? 1 : max - min;
+        double X(int i) => i * Width / (Values.Count - 1);
+        double Y(double v) => Pad + (max - v) / span * (Height - 2 * Pad);
+
+        var points = Values.Select((v, i) => (X: X(i), Y: Y((double)v))).ToList();
+        _path = "M" + string.Join(" L", points.Select(p => $"{F(p.X)},{F(p.Y)}"));
+        _area = $"{_path} L{F(Width)},{F(Height)} L0,{F(Height)} Z";
+        _zeroY = min < 0 && max > 0 ? Y(0) : null;
+        (_lastX, _lastY) = points[^1];
+    }
+
+    private static string F(double value) => value.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture);
+}
