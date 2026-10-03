@@ -23,6 +23,7 @@ public static class DependencyInjection
         services.AddScoped<FinancialApp.Application.Budgets.BudgetCalculator>();
         services.AddScoped<FinancialApp.Application.CashFlow.CashFlowInputBuilder>();
         services.AddScoped<FinancialApp.Application.CashFlow.CashFlowAlertService>();
+        services.AddScoped<FinancialApp.Application.Onboarding.DiagnosisService>();
         services.AddScoped<WorkspaceAuthorization>();
         services.AddScoped<FinancialApp.Application.Billing.ISubscriptionAccessReader, FinancialApp.Application.Billing.SubscriptionAccessReader>();
         services.AddValidatorsFromAssembly(assembly, ServiceLifetime.Scoped, includeInternalTypes: true);

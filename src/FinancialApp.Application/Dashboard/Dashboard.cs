@@ -51,7 +51,11 @@ public sealed record DashboardView(
     BudgetSummary Budget,
     ChecklistView Checklist,
     bool CanCreateTransactions,
-    MonthForecast? Forecast = null);
+    MonthForecast? Forecast = null,
+    DiagnosisSummary? Diagnosis = null);
+
+/// <summary>Resumo do último diagnóstico para o painel: fase e a primeira prioridade.</summary>
+public sealed record DiagnosisSummary(DateOnly Date, string StageName, string? FirstPriority, string? FirstPriorityLink);
 
 /// <summary>
 /// FIN-113: resultado previsto do mês (receitas − despesas, realizadas e previstas, por competência) e saldo
@@ -174,7 +178,22 @@ public sealed class DashboardQueryHandler(
             budgetSummary,
             checklist,
             membership.Role is { } role && RolePermissions.Allows(role, Permission.TransactionsWrite),
-            forecast);
+            forecast,
+            await DiagnosisAsync(cancellationToken));
+    }
+
+    private async Task<DiagnosisSummary?> DiagnosisAsync(CancellationToken cancellationToken)
+    {
+        var metrics = await db.Set<FinancialApp.Domain.Onboarding.FinancialSnapshot>().AsNoTracking()
+            .OrderByDescending(s => s.SnapshotDate).ThenByDescending(s => s.CreatedAt).Select(s => s.Metrics).FirstOrDefaultAsync(cancellationToken);
+        if (metrics is null)
+        {
+            return null;
+        }
+
+        var view = System.Text.Json.JsonSerializer.Deserialize<FinancialApp.Application.Onboarding.DiagnosisView>(metrics, FinancialApp.Application.Onboarding.DiagnosisService.Json)!;
+        var first = view.Priorities.FirstOrDefault();
+        return new DiagnosisSummary(view.Date, view.StageName, first?.Title, first?.Link);
     }
 
     /// <summary>Recorrências no cartão ainda não lançadas neste mês (as de conta já estão materializadas como pendentes).</summary>
@@ -203,6 +222,8 @@ public sealed class DashboardQueryHandler(
         var hasIncome = await db.Set<Transaction>().AnyAsync(t => t.Type == TransactionType.Income && t.Source != TransactionSource.System, cancellationToken);
         var hasExpense = await db.Set<Transaction>().AnyAsync(t => t.Type == TransactionType.Expense && t.Source != TransactionSource.System, cancellationToken);
         var hasDebts = await db.Set<FinancialApp.Domain.Debts.Debt>().AnyAsync(cancellationToken);
+        var profileDone = await db.Set<FinancialApp.Domain.Onboarding.OnboardingProfile>().AnyAsync(p => p.CompletedAt != null, cancellationToken);
+        var hasDiagnosis = await db.Set<FinancialApp.Domain.Onboarding.FinancialSnapshot>().AnyAsync(cancellationToken);
 
         ChecklistItemState Of(ChecklistItem item, bool done) =>
             done ? ChecklistItemState.Done : state.IsSkipped(item) ? ChecklistItemState.Skipped : ChecklistItemState.Pending;
@@ -210,20 +231,22 @@ public sealed class DashboardQueryHandler(
         var items = new List<ChecklistItemView>
         {
             new(ChecklistItem.AccountCreated, ChecklistItemState.Done, false),
-            new(ChecklistItem.FinancialProfile, ChecklistItemState.Unavailable, false),
+            new(ChecklistItem.FinancialProfile, profileDone ? ChecklistItemState.Done : ChecklistItemState.Pending, false),
             new(ChecklistItem.AddAccount, Of(ChecklistItem.AddAccount, hasAccount), false),
             new(ChecklistItem.AddCreditCard, Of(ChecklistItem.AddCreditCard, hasCard), !hasCard),
             new(ChecklistItem.RegisterIncome, Of(ChecklistItem.RegisterIncome, hasIncome), false),
             new(ChecklistItem.RegisterExpenses, Of(ChecklistItem.RegisterExpenses, hasExpense), false),
 
-            // Dívidas e diagnóstico chegam nas Fases F12/F13; até lá não contam no progresso.
             new(ChecklistItem.InformDebts, Of(ChecklistItem.InformDebts, hasDebts), !hasDebts),
-            new(ChecklistItem.ReceiveDiagnosis, ChecklistItemState.Unavailable, false),
+            new(ChecklistItem.ReceiveDiagnosis, hasDiagnosis ? ChecklistItemState.Done : ChecklistItemState.Pending, false),
         };
 
         var available = items.Where(i => i.State != ChecklistItemState.Unavailable).ToList();
         var completed = available.Count(i => i.State is ChecklistItemState.Done or ChecklistItemState.Skipped);
-        var next = available.FirstOrDefault(i => i.State == ChecklistItemState.Pending)?.Item;
+        // FIN-095: destaca primeiro os cadastros concretos; perfil e diagnóstico vêm depois (o assistente cobre os dois).
+        var next = available.Where(i => i.State == ChecklistItemState.Pending)
+            .OrderBy(i => i.Item is ChecklistItem.FinancialProfile or ChecklistItem.ReceiveDiagnosis ? 1 : 0)
+            .FirstOrDefault()?.Item;
         return new ChecklistView(items, completed, available.Count, next, state.DismissedAt is null && next is not null);
     }
 }

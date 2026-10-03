@@ -92,7 +92,7 @@ app.UseRateLimiter();
 app.UseAntiforgery();
 
 app.MapHealthEndpoints();
-app.MapApi().MapTenancyEndpoints().MapAccountsEndpoints().MapCategoriesEndpoints().MapTransactionsEndpoints().MapCardsEndpoints().MapRecurringEndpoints().MapBudgetsEndpoints().MapDashboardEndpoints().MapCashFlowEndpoints().MapDebtsEndpoints();
+app.MapApi().MapTenancyEndpoints().MapAccountsEndpoints().MapCategoriesEndpoints().MapTransactionsEndpoints().MapCardsEndpoints().MapRecurringEndpoints().MapBudgetsEndpoints().MapDashboardEndpoints().MapCashFlowEndpoints().MapDebtsEndpoints().MapOnboardingEndpoints();
 app.MapPaymentWebhooks();
 app.MapJobs();
 app.MapStaticAssets();

@@ -601,7 +601,7 @@ public sealed record DebtPlanView(
 [RequiresPermission(Permission.SimulationsRun)]
 public sealed record GetDebtPlanQuery(decimal? MonthlyBudget = null, decimal ExtraMonthly = 0m, DateOnly? LumpSumMonth = null, decimal? LumpSumAmount = null) : IQuery<Result<DebtPlanView>>;
 
-public sealed class DebtPlanQueryHandler(IAppDbContext db, WorkspaceClock workspaceClock) : IQueryHandler<GetDebtPlanQuery, Result<DebtPlanView>>
+public sealed class DebtPlanQueryHandler(IAppDbContext db, WorkspaceClock workspaceClock, FinancialApp.Application.Onboarding.DiagnosisService diagnosis) : IQueryHandler<GetDebtPlanQuery, Result<DebtPlanView>>
 {
     private static readonly DebtEngine Engine = new();
     private static readonly DebtStrategyKind[] Strategies = [DebtStrategyKind.Avalanche, DebtStrategyKind.Snowball, DebtStrategyKind.CashFlowRelease];
@@ -633,16 +633,33 @@ public sealed class DebtPlanQueryHandler(IAppDbContext db, WorkspaceClock worksp
         var baseResult = Engine.Calculate(Input(asOf, snapshots, budget, lumpSums));
         var withExtra = query.ExtraMonthly > 0m ? Engine.Calculate(Input(asOf, snapshots, budget + query.ExtraMonthly, lumpSums)) : null;
 
+        // NO_SAFETY_MARGIN (docs/15 §5.4): o valor para dívidas consome toda a sobra do mês (renda − essenciais − cartão).
+        var monthly = await diagnosis.BuildAsync(today, cancellationToken);
+        var room = monthly.MonthlyIncome - monthly.EssentialExpenses - monthly.CardMonthlyBill;
+        var baseView = WithSafetyMargin(ToView(budget, baseResult), monthly.MonthlyIncome, room);
+        var extraView = withExtra is null ? null : WithSafetyMargin(ToView(budget + query.ExtraMonthly, withExtra), monthly.MonthlyIncome, room);
+
         return new DebtPlanView(
             new DateOnly(asOf.Year, asOf.Month, 1),
             [.. snapshots.Select(s => new PlannedDebtView(s.DebtId, s.Name, s.Balance, s.MonthlyRate, s.MinimumPayment, s.MonthlyRate is null, s.AllowsPrepayment))],
             snapshots.Sum(s => s.Balance),
             minimums,
-            ToView(budget, baseResult),
-            withExtra is null ? null : ToView(budget + query.ExtraMonthly, withExtra),
+            baseView,
+            extraView,
             query.ExtraMonthly,
             [.. baseResult.Assumptions.Select(a => a.Description)],
             baseResult.Version.ToString());
+    }
+
+    private static DebtComparisonView WithSafetyMargin(DebtComparisonView view, decimal income, decimal room)
+    {
+        if (income <= 0m || view.MonthlyBudget < room)
+        {
+            return view;
+        }
+
+        var text = $"Esse valor usa toda a sobra do mês ({room.ToString("C2", System.Globalization.CultureInfo.GetCultureInfo("pt-BR"))}, renda menos essenciais e cartão): não sobra margem para imprevistos. A escolha é sua.";
+        return view with { Warnings = [.. view.Warnings, text] };
     }
 
     private static DebtPlanInput Input(DateOnly today, IReadOnlyList<DebtSnapshot> debts, decimal budget, IReadOnlyList<LumpSumContribution> lumpSums) =>

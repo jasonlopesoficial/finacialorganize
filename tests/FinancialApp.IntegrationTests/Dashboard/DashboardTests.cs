@@ -60,7 +60,7 @@ public sealed class DashboardTests(PostgresFixture db) : IAsyncLifetime
         view.Checklist.Visible.ShouldBeTrue();
         view.Checklist.Next.ShouldBe(ChecklistItem.AddAccount);
         view.Checklist.Completed.ShouldBe(1);
-        view.Checklist.Total.ShouldBe(6, "perfil e diagnóstico chegam na F13");
+        view.Checklist.Total.ShouldBe(8);
         view.AvailableBalance.ShouldBe(0m);
         view.UpcomingBills.ShouldBeEmpty();
         view.FirstName.ShouldBe("Pessoa");
