@@ -1,0 +1,263 @@
+@page "/fluxo-de-caixa"
+@using System.Globalization
+@using FinancialApp.Application.CashFlow
+@using FinancialApp.Application.Common.Messaging
+@using FinancialApp.Domain.Common
+@using FinancialApp.Domain.Engines
+@using FinancialApp.Domain.Engines.CashFlow
+@using Syncfusion.Blazor.Charts
+@inject IQueryHandler<GetCashFlowQuery, Result<CashFlowView>> GetCashFlow
+@inject IConfiguration Configuration
+
+<PageTitle>Fluxo de caixa · FinancialApp</PageTitle>
+
+<div class="row-between page-heading">
+    <PageHeader Title="Fluxo de caixa" Subtitle="Como seu saldo deve evoluir com o que já está cadastrado" />
+</div>
+
+@if (_error is not null)
+{
+    <div class="status-message status-message--error" role="alert"><strong>Atenção:</strong> @_error</div>
+}
+
+@if (_view is null)
+{
+    <LoadingSkeleton Label="Calculando projeção…" />
+}
+else
+{
+    <div class="toolbar">
+        <div class="segmented" role="group" aria-label="Horizonte">
+            @foreach (var days in Horizons)
+            {
+                <button class="segmented__option" aria-pressed="@(_days == days ? "true" : "false")" @onclick="() => ChangeHorizonAsync(days)">@days dias</button>
+            }
+        </div>
+    </div>
+
+    @if (_view.FirstDeficit is { } deficit)
+    {
+        <div class="status-message status-message--error" role="alert">
+            <strong>Seu saldo poderá ficar negativo em @deficit.StartDate.ToString("dd/MM/yyyy", PtBr).</strong>
+            Nesse dia ele chega a <MoneyText Value="deficit.BalanceAtStart" />, depois de <em>@deficit.TriggerDescription</em> (<MoneyText Value="deficit.TriggerAmount" />).
+            @if (deficit.RecoveryDate is { } recovery)
+            {
+                <span>Volta a ficar positivo em @recovery.ToString("dd/MM", PtBr).</span>
+            }
+            <span>O menor saldo previsto é <MoneyText Value="deficit.LowestBalance" /> em @deficit.LowestBalanceDate.ToString("dd/MM", PtBr).</span>
+        </div>
+    }
+
+    <section class="card totals" aria-label="Resumo da projeção">
+        <div>
+            <span class="totals__label">Saldo hoje</span>
+            <strong class="totals__value"><MoneyText Value="_view.OpeningBalance" /></strong>
+        </div>
+        <div>
+            <span class="totals__label">Fim do mês</span>
+            <strong class="totals__value"><MoneyText Value="_view.ProjectedEndOfMonthBalance" ShowTone="true" /></strong>
+        </div>
+        <div>
+            <span class="totals__label">Menor saldo (@_view.LowestBalanceDate.ToString("dd/MM", PtBr))</span>
+            <strong class="totals__value"><MoneyText Value="_view.LowestBalance" ShowTone="true" /></strong>
+        </div>
+        <div>
+            <span class="totals__label">Em @_view.HorizonEnd.ToString("dd/MM/yyyy", PtBr)</span>
+            <strong class="totals__value"><MoneyText Value="_view.Daily[^1].ClosingBalance" ShowTone="true" /></strong>
+        </div>
+    </section>
+
+    <section class="card cash-flow__section" aria-labelledby="chart-title">
+        <h2 id="chart-title">Saldo projetado dia a dia</h2>
+        @if (_chartLicensed)
+        {
+            <SfChart Height="320px" Width="100%">
+                <ChartPrimaryXAxis ValueType="Syncfusion.Blazor.Charts.ValueType.DateTime" LabelFormat="dd/MM" IntervalType="IntervalType.Days" />
+                <ChartPrimaryYAxis LabelFormat="C0" Minimum="@_yMin" Maximum="@_yMax" Interval="@_yInterval">
+                    @if (_yMin < 0)
+                    {
+                        <ChartStriplines>
+                            <ChartStripline Start="@_yMin" End="0" Color="#dc2626" Opacity="0.08" />
+                        </ChartStriplines>
+                    }
+                </ChartPrimaryYAxis>
+                <ChartTooltipSettings Enable="true" Header="" Format="${point.x}: <b>${point.y}</b>" />
+                <ChartSeriesCollection>
+                    <ChartSeries DataSource="@_points" XName="@nameof(ChartPoint.Date)" YName="@nameof(ChartPoint.Balance)" Type="ChartSeriesType.StepLine" Width="2" Fill="#1f6f5c" Name="Saldo" />
+                </ChartSeriesCollection>
+            </SfChart>
+            <p class="field-hint">@(_yMin < 0 ? "A faixa vermelha marca a área abaixo de zero. " : "")Passe o mouse sobre a linha para ver o saldo de cada dia.</p>
+        }
+        else
+        {
+            <p class="field-hint">O gráfico do Syncfusion precisa de uma chave de licença (variável <code>SYNCFUSION_LICENSE_KEY</code>). Sem ela, use a tabela de movimentos abaixo.</p>
+        }
+    </section>
+
+    <section class="card cash-flow__section" aria-labelledby="explain-title">
+        <h2 id="explain-title">Como chegamos nesse resultado?</h2>
+        <div class="form-field form-field--inline">
+            <label for="explain-on">Saldo previsto em</label>
+            <input id="explain-on" type="date" min="@_view.AsOf.ToString("yyyy-MM-dd")" max="@_view.HorizonEnd.ToString("yyyy-MM-dd")" value="@_view.ExplainedDate.ToString("yyyy-MM-dd")" @onchange="ExplainAsync" />
+        </div>
+        <dl class="summary-list explanation">
+            @foreach (var line in _view.Explanation)
+            {
+                <dt>@Symbol(line.Operator) @line.Label</dt>
+                <dd>
+                    @if (line.Amount is { } amount)
+                    {
+                        @if (line.Operator == ExplanationOperator.Equals)
+                        {
+                            <strong><MoneyText Value="amount" ShowTone="true" /></strong>
+                        }
+                        else
+                        {
+                            <MoneyText Value="amount" />
+                        }
+                    }
+                </dd>
+            }
+        </dl>
+        @if (_view.Assumptions.Count > 0)
+        {
+            <h3 class="cash-flow__subtitle">Premissas</h3>
+            <ul class="assumptions">
+                @foreach (var assumption in _view.Assumptions)
+                {
+                    <li>@assumption</li>
+                }
+            </ul>
+        }
+        <p class="field-hint">Projeção baseada nos lançamentos, recorrências e faturas cadastrados. Não é uma garantia: valores e datas podem mudar. Motor @_view.EngineVersion.</p>
+    </section>
+
+    <section class="card cash-flow__section" aria-labelledby="events-title">
+        <h2 id="events-title">Movimentos previstos</h2>
+        @if (_view.Events.Count == 0)
+        {
+            <EmptyState Title="Nada previsto no período" Description="Cadastre contas a pagar, recorrências e cartões para ver a projeção ganhar forma." />
+        }
+        else
+        {
+            <div class="table-scroll">
+                <table class="data-table">
+                    <thead>
+                        <tr><th scope="col">Data</th><th scope="col">Descrição</th><th scope="col">Origem</th><th scope="col" class="numeric">Valor</th><th scope="col" class="numeric">Saldo no dia</th></tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var item in _view.Events)
+                        {
+                            <tr>
+                                <td class="nowrap">@item.Date.ToString("dd/MM", PtBr)</td>
+                                <td>@item.Description</td>
+                                <td><span class="status-badge @CertaintyClass(item.Certainty)">@KindLabel(item.Kind)</span></td>
+                                <td class="numeric nowrap"><MoneyText Value="item.Signed" ShowTone="true" ShowPlusSign="true" /></td>
+                                <td class="numeric nowrap"><MoneyText Value="_closing[item.Date]" ShowTone="true" /></td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        }
+    </section>
+}
+
+@code {
+    private static readonly CultureInfo PtBr = CultureInfo.GetCultureInfo("pt-BR");
+    private static readonly int[] Horizons = [30, 60, 90];
+
+    private CashFlowView? _view;
+    private List<ChartPoint> _points = [];
+    private Dictionary<DateOnly, decimal> _closing = [];
+    private bool _chartLicensed;
+    private double _yMin;
+    private double _yMax;
+    private double _yInterval;
+    private int _days = 30;
+    private DateOnly? _explainOn;
+    private string? _error;
+
+    protected override Task OnInitializedAsync()
+    {
+        // Sem chave, o SfChart abre um modal de licença que a CSP impede de fechar.
+        _chartLicensed = !string.IsNullOrWhiteSpace(Configuration["SYNCFUSION_LICENSE_KEY"]);
+        return LoadAsync();
+    }
+
+    private async Task ChangeHorizonAsync(int days)
+    {
+        _days = days;
+        _explainOn = null;
+        await LoadAsync();
+    }
+
+    private async Task ExplainAsync(Microsoft.AspNetCore.Components.ChangeEventArgs args)
+    {
+        if (DateOnly.TryParse(args.Value?.ToString(), CultureInfo.InvariantCulture, out var date))
+        {
+            _explainOn = date;
+            await LoadAsync();
+        }
+    }
+
+    private async Task LoadAsync()
+    {
+        var result = await GetCashFlow.Handle(new GetCashFlowQuery(_days, _explainOn), CancellationToken.None);
+        if (result.IsFailure)
+        {
+            _error = result.Error.Message;
+            return;
+        }
+
+        _error = null;
+        _view = result.Value;
+        _points = [.. _view.Daily.Select(d => new ChartPoint(d.Date.ToDateTime(TimeOnly.MinValue), (double)d.ClosingBalance))];
+        _closing = _view.Daily.ToDictionary(d => d.Date, d => d.ClosingBalance);
+        ScaleAxis(_points.Min(p => p.Balance), _points.Max(p => p.Balance));
+    }
+
+    /// <summary>Escala com o zero sempre visível e intervalo "redondo" (1, 2 ou 5 × 10ⁿ), sem rótulos repetidos.</summary>
+    private void ScaleAxis(double min, double max)
+    {
+        var low = Math.Min(0, min);
+        var high = Math.Max(0, max);
+        var raw = Math.Max(high - low, 10) / 5;
+        var magnitude = Math.Pow(10, Math.Floor(Math.Log10(raw)));
+        _yInterval = new[] { 1d, 2d, 5d, 10d }.Select(f => f * magnitude).First(step => step >= raw);
+        _yMin = Math.Floor(low / _yInterval) * _yInterval;
+        _yMax = Math.Ceiling(high / _yInterval) * _yInterval;
+        if (_yMax <= high)
+        {
+            _yMax += _yInterval;
+        }
+    }
+
+    private static string Symbol(ExplanationOperator op) => op switch
+    {
+        ExplanationOperator.Add => "+",
+        ExplanationOperator.Subtract => "−",
+        ExplanationOperator.Equals => "=",
+        _ => string.Empty,
+    };
+
+    private static string KindLabel(CashFlowEventKind kind) => kind switch
+    {
+        CashFlowEventKind.Salary or CashFlowEventKind.OtherIncome => "Receita",
+        CashFlowEventKind.PendingTransaction => "Lançamento",
+        CashFlowEventKind.RecurringBill => "Recorrência",
+        CashFlowEventKind.CardInvoice => "Fatura",
+        CashFlowEventKind.LoanInstallment or CashFlowEventKind.DebtPayment => "Dívida",
+        CashFlowEventKind.GoalContribution => "Meta",
+        _ => "Simulação",
+    };
+
+    private static string CertaintyClass(Certainty certainty) => certainty switch
+    {
+        Certainty.Confirmed => "status-badge--ok",
+        Certainty.Expected => "status-badge--pending",
+        _ => "status-badge--muted",
+    };
+
+    private sealed record ChartPoint(DateTime Date, double Balance);
+}

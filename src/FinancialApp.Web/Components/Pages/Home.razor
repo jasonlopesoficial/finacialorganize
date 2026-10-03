@@ -108,6 +108,26 @@ else
             <p class="field-hint">Pelo mês de competência, pagas e pendentes. <a href="lancamentos">ver lançamentos</a></p>
         </section>
 
+        @if (_view.Forecast is { } forecast && _view.AccountCount > 0)
+        {
+            <section class="card dashboard-panel" aria-labelledby="forecast-title">
+                <h2 id="forecast-title" class="dashboard-panel__title">Previsão do mês</h2>
+                <dl class="summary-list">
+                    <dt>Receitas previstas</dt>
+                    <dd><MoneyText Value="forecast.ExpectedIncome" /></dd>
+                    <dt>Despesas previstas</dt>
+                    <dd><MoneyText Value="forecast.ExpectedExpense" /></dd>
+                    <dt>Saldo em conta no fim do mês</dt>
+                    <dd><strong><MoneyText Value="forecast.ProjectedEndOfMonthBalance" ShowTone="true" /></strong></dd>
+                </dl>
+                @if (forecast.NextDeficitDate is { } deficitDate)
+                {
+                    <p class="status-message status-message--error" role="alert">Seu saldo poderá ficar negativo em @deficitDate.ToString("dd/MM") (<MoneyText Value="forecast.NextDeficitBalance ?? 0m" />).</p>
+                }
+                <p class="field-hint">Receitas e despesas do mês inteiro (competência, com recorrências). O saldo segue as datas de pagamento: compras no cartão só saem na fatura. Projeção, não garantia. <a href="fluxo-de-caixa">ver fluxo de caixa</a></p>
+            </section>
+        }
+
         <section class="card dashboard-panel" aria-labelledby="bills-title">
             <h2 id="bills-title" class="dashboard-panel__title">Próximas contas (7 dias)</h2>
             @if (_view.UpcomingBills.Count == 0)

@@ -41,7 +41,8 @@
 | Fuso fixo America/Sao_Paulo na exibição | Correto para o público-alvo; workspaces com outro fuso exibiriam horário de Brasília | Usar o fuso do workspace quando houver configuração |
 | Lista de lançamentos com tabela própria (não `SfGrid`) | Desvio do plano, sem perda funcional | Registrado na T-074 |
 | Estorno e antecipação de parcelas (FIN-043) | Cancelar compra já faturada exclui a compra inteira | Próxima evolução de cartões |
-| Previsão de fechamento, projeção de 90 dias, dívidas e diagnóstico | Ainda não aparecem no painel | Fases F11 a F13 |
+| Dívidas e diagnóstico | Ainda não aparecem no painel (fluxo de caixa e previsão do mês entregues na F11) | Fases F12 e F13 |
+| Licença do Syncfusion ausente no ambiente local | O gráfico do fluxo de caixa fica oculto sem `SYNCFUSION_LICENSE_KEY` | Configurar a chave (licença Community ou paga) |
 | E-mail para alertas de orçamento e preferências de notificação | Só in-app | FIN-080 (V1) |
 | Itens jurídicos (termos, privacidade, LGPD) | Textos marcados NEEDS LEGAL VALIDATION | Revisão jurídica antes de abrir a testadores externos |
 

@@ -40,6 +40,7 @@
     <PackageVersion Include="Syncfusion.Blazor.Navigations" Version="35.1.37" />
     <PackageVersion Include="Syncfusion.Blazor.Notifications" Version="35.1.37" />
     <PackageVersion Include="Syncfusion.Blazor.ProgressBar" Version="35.1.37" />
+    <PackageVersion Include="Syncfusion.Blazor.Charts" Version="35.1.37" />
   </ItemGroup>
   <ItemGroup Label="Testes">
     <PackageVersion Include="xunit.v3" Version="4.0.1" />

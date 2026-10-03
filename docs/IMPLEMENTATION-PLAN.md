@@ -1,7 +1,7 @@
 # IMPLEMENTATION PLAN — Controle de Execução
 
 > **Arquivo de controle entre sessões do Claude Code.** Leia após o `CLAUDE.md` no início de cada sessão.
-> Última atualização: 2026-10-01 · Responsável pela atualização: quem executar a tarefa.
+> Última atualização: 2026-10-02 · Responsável pela atualização: quem executar a tarefa.
 
 ## Legenda de status
 
@@ -24,7 +24,7 @@
 
 ## ▶ Próxima tarefa recomendada
 
-**Fases 0 a F3 concluídas (2026-10-02)**, exceto T-057/T-058 (BLOCKED por D1). Fases F4 a F10 entregues; marco MVP-α aguardando revisão jurídica e convite a testadores (T-098, ver `docs/MVP-ALPHA-REVIEW.md`). Próxima: **T-100 — Fluxo de caixa (Fase F11)**.
+**Fases 0 a F3 concluídas (2026-10-02)**, exceto T-057/T-058 (BLOCKED por D1). Fases F4 a F11 entregues; marco MVP-α aguardando revisão jurídica e convite a testadores (T-098, ver `docs/MVP-ALPHA-REVIEW.md`). Próxima: **T-105 — Dívidas (Fase F12)**.
 
 ## Decisões que bloqueiam tarefas (ver `docs/ANALYSIS.md`)
 
@@ -190,10 +190,10 @@
 
 | ID | Phase | Task | Status | Dependencies | Files | Tests | Notes |
 |---|---|---|---|---|---|---|---|
-| T-100 | F11 | `CashFlowEngine` puro: eventos (pendentes, recorrências virtuais, faturas, parcelas de dívidas), saldo diário, `FutureCashDeficit`, trilha de explicação | TODO | T-085, T-080 | `Domain/Engines/CashFlow/*` | Unit com fixtures de `16-cashflow-engine.md` | — |
-| T-101 | F11 | Montagem dos inputs (Application) a partir do workspace | TODO | T-100, T-087, T-084 | `Application/CashFlow/*` | Integração | — |
-| T-102 | F11 | UI: gráfico de saldo projetado (`SfChart`), alerta de déficit, "Como chegamos nesse resultado?" | TODO | T-101 | `Web/Components/Pages/CashFlow/*` | bUnit | FIN-064–FIN-066 |
-| T-103 | F11 | Previsão de fechamento do mês no dashboard + notificação de déficit | TODO | T-101, T-092 | `Application/Dashboard/*` | Integração | FIN-113 |
+| T-100 | F11 | `CashFlowEngine` puro: eventos (pendentes, recorrências virtuais, faturas, parcelas de dívidas), saldo diário, `FutureCashDeficit`, trilha de explicação | DONE | T-085, T-080 | `Domain/Engines/CashFlow/*` | Unit com fixtures de `16-cashflow-engine.md` | 2026-10-02 · Ordem no mesmo dia: entradas confirmadas/esperadas, saídas, entradas estimadas; déficit pelo saldo de fechamento do dia; `Explain` por data; horizonte máximo de 400 dias. Parcelas de dívidas entram na T-109 |
+| T-101 | F11 | Montagem dos inputs (Application) a partir do workspace | DONE | T-100, T-087, T-084 | `Application/CashFlow/*` | Integração | 2026-10-02 · Saldo inicial das contas do disponível; pendentes atrasados contam hoje (premissa explícita); transferências entre contas do disponível são neutras; recorrências virtuais só após o watermark; compras no cartão só via fatura (premissa: pagamento integral no vencimento). API `GET /workspaces/{id}/cash-flow?days=&explainOn=` |
+| T-102 | F11 | UI: gráfico de saldo projetado (`SfChart`), alerta de déficit, "Como chegamos nesse resultado?" | DONE | T-101 | `Web/Components/Pages/CashFlow/*` | bUnit | 2026-10-02 · `/fluxo-de-caixa` com 30/60/90 dias, alerta, explicação por data, premissas e movimentos. `SfChart` (StepLine) só é exibido com `SYNCFUSION_LICENSE_KEY`: sem chave o Charts abre um modal de licença que a CSP impede de fechar. bUnit segue como lacuna (F15). FIN-064–FIN-066 |
+| T-103 | F11 | Previsão de fechamento do mês no dashboard + notificação de déficit | DONE | T-101, T-092 | `Application/Dashboard/*` | Integração | 2026-10-02 · Painel "Previsão do mês" (competência + saldo em caixa). `CashFlowAlertJob` diário 07:00: notifica Owner/Admin, uma vez por data de déficit, citando o evento causador. FIN-113 |
 
 ## Phase F12 — Debts + Avalanche/Snowball (EPIC-010, EPIC-011 · FIN-053–FIN-058)
 

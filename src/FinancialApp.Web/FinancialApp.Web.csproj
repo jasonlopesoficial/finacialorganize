@@ -26,6 +26,7 @@
     <PackageReference Include="Syncfusion.Blazor.Navigations" />
     <PackageReference Include="Syncfusion.Blazor.Notifications" />
     <PackageReference Include="Syncfusion.Blazor.ProgressBar" />
+    <PackageReference Include="Syncfusion.Blazor.Charts" />
   </ItemGroup>
 
 </Project>
