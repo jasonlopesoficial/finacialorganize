@@ -447,3 +447,36 @@ Calculadas a partir de `subscription_status_history` e `payment` (sem dados fina
 - `SubscriptionAccessPolicy` por estado × operação (leitura/escrita/export).
 - Dunning job com `TimeProvider` falso (D0, D+3, D+7, D+37).
 - `FakePaymentGateway` cobre todos os cenários para testes E2E sem rede.
+
+## 16. Adaptador Stripe implementado (T-057, ADR-015)
+
+Código: `Infrastructure/Payments/Stripe/StripePaymentGateway.cs` (SDK `Stripe.net` 53.0.0, API `2026-09-30.endive`), front-end `Web/wwwroot/js/stripe-card.js` e `Components/Pages/Billing/CardChooser.razor`. Ativado com `Payments__Provider=Stripe`; a aplicação **não sobe** se faltar alguma das variáveis abaixo.
+
+| Variável | Conteúdo |
+|---|---|
+| `Payments__Stripe__SecretKey` | Chave secreta (`sk_test_...` em homologação). Só no `.env`/secret manager |
+| `Payments__Stripe__PublishableKey` | Chave pública (`pk_test_...`), entregue ao Stripe.js |
+| `Payments__Stripe__WebhookSecret` | Segredo do endpoint (`whsec_...`) |
+| `Payments__Stripe__PriceId` | Preço recorrente mensal de R$ 19,90 em BRL (`price_...`) |
+
+Fluxo:
+
+1. O navegador carrega o Stripe.js de `js.stripe.com` (nunca empacotado) e monta o **Payment Element** em modo `setup`, `paymentMethodCreation: "manual"`, só cartão. `stripe.createPaymentMethod({ elements })` devolve o id `pm_...`. Número e CVV ficam no iframe da Stripe.
+2. `StartTrialHandler`: cria o customer (chave de idempotência por usuário) → recupera o PaymentMethod, **recusa** se já pertence a outro customer, anexa e define como `invoice_settings.default_payment_method` → cria a assinatura com `trial_period_days = 30`, `default_payment_method`, `trial_settings.end_behavior.missing_payment_method = cancel` e chave de idempotência por workspace.
+3. Cancelamento pelo cliente: `cancel_at_period_end = true` (acesso até o fim do período, como no domínio). A Stripe envia `customer.subscription.deleted` no fim; o processador ignora a transição repetida.
+4. Troca de cartão: anexa o novo PaymentMethod e atualiza o padrão do customer e da assinatura.
+5. Erros de cartão (`card_error`) viram `Payment.CardDeclined` sem repassar a mensagem do emissor; demais falhas viram `Payment.GatewayUnavailable` e são registradas sem dados do cartão.
+
+Webhook `POST /webhooks/payments/stripe` (header `Stripe-Signature`, tolerância de 300 s, `EventUtility.ConstructEvent`):
+
+| Evento Stripe | Canônico | Observação |
+|---|---|---|
+| `invoice.paid` com `amount_paid > 0` | PaymentApproved | Valor em centavos ÷ 100; id do pagamento = id da fatura; assinatura de `parent.subscription_details.subscription` |
+| `invoice.paid` com `amount_paid = 0` | Unknown (ignorado) | Fatura de R$ 0,00 do início do período gratuito |
+| `invoice.payment_failed` | PaymentRejected | Id do pagamento = `fatura#tentativa`: cada retentativa é registrada |
+| `customer.subscription.deleted` | SubscriptionCanceled | |
+| `customer.subscription.paused` / `resumed` | SubscriptionPaused / SubscriptionResumed | Resumed ainda não altera estado (§7.2) |
+
+Eventos a assinar no painel: os cinco acima. CSP: com Stripe ativa, `script-src` e `frame-src` liberam `js.stripe.com`, `*.js.stripe.com` (e `hooks.stripe.com` em `frame-src`); `connect-src` libera `api.stripe.com`; `img-src` libera `*.stripe.com`. Sem Stripe, `frame-src 'none'`.
+
+**NEEDS VALIDATION** em modo de teste (T-058): versão nomeada vigente do Stripe.js (usada: `dahlia`); se a API Trial Offer substitui `trial_period_days` para novas integrações (§10); se cartões brasileiros exigem autenticação no fim do teste (o `pending_setup_intent` da assinatura não é tratado ainda); política de retentativas (Smart Retries) × `BillingOptions.GracePeriodDays`; reconciliação periódica (§7.3).

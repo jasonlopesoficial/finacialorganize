@@ -64,6 +64,11 @@ services:
       PLATFORM_ADMIN_EMAILS: ${PLATFORM_ADMIN_EMAILS:-}
       PLATFORM_SUPPORT_EMAILS: ${PLATFORM_SUPPORT_EMAILS:-}
       Payments__Provider: ${Payments__Provider:-Fake}
+      # Stripe (ADR-015): só lidas com Payments__Provider=Stripe. Chaves de teste (sk_test_/pk_test_) no .env local.
+      Payments__Stripe__SecretKey: ${Payments__Stripe__SecretKey:-}
+      Payments__Stripe__PublishableKey: ${Payments__Stripe__PublishableKey:-}
+      Payments__Stripe__WebhookSecret: ${Payments__Stripe__WebhookSecret:-}
+      Payments__Stripe__PriceId: ${Payments__Stripe__PriceId:-}
       Email__Provider: ${Email__Provider:-Smtp}
       Email__Smtp__Host: mailpit
       Email__Smtp__Port: "1025"

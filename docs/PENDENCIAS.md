@@ -6,7 +6,7 @@
 
 | Item | O que decidir | O que fica travado |
 |---|---|---|
-| ~~D1 Gateway de pagamento~~ | **Decidido em 2026-10-03: Stripe** (ADR-015) | Falta: conta Stripe com chaves de teste para implementar e homologar o adaptador (T-057, T-058, T-151) |
+| ~~D1 Gateway de pagamento~~ | **Decidido em 2026-10-03: Stripe** (ADR-015) | Adaptador implementado (docs/13 §16). Falta: chaves de teste, preço de R$ 19,90 e segredo de webhook no `.env` local para homologar (T-058), depois staging (T-151) |
 | **D3 Licença Syncfusion** | Licença Community (gratuita, conferir elegibilidade) ou paga | Gráficos do fluxo de caixa e do planejador de dívidas (ocultos sem `SYNCFUSION_LICENSE_KEY`); uso em produção |
 | ~~D7 Nuvem e hospedagem~~ | **Decidido em 2026-10-03: VPS KVM Hostinger em São Paulo** (ADR-016) | Falta: contratar o VPS (São Paulo), domínio, destino do backup fora do servidor (T-158) |
 | **D8 Provedor de e-mail** | Ex.: SES, SendGrid, Postmark | Envio real (confirmação, senha, convites, alertas, exportação). Hoje Mailpit local (T-152) |

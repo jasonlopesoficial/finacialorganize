@@ -24,7 +24,7 @@
 
 ## ▶ Próxima tarefa recomendada
 
-**Fases 0 a F3 concluídas (2026-10-02)**, exceto T-057/T-058 (BLOCKED por D1). Fases F4 a F15 (exceto itens bloqueados) e redesenho visual (F13.5) entregues; marco MVP-α aguardando revisão jurídica e convite a testadores (T-098, ver `docs/MVP-ALPHA-REVIEW.md`). Próximo: resolver as dependências de `docs/PENDENCIAS.md` (D1, D3, D7, D8, revisão jurídica) para o marco MVP-β (T-160).
+**Fases 0 a F3 concluídas (2026-10-02)**, exceto T-057 (adaptador Stripe pronto, homologação pendente) e T-058. Fases F4 a F15 (exceto itens bloqueados) e redesenho visual (F13.5) entregues; marco MVP-α aguardando revisão jurídica e convite a testadores (T-098, ver `docs/MVP-ALPHA-REVIEW.md`). Próximo: resolver as dependências de `docs/PENDENCIAS.md` (D1, D3, D7, D8, revisão jurídica) para o marco MVP-β (T-160).
 
 ## Decisões que bloqueiam tarefas (ver `docs/ANALYSIS.md`)
 
@@ -115,8 +115,8 @@
 | T-054 | F3 | Endpoint de webhook + inbox `payment_events` (único por provider+event id) + processamento assíncrono | DONE | T-052, T-027 | `Web/Billing/PaymentWebhookEndpoints.cs`, `Infrastructure/Billing/*` | Integração: duplicado, fora de ordem, assinatura inválida | DONE 2026-10-02 · FIN-016. Inbox guarda o evento canônico verificado; `PaymentEventWorker` (poll 3 s) aplica no escopo do workspace em transação única com `SKIP LOCKED`; inválido/fora de ordem → `Ignored` com motivo; falha técnica → até 8 tentativas e `Failed`. Simulador do gateway na página /assinatura (só Development + Fake). Reconciliação periódica (§7.3) fica para T-057 (depende de `GetSubscriptionAsync` do gateway real) |
 | T-055 | F3 | Jobs de dunning e e-mails de trial (7/3/1 dias) idempotentes | DONE | T-054 | `Infrastructure/Jobs/Billing/*`, `Application/Billing/BillingNotifications.cs`, `Web/Billing/BillingEmails.cs` | Integração com `FakeTimeProvider` | DONE 2026-10-02 · FIN-019/020. Job diário 09:00 (Brasília): lembretes 7/3/1, PastDue+7 → Suspended, Suspended+30 → Expired (cancela no gateway), Canceled após o acesso → Expired. Regras no aggregate (`RunDailyCheck`); prazos em `Billing:*`. E-mails pelo outbox. Lembretes D+3/D+14 do dunning ficam para a decisão de produto (§6 NEEDS DECISION) |
 | T-056 | F3 | Página de assinatura: status, histórico, trocar cartão, cancelar | DONE | T-054 | `Web/Components/Pages/Billing/Subscription.razor` | bUnit + integração (Member não vê cobrança) | DONE 2026-10-02 · FIN-017/018. Feito antes de T-054 (o webhook só alimenta o histórico). Member/Viewer veem só o estado |
-| T-057 | F3 | Adaptador do gateway real (pesquisa em docs oficiais, sandbox) | BLOCKED | T-051 | `Infrastructure/Payments/<Provider>/*` | Contrato + sandbox | Bloqueado por D1. Não inventar endpoints |
-| T-058 | F3 | Validação E2E no sandbox: trial → cobrança → falha → dunning → suspensão → regularização | BLOCKED | T-057 | `tests/FinancialApp.IntegrationTests/Billing/Sandbox/*` | Manual + automatizado | Bloqueado por D1 |
+| T-057 | F3 | Adaptador do gateway real (pesquisa em docs oficiais, sandbox) | IN PROGRESS | T-051 | `Infrastructure/Payments/Stripe/*`, `Web/wwwroot/js/stripe-card.js` | Contrato + sandbox | 2026-10-03: adaptador Stripe implementado (docs/13 §16) com testes unitários de webhook; falta homologar em modo de teste com as chaves do responsável (T-058) |
+| T-058 | F3 | Validação E2E no sandbox: trial → cobrança → falha → dunning → suspensão → regularização | BLOCKED | T-057 | `tests/FinancialApp.IntegrationTests/Billing/Sandbox/*` | Manual + automatizado | Aguarda chaves de teste da Stripe no `.env` local e o preço de R$ 19,90 criado no painel |
 
 ## Phase F4 — Accounts (EPIC-004 · FIN-021–FIN-024)
 
