@@ -30,11 +30,11 @@
 
 | Decisão | Bloqueia | Situação |
 |---|---|---|
-| D1 Gateway de pagamento | T-057, T-058, T-151 | Pendente |
+| D1 Gateway de pagamento | T-057, T-058, T-151 | **Resolvida** em 2026-10-03: Stripe (ADR-015) |
 | D2 Unidade de cobrança | T-050 | **Resolvida** em 2026-10-02: por Workspace (pagador = Owner) |
 | D3 Licença Syncfusion | Deploy em produção (T-158) | Pendente — desenvolvimento local permitido (verificar termos de trial/community) |
 | D5 Jobs (Hangfire) | T-027 | **Resolvida** em 2026-10-01 (spike verde, ver ADR-009) |
-| D7 Cloud | T-158 | Pendente |
+| D7 Cloud | T-158 | **Resolvida** em 2026-10-03: VPS Hostinger em São Paulo (ADR-016) |
 | D8 Provedor de e-mail | T-152 | Pendente — dev usa SMTP local |
 | D10 Plano Familiar | T-045 | **Resolvida** em 2026-10-02: mesmo preço, 6 membros |
 

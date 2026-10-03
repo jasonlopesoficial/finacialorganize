@@ -19,13 +19,13 @@
 | [ADR-012](adr/ADR-012-result-pattern-and-no-mediator.md) | Result pattern sem mediator | Aceito | 2026-10-01 | `Result<T>` + handlers próprios + decorators |
 | [ADR-013](adr/ADR-013-observability-opentelemetry.md) | Observabilidade | Aceito | 2026-10-01 | OpenTelemetry/OTLP, health checks, redação |
 | [ADR-014](adr/ADR-014-ids-guid-v7-and-money-types.md) | IDs e tipos monetários | Aceito | 2026-10-01 | Guid v7; `decimal`/`numeric(19,4)`; `Money`/`Rate` |
+| [ADR-015](adr/ADR-015-stripe-gateway.md) | Gateway de pagamento inicial (D1) | Aceito | 2026-10-03 | Stripe (SetupIntent + Billing com teste em dias); Mercado Pago possível depois pela mesma porta |
+| [ADR-016](adr/ADR-016-hostinger-vps.md) | Hospedagem (D7) | Aceito | 2026-10-03 | VPS KVM Hostinger em São Paulo, Docker Compose com Caddy, backups e deploy por GitHub Actions |
 
 ## ADRs previstos (a redigir quando a decisão for tomada)
 
 | ADR | Tema | Gatilho |
 |---|---|---|
-| ADR-015 | Escolha do gateway de pagamento inicial (D1) e unidade de cobrança (D2) | Validação de trial com cartão no provedor |
-| ADR-016 | Cloud e hospedagem (D7) | Fase de deploy |
 | ADR-017 | Provedor de e-mail transacional (D8) | Antes do primeiro e-mail real |
 | ADR-018 | Error tracking (D9) | Junto com D7 |
 | ADR-019 | Autenticação por token para clientes externos | Início da V2 / PWA |
