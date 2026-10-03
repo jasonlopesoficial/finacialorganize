@@ -51,8 +51,9 @@ public sealed record BudgetView(
     bool CanManage,
     DateOnly Today);
 
+/// <summary>Sem mês: o mês corrente no fuso do workspace.</summary>
 [RequiresPermission(Permission.WorkspaceView)]
-public sealed record GetBudgetQuery(DateOnly Month) : IQuery<Result<BudgetView>>;
+public sealed record GetBudgetQuery(DateOnly? Month = null) : IQuery<Result<BudgetView>>;
 
 public enum BudgetStart
 {
@@ -91,8 +92,9 @@ public sealed class BudgetQueryHandler(IAppDbContext db, ITenantContext tenant, 
 {
     public async Task<Result<BudgetView>> Handle(GetBudgetQuery query, CancellationToken cancellationToken)
     {
-        var month = new DateOnly(query.Month.Year, query.Month.Month, 1);
         var today = await workspaceClock.TodayAsync(cancellationToken);
+        var reference = query.Month ?? today;
+        var month = new DateOnly(reference.Year, reference.Month, 1);
         var categories = await calculator.BudgetableCategoriesAsync(cancellationToken);
         var allCategories = await db.Set<Category>().AsNoTracking().ToDictionaryAsync(c => c.Id, cancellationToken);
         var stored = await db.Set<Budget>().AsNoTracking().Include(b => b.Items).SingleOrDefaultAsync(b => b.Month == month, cancellationToken);

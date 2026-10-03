@@ -76,7 +76,7 @@ else
                     @foreach (var invitation in _overview.PendingInvitations)
                     {
                         <li class="row-between">
-                            <span>@invitation.Email · @RoleName(invitation.Role) · expira em @invitation.ExpiresAt.ToLocalTime().ToString("dd/MM")</span>
+                            <span>@invitation.Email · @RoleName(invitation.Role) · expira em @invitation.ExpiresAt.ToBrasilia().ToString("dd/MM")</span>
                             <span class="row-actions">
                                 <button class="btn btn--small" @onclick="() => ResendAsync(invitation.InvitationId)">Reenviar</button>
                                 <button class="btn btn--small" @onclick="() => RevokeAsync(invitation.InvitationId)">Cancelar</button>

@@ -20,6 +20,7 @@
                 <li><NavLink href="contas">Contas</NavLink></li>
                 <li><NavLink href="cartoes">Cartões</NavLink></li>
                 <li><NavLink href="recorrencias">Recorrências</NavLink></li>
+                <li><NavLink href="orcamento">Orçamento</NavLink></li>
                 <li><NavLink href="categorias">Categorias</NavLink></li>
                 <li><NavLink href="workspace/membros">Membros</NavLink></li>
                 <li><NavLink href="assinatura">Assinatura</NavLink></li>
@@ -38,6 +39,7 @@
             <AuthorizeView>
                 <Authorized>
                     <div class="app-user">
+                        <NotificationCenter />
                         <a class="app-user__name" href="Account/Manage">@context.User.Identity?.Name</a>
                         <form method="post" action="Account/Logout">
                             <AntiforgeryToken />

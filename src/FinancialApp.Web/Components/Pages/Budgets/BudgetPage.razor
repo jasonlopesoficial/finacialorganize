@@ -1,0 +1,382 @@
+@page "/orcamento"
+@using System.Globalization
+@using FinancialApp.Application.Budgets
+@using FinancialApp.Application.Categories
+@using FinancialApp.Application.Common.Messaging
+@using FinancialApp.Domain.Categories
+@using FinancialApp.Domain.Common
+@using FinancialApp.Domain.Engines.Budget
+@using Syncfusion.Blazor.ProgressBar
+@using Syncfusion.Blazor.Popups
+@inject IQueryHandler<GetBudgetQuery, Result<BudgetView>> GetBudget
+@inject IQueryHandler<GetCategoriesQuery, Result<CategoriesOverview>> GetCategories
+@inject ICommandHandler<CreateBudgetCommand, Result<int>> CreateBudget
+@inject ICommandHandler<SetBudgetItemCommand, Result> SetItem
+@inject ICommandHandler<RemoveBudgetItemCommand, Result> RemoveItem
+@inject NavigationManager Navigation
+
+<PageTitle>Orçamento · FinancialApp</PageTitle>
+
+<div class="row-between page-heading">
+    <PageHeader Title="Orçamento" Subtitle="Quanto você planeja gastar por categoria no mês" />
+</div>
+
+@if (_message is not null)
+{
+    <div class="status-message @(_message.IsError ? "status-message--error" : "status-message--success")" role="@(_message.IsError ? "alert" : "status")">
+        <strong>@(_message.IsError ? "Atenção:" : "Pronto:")</strong> @_message.Text
+    </div>
+}
+
+@if (_view is null)
+{
+    <LoadingSkeleton Label="Carregando orçamento…" />
+}
+else
+{
+    <div class="toolbar">
+        <div class="month-nav" role="group" aria-label="Mês">
+            <button class="btn btn--small" @onclick="() => ShiftAsync(-1)" aria-label="Mês anterior">‹</button>
+            <strong class="month-nav__label">@MonthLabel(_month)</strong>
+            <button class="btn btn--small" @onclick="() => ShiftAsync(1)" aria-label="Próximo mês">›</button>
+        </div>
+    </div>
+
+    @if (!_view.Exists)
+    {
+        <EmptyState Title="@($"Sem orçamento para {MonthLabel(_month).ToLower(PtBr)}")" Description="Defina quanto pretende gastar em cada categoria. Você recebe avisos ao chegar a 70%, 80%, 90% e 100% do planejado.">
+            <Action>
+                @if (_view.CanManage)
+                {
+                    <div class="row-actions row-actions--center">
+                        @if (_view.PreviousMonthHasBudget)
+                        {
+                            <button class="btn btn--primary" disabled="@_busy" @onclick="() => StartAsync(BudgetStart.CopyPrevious)">Copiar de @MonthLabel(_month.AddMonths(-1)).ToLower(PtBr)</button>
+                        }
+                        <button class="btn" disabled="@_busy" @onclick="() => StartAsync(BudgetStart.Suggested)">Sugerir pelos últimos 3 meses</button>
+                        <button class="btn" disabled="@_busy" @onclick="() => StartAsync(BudgetStart.Blank)">Começar em branco</button>
+                    </div>
+                }
+            </Action>
+        </EmptyState>
+    }
+    else
+    {
+        <section class="card totals" aria-label="Resumo do orçamento">
+            <div>
+                <span class="totals__label">Planejado</span>
+                <strong class="totals__value"><MoneyText Value="_view.TotalPlanned" /></strong>
+            </div>
+            <div>
+                <span class="totals__label">Realizado</span>
+                <strong class="totals__value"><MoneyText Value="_view.TotalActual" /></strong>
+            </div>
+            <div>
+                <span class="totals__label">@(_view.TotalRemaining >= 0m ? "Ainda pode gastar" : "Acima do planejado")</span>
+                <strong class="totals__value"><MoneyText Value="Math.Abs(_view.TotalRemaining)" /></strong>
+            </div>
+            @if (_view.TotalUsedPercent is { } total)
+            {
+                <div class="budget-progress budget-progress--wide">
+                    <SfProgressBar Type="ProgressType.Linear" Value="@Bar(total)" Minimum="0" Maximum="100" Height="16" TrackThickness="8" ProgressThickness="8" ProgressColor="@ColorOf(BudgetEngine.StateOf(total))" CornerRadius="CornerType.Round"></SfProgressBar>
+                    <span>@Percent(total) do planejado</span>
+                </div>
+            }
+            <p class="field-hint">
+                Pelo mês de competência, pagas e pendentes, inclusive cartão (parcela no mês da fatura). Pagamento de fatura e transferências não contam.
+                @if (_view.IncomeReference > 0m)
+                {
+                    <span>Receitas do mês: <MoneyText Value="_view.IncomeReference" /> · @(_view.Unallocated >= 0m ? "não alocado" : "planejado acima da renda"): <MoneyText Value="Math.Abs(_view.Unallocated)" />.</span>
+                }
+            </p>
+        </section>
+
+        @foreach (var warning in _view.Warnings)
+        {
+            <div class="status-message status-message--error" role="status">@warning</div>
+        }
+
+        <section class="card table-scroll" aria-labelledby="items-title">
+            <h2 id="items-title">Por categoria</h2>
+            @if (_view.Items.Count == 0)
+            {
+                <p>Nenhuma categoria orçada ainda. Adicione abaixo.</p>
+            }
+            else
+            {
+                <table class="data-table budget-table">
+                    <thead>
+                        <tr>
+                            <th scope="col">Categoria</th>
+                            <th scope="col" class="numeric">Planejado</th>
+                            <th scope="col" class="numeric">Realizado</th>
+                            <th scope="col" class="numeric">Restante</th>
+                            <th scope="col">Uso</th>
+                            @if (_view.CanManage)
+                            {
+                                <th scope="col"><span class="visually-hidden">Ações</span></th>
+                            }
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var item in _view.Items)
+                        {
+                            <tr @key="item.ItemId" class="@(item.ParentItemId is null ? null : "is-subitem")">
+                                <td>
+                                    <span class="account-dot" style="background-color: @item.Color" aria-hidden="true"></span>
+                                    @(item.ParentItemId is null ? item.CategoryName : $"↳ {item.CategoryName}")
+                                    @if (item.ParentItemId is null && item.ParentName is not null)
+                                    {
+                                        <span class="field-hint"> (@item.ParentName)</span>
+                                    }
+                                </td>
+                                <td class="numeric"><MoneyText Value="item.Planned" /></td>
+                                <td class="numeric"><MoneyText Value="item.Actual" /></td>
+                                <td class="numeric"><MoneyText Value="item.Remaining" ShowTone="@(item.Remaining < 0m)" /></td>
+                                <td>
+                                    <div class="budget-progress">
+                                        <SfProgressBar Type="ProgressType.Linear" Value="@Bar(item.UsedPercent)" Minimum="0" Maximum="100" Height="12" TrackThickness="6" ProgressThickness="6" ProgressColor="@ColorOf(item.State)" CornerRadius="CornerType.Round"></SfProgressBar>
+                                        <span class="nowrap">@Percent(item.UsedPercent) · @StateText(item.State)</span>
+                                    </div>
+                                </td>
+                                @if (_view.CanManage)
+                                {
+                                    <td class="data-table__actions">
+                                        <span class="row-actions">
+                                            <button class="btn btn--small" @onclick="() => OpenEdit(item)" aria-label="@($"Alterar planejado de {item.CategoryName}")">Alterar</button>
+                                            <button class="btn btn--small" @onclick="() => RemoveAsync(item)" aria-label="@($"Remover {item.CategoryName} do orçamento")">Remover</button>
+                                        </span>
+                                    </td>
+                                }
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            }
+
+            @if (_view.CanManage)
+            {
+                <form class="inline-form" @onsubmit="AddAsync" @onsubmit:preventDefault>
+                    <div class="form-field">
+                        <label for="new-category">Categoria</label>
+                        <select id="new-category" @bind="_newCategory">
+                            <option value="">Escolha…</option>
+                            @foreach (var root in BudgetableRoots)
+                            {
+                                <optgroup label="@root.Name">
+                                    <option value="@root.Id">@root.Name (todas)</option>
+                                    @foreach (var child in root.Children.Where(c => c.ExpenseClass != ExpenseClass.SavingsInvestment))
+                                    {
+                                        <option value="@child.Id">@child.Name</option>
+                                    }
+                                </optgroup>
+                            }
+                        </select>
+                    </div>
+                    <div class="form-field">
+                        <label for="new-planned">Planejado</label>
+                        <input id="new-planned" @bind="_newPlanned" inputmode="decimal" placeholder="0,00" />
+                    </div>
+                    <button type="submit" class="btn btn--primary" disabled="@_busy">Adicionar</button>
+                </form>
+            }
+        </section>
+    }
+
+    @if (_view.Unbudgeted.Count > 0)
+    {
+        <section class="card" aria-labelledby="unbudgeted-title">
+            <h2 id="unbudgeted-title">Fora do orçamento</h2>
+            <p class="field-hint">Gastos deste mês em categorias sem planejamento.</p>
+            <ul class="plain-list">
+                @foreach (var item in _view.Unbudgeted)
+                {
+                    <li class="row-between">
+                        <span>@(item.ParentName is null ? item.CategoryName : $"{item.ParentName} › {item.CategoryName}") · @item.TransactionCount lançamento(s)</span>
+                        <span class="row-actions">
+                            <MoneyText Value="item.Amount" />
+                            @if (_view.CanManage)
+                            {
+                                <button class="btn btn--small" @onclick="() => PrefillAsync(item)">Orçar</button>
+                            }
+                        </span>
+                    </li>
+                }
+            </ul>
+        </section>
+    }
+}
+
+<SfDialog Width="min(400px, 94vw)" IsModal="true" ShowCloseIcon="true" CloseOnEscape="true" Visible="_editing is not null" VisibleChanged="v => { if (!v) _editing = null; }">
+    <DialogTemplates>
+        <Header>Alterar planejado</Header>
+        <Content>
+            <form class="form-stack" @onsubmit="SaveEditAsync" @onsubmit:preventDefault>
+                <div class="form-field">
+                    <label for="edit-planned">@_editing?.CategoryName</label>
+                    <input id="edit-planned" @bind="_editPlanned" inputmode="decimal" />
+                </div>
+                <div class="row-actions">
+                    <button type="submit" class="btn btn--primary" disabled="@_busy">Salvar</button>
+                    <button type="button" class="btn" @onclick="() => _editing = null">Cancelar</button>
+                </div>
+            </form>
+        </Content>
+    </DialogTemplates>
+</SfDialog>
+
+@code {
+    private static readonly CultureInfo PtBr = CultureInfo.GetCultureInfo("pt-BR");
+
+    [SupplyParameterFromQuery(Name = "mes")]
+    public string? MonthFromQuery { get; set; }
+
+    private BudgetView? _view;
+    private CategoriesOverview? _categories;
+    private StatusMessageContent? _message;
+    private DateOnly _month;
+    private bool _busy;
+    private string _newCategory = string.Empty;
+    private string _newPlanned = string.Empty;
+    private BudgetItemView? _editing;
+    private string _editPlanned = string.Empty;
+
+    private IEnumerable<CategoryNode> BudgetableRoots => (_categories?.Expenses ?? []).Where(c => c.ExpenseClass != ExpenseClass.SavingsInvestment);
+
+    protected override async Task OnInitializedAsync()
+    {
+        var categories = await GetCategories.Handle(new GetCategoriesQuery(), CancellationToken.None);
+        _categories = categories.IsSuccess ? categories.Value : null;
+        if (DateOnly.TryParseExact((MonthFromQuery ?? string.Empty) + "-01", "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var fromQuery))
+        {
+            _month = fromQuery;
+        }
+
+        await LoadAsync();
+    }
+
+    private async Task LoadAsync()
+    {
+        var result = await GetBudget.Handle(new GetBudgetQuery(_month == default ? null : _month), CancellationToken.None);
+        if (result.IsSuccess)
+        {
+            _view = result.Value;
+            _month = result.Value.Month;
+        }
+        else
+        {
+            _message = StatusMessageContent.Error(result.Error.Message);
+        }
+    }
+
+    private async Task ShiftAsync(int months)
+    {
+        _month = _month.AddMonths(months);
+        _message = null;
+        Navigation.NavigateTo($"orcamento?mes={_month:yyyy-MM}", replace: true);
+        await LoadAsync();
+    }
+
+    private async Task StartAsync(BudgetStart start)
+    {
+        _busy = true;
+        var result = await CreateBudget.Handle(new CreateBudgetCommand(_month, start), CancellationToken.None);
+        _busy = false;
+        _message = result.IsFailure
+            ? StatusMessageContent.Error(result.Error.Message)
+            : StatusMessageContent.Success(start switch
+            {
+                BudgetStart.CopyPrevious => $"{result.Value} categorias copiadas. Ajuste o que precisar.",
+                BudgetStart.Suggested => $"{result.Value} categorias sugeridas pela mediana dos últimos 3 meses (arredondada para cima). Ajuste o que precisar.",
+                _ => "Orçamento criado. Adicione as categorias abaixo.",
+            });
+        await LoadAsync();
+    }
+
+    private async Task AddAsync()
+    {
+        if (!Guid.TryParse(_newCategory, out var categoryId))
+        {
+            _message = StatusMessageContent.Error("Escolha a categoria.");
+            return;
+        }
+
+        if (!MoneyFormatter.TryParse(_newPlanned, out var planned) || planned <= 0m)
+        {
+            _message = StatusMessageContent.Error("Valor planejado inválido. Use o formato 1.200,00.");
+            return;
+        }
+
+        await RunAsync(SetItem.Handle(new SetBudgetItemCommand(_month, categoryId, planned), CancellationToken.None), "Categoria adicionada ao orçamento.");
+        _newCategory = string.Empty;
+        _newPlanned = string.Empty;
+    }
+
+    private Task PrefillAsync(UnbudgetedView item)
+    {
+        _newCategory = item.CategoryId.ToString();
+        _newPlanned = MoneyFormatter.ToInput(Math.Ceiling(item.Amount / 10m) * 10m);
+        return Task.CompletedTask;
+    }
+
+    private void OpenEdit(BudgetItemView item)
+    {
+        _editing = item;
+        _editPlanned = MoneyFormatter.ToInput(item.Planned);
+    }
+
+    private async Task SaveEditAsync()
+    {
+        var item = _editing!;
+        if (!MoneyFormatter.TryParse(_editPlanned, out var planned) || planned <= 0m)
+        {
+            _message = StatusMessageContent.Error("Valor planejado inválido.");
+            return;
+        }
+
+        _editing = null;
+        await RunAsync(SetItem.Handle(new SetBudgetItemCommand(_month, item.CategoryId, planned), CancellationToken.None), $"{item.CategoryName}: planejado atualizado.");
+    }
+
+    private Task RemoveAsync(BudgetItemView item) =>
+        RunAsync(RemoveItem.Handle(new RemoveBudgetItemCommand(_month, item.CategoryId), CancellationToken.None), $"{item.CategoryName} removida do orçamento.");
+
+    private async Task RunAsync(Task<Result> action, string success)
+    {
+        _busy = true;
+        var result = await action;
+        _busy = false;
+        _message = result.IsSuccess
+            ? StatusMessageContent.Success(success)
+            : StatusMessageContent.Error(result.Error is ValidationError v ? string.Join(" ", v.Errors.Select(e => e.Message)) : result.Error.Message);
+        await LoadAsync();
+    }
+
+    private static string MonthLabel(DateOnly month)
+    {
+        var text = month.ToString("MMMM 'de' yyyy", PtBr);
+        return char.ToUpper(text[0], PtBr) + text[1..];
+    }
+
+    // A barra é só visual (limitada a 100%); o texto ao lado traz o percentual real e a situação (WCAG 1.4.1).
+    private static double Bar(decimal percent) => (double)Math.Min(Math.Max(percent, 0m), 100m);
+
+    private static string Percent(decimal percent) => (Math.Round(percent, 1, MidpointRounding.AwayFromZero) / 100m).ToString("P1", PtBr);
+
+    private static string StateText(BudgetItemState state) => state switch
+    {
+        BudgetItemState.Attention => "atenção",
+        BudgetItemState.Warning => "perto do limite",
+        BudgetItemState.Critical => "quase no limite",
+        BudgetItemState.Exceeded => "estourado",
+        _ => "dentro do previsto",
+    };
+
+    private static string ColorOf(BudgetItemState state) => state switch
+    {
+        BudgetItemState.Exceeded => "#B42318",
+        BudgetItemState.Critical => "#C2410C",
+        BudgetItemState.Warning or BudgetItemState.Attention => "#B45309",
+        _ => "#1F6F5C",
+    };
+}

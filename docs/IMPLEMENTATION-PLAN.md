@@ -24,7 +24,7 @@
 
 ## ▶ Próxima tarefa recomendada
 
-**Fases 0 a F3 concluídas (2026-10-02)**, exceto T-057/T-058 (BLOCKED por D1). Fases F4 a F8 entregues. Próxima: **T-090 — Orçamento (Fase F9)**.
+**Fases 0 a F3 concluídas (2026-10-02)**, exceto T-057/T-058 (BLOCKED por D1). Fases F4 a F9 entregues. Próxima: **T-095 — Dashboard (Fase F10)**.
 
 ## Decisões que bloqueiam tarefas (ver `docs/ANALYSIS.md`)
 
@@ -171,11 +171,11 @@
 
 | ID | Phase | Task | Status | Dependencies | Files | Tests | Notes |
 |---|---|---|---|---|---|---|---|
-| T-090 | F9 | `BudgetEngine` puro (planejado, realizado por competência, restante, %, limiares) | TODO | T-017 | `Domain/Engines/Budget/*` | Unit | — |
-| T-091 | F9 | `Budget`/`BudgetItem` + handlers + copiar mês anterior + migration | TODO | T-090, T-072 | `Domain/Budgets/*`, `Application/Budgets/*` | Integração + isolamento | FIN-044, FIN-045, FIN-047 |
-| T-092 | F9 | `Notification` + central in-app | TODO | T-026 | `Domain/Notifications/*`, `Web/Components/Layout/NotificationCenter.razor` | Integração | FIN-079 |
-| T-093 | F9 | Alertas 70/80/90/100% (evento único por limiar/categoria/mês) | TODO | T-091, T-092 | `Application/Budgets/Alerts/*` | Integração | FIN-046 |
-| T-094 | F9 | UI de orçamento (`SfProgressBar` + rótulo textual) | TODO | T-091 | `Web/Components/Pages/Budgets/*` | bUnit | — |
+| T-090 | F9 | `BudgetEngine` puro (planejado, realizado por competência, restante, %, limiares) | DONE | T-017 | `Domain/Engines/Budget/*` | Unit | DONE 2026-10-02 · `BudgetEngine` puro (docs/17): exemplo §7 (2.400/2.005/83,5%), hierarquia sem dupla contagem, aviso `SUBITEMS_EXCEED_PARENT`, fora do orçamento, salto 60→95% só envia 90% e suprime 70/80, sem reenvio após queda. Sugestão = **mediana** de 3 meses arredondada para cima a R$ 10 (docs/17 §5 e docs/23 §F7; a BR-BUD-007 fala em média: seguida a fonte com fixtures) |
+| T-091 | F9 | `Budget`/`BudgetItem` + handlers + copiar mês anterior + migration | DONE | T-090, T-072 | `Domain/Budgets/*`, `Application/Budgets/*` | Integração + isolamento | DONE 2026-10-02 · FIN-044/045/047. `Budget`/`BudgetItem`/`BudgetAlert`; criar em branco, copiar mês anterior ou sugerir; realizado por competência, pago e pendente, inclusive cartão; fora: pagamento de fatura, transferência, sistema e Poupança e investimento (BR-BUD-008); renda do mês como referência e "não alocado". **Correção:** nome da chave alternativa de categorias fixado (a ordem alfabética das configurações mudava o nome e a migration tentava recriá-la) |
+| T-092 | F9 | `Notification` + central in-app | DONE | T-026 | `Domain/Notifications/*`, `Web/Components/Layout/NotificationCenter.razor` | Integração | DONE 2026-10-02 · FIN-079. `Notification` do usuário (não do workspace), dedup único por usuário, central no cabeçalho com contador acessível, marcar lida/todas, atualização a cada 60 s; API `/me/notifications`. Preferências por tipo/canal e e-mail ficam para a FIN-080 (V1) |
+| T-093 | F9 | Alertas 70/80/90/100% (evento único por limiar/categoria/mês) | DONE | T-091, T-092 | `Application/Budgets/Alerts/*` | Integração | DONE 2026-10-02 · FIN-046. `ExpenseRecorded` (outbox) → `BudgetAlertHandler` só no mês corrente; um registro por (item, limiar), enviado ou suprimido; notifica todos os membros ativos. Eventos sem instante próprio recebem o da gravação no outbox |
+| T-094 | F9 | UI de orçamento (`SfProgressBar` + rótulo textual) | DONE | T-091 | `Web/Components/Pages/Budgets/*` | bUnit | DONE 2026-10-02 · `/orcamento` com `SfProgressBar` + percentual e situação em texto (WCAG 1.4.1), adicionar/alterar/remover, "Fora do orçamento" com atalho "Orçar". **Correção transversal:** horários exibidos no fuso de Brasília (`DisplayTime.ToBrasilia`), não no do servidor (UTC). bUnit não feito (Syncfusion); integração + validação no contêiner |
 
 ## Phase F10 — Dashboard (EPIC-027, EPIC-022 · FIN-112, FIN-095)
 

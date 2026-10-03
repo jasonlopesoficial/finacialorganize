@@ -61,7 +61,7 @@
                 ? "Pagamento recusado. Atualize o cartão para evitar a suspensão do acesso."
                 : "Há uma pendência na assinatura deste espaço. O proprietário já foi avisado."),
             SubscriptionStatus.Suspended => StatusMessageContent.Error("Assinatura suspensa: o espaço está em modo somente leitura até a regularização."),
-            SubscriptionStatus.Canceled => StatusMessageContent.Success($"Assinatura cancelada. O acesso continua até {view.AccessEndsAt?.ToLocalTime():dd/MM/yyyy}."),
+            SubscriptionStatus.Canceled => StatusMessageContent.Success($"Assinatura cancelada. O acesso continua até {view.AccessEndsAt?.ToBrasilia():dd/MM/yyyy}."),
             SubscriptionStatus.Trialing when view.TrialEndsAt is { } end && end - now <= TimeSpan.FromDays(7) =>
                 StatusMessageContent.Success($"Período gratuito termina em {Math.Max(1, (int)Math.Ceiling((end - now).TotalDays))} dia(s)."),
             _ => null,

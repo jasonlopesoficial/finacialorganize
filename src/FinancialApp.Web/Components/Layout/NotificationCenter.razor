@@ -1,0 +1,154 @@
+@using FinancialApp.Application.Common.Messaging
+@using FinancialApp.Application.Notifications
+@using FinancialApp.Domain.Common
+@using FinancialApp.Domain.Notifications
+@implements IAsyncDisposable
+@inject IQueryHandler<GetMyNotificationsQuery, Result<NotificationsOverview>> GetNotifications
+@inject ICommandHandler<MarkNotificationReadCommand, Result> MarkRead
+@inject ICommandHandler<MarkAllNotificationsReadCommand, Result> MarkAllRead
+@inject NavigationManager Navigation
+
+@*
+    Central de notificações (FIN-079). Sem SignalR extra: consulta leve a cada 60 s enquanto o circuito está ativo
+    (docs/21 §7). O contador fica no rótulo acessível do botão, não só no número visual.
+*@
+<div class="notification-center">
+    <button class="btn notification-center__toggle" aria-expanded="@(_open ? "true" : "false")" aria-controls="notification-panel"
+            aria-label="@ToggleLabel" @onclick="ToggleAsync">
+        <span aria-hidden="true">🔔</span>
+        @if (_overview?.UnreadCount > 0)
+        {
+            <span class="notification-center__badge" aria-hidden="true">@(_overview.UnreadCount > 9 ? "9+" : _overview.UnreadCount.ToString())</span>
+        }
+    </button>
+
+    @if (_open)
+    {
+        <section id="notification-panel" class="notification-center__panel" aria-label="Notificações">
+            <div class="row-between notification-center__head">
+                <strong>Notificações</strong>
+                @if (_overview?.UnreadCount > 0)
+                {
+                    <button class="btn-link" @onclick="MarkAllAsync">Marcar todas como lidas</button>
+                }
+            </div>
+            @if (_overview is null || _overview.Items.Count == 0)
+            {
+                <p class="field-hint">Nenhuma notificação por enquanto. Avisos de orçamento aparecem aqui.</p>
+            }
+            else
+            {
+                <ul class="notification-center__list">
+                    @foreach (var item in _overview.Items)
+                    {
+                        <li @key="item.Id" class="notification @(item.IsRead ? "notification--read" : null) notification--@item.Severity.ToString().ToLowerInvariant()">
+                            <button class="notification__open" @onclick="() => OpenAsync(item)">
+                                <span class="notification__title">
+                                    @if (!item.IsRead)
+                                    {
+                                        <span class="visually-hidden">Não lida: </span>
+                                    }
+                                    @item.Title
+                                </span>
+                                <span class="notification__body">@item.Body</span>
+                                <span class="notification__meta">@(item.WorkspaceName is null ? null : $"{item.WorkspaceName} · ")@item.CreatedAt.ToBrasilia().ToString("dd/MM HH:mm")</span>
+                            </button>
+                        </li>
+                    }
+                </ul>
+            }
+        </section>
+    }
+</div>
+
+@code {
+    private static readonly TimeSpan PollInterval = TimeSpan.FromSeconds(60);
+
+    private NotificationsOverview? _overview;
+    private bool _open;
+    private PeriodicTimer? _timer;
+    private Task? _polling;
+    private readonly CancellationTokenSource _cts = new();
+
+    private string ToggleLabel => _overview?.UnreadCount is > 0 and var n ? $"Notificações: {n} não lida(s)" : "Notificações";
+
+    protected override async Task OnInitializedAsync() => await LoadAsync();
+
+    protected override void OnAfterRender(bool firstRender)
+    {
+        if (firstRender && RendererInfo.IsInteractive)
+        {
+            _timer = new PeriodicTimer(PollInterval);
+            _polling = PollAsync();
+        }
+    }
+
+    private async Task PollAsync()
+    {
+        try
+        {
+            while (await _timer!.WaitForNextTickAsync(_cts.Token))
+            {
+                await InvokeAsync(async () =>
+                {
+                    await LoadAsync();
+                    StateHasChanged();
+                });
+            }
+        }
+        catch (OperationCanceledException)
+        {
+        }
+    }
+
+    private async Task LoadAsync()
+    {
+        var result = await GetNotifications.Handle(new GetMyNotificationsQuery(), _cts.Token);
+        if (result.IsSuccess)
+        {
+            _overview = result.Value;
+        }
+    }
+
+    private async Task ToggleAsync()
+    {
+        _open = !_open;
+        if (_open)
+        {
+            await LoadAsync();
+        }
+    }
+
+    private async Task OpenAsync(NotificationView item)
+    {
+        if (!item.IsRead)
+        {
+            await MarkRead.Handle(new MarkNotificationReadCommand(item.Id), CancellationToken.None);
+        }
+
+        _open = false;
+        await LoadAsync();
+        if (item.Link is { } link)
+        {
+            Navigation.NavigateTo(link);
+        }
+    }
+
+    private async Task MarkAllAsync()
+    {
+        await MarkAllRead.Handle(new MarkAllNotificationsReadCommand(), CancellationToken.None);
+        await LoadAsync();
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        await _cts.CancelAsync();
+        _timer?.Dispose();
+        if (_polling is not null)
+        {
+            await _polling;
+        }
+
+        _cts.Dispose();
+    }
+}

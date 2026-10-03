@@ -221,7 +221,7 @@ else
     private static string ErrorText(Error error) =>
         error is ValidationError validation ? string.Join(" ", validation.Errors.Select(e => e.Message)) : error.Message;
 
-    private static string Date(DateTimeOffset? value) => value?.ToLocalTime().ToString("dd/MM/yyyy") ?? "—";
+    private static string Date(DateTimeOffset? value) => value?.ToBrasilia().ToString("dd/MM/yyyy") ?? "—";
 
     internal static string StatusText(SubscriptionStatus status) => status switch
     {
