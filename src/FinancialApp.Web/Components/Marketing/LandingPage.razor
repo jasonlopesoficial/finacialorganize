@@ -1,0 +1,301 @@
+@page "/"
+@attribute [AllowAnonymous]
+@attribute [ExcludeFromInteractiveRouting]
+@layout MarketingLayout
+@inject NavigationManager Navigation
+
+@*
+    Página de vendas (Static SSR, sem circuito). Só cita o que o produto já faz; textos de preço e teste seguem
+    docs/13-subscription-billing.md. Copy final e avisos: NEEDS LEGAL VALIDATION antes do lançamento.
+*@
+<PageTitle>@BrandInfo.Name · @BrandInfo.Tagline</PageTitle>
+<HeadContent>
+    <meta name="description" content="Organize contas, cartões e dívidas, veja o saldo dos próximos 90 dias e siga um plano claro para a sua vida financeira." />
+</HeadContent>
+
+<div class="lp">
+    <header class="lp-nav">
+        <div class="lp-container lp-nav__inner">
+            <a href="" class="brand lp-brand"><BrandMark /><span class="brand__name">@BrandInfo.Name</span></a>
+            <nav class="lp-nav__links" aria-label="Seções">
+                <a href="#como-funciona">Como funciona</a>
+                <a href="#recursos">Recursos</a>
+                <a href="#preco">Preço</a>
+                <a href="#perguntas">Perguntas</a>
+            </nav>
+            <div class="lp-nav__cta">
+                <a href="Account/Login" class="lp-link">Entrar</a>
+                <a href="Account/Register" class="btn btn--primary">Testar grátis</a>
+            </div>
+        </div>
+    </header>
+
+    <main id="conteudo">
+        <section class="lp-hero">
+            <div class="lp-container lp-hero__grid">
+                <div class="lp-hero__copy">
+                    <p class="lp-eyebrow">@BrandInfo.Tagline</p>
+                    <h1>Saiba para onde vai o seu dinheiro e o que fazer a seguir.</h1>
+                    <p class="lp-lead">
+                        Organize contas, cartões e dívidas num só lugar, veja o saldo dos próximos meses antes de ele acontecer
+                        e receba um plano claro, com a explicação de cada número.
+                    </p>
+                    <div class="lp-hero__actions">
+                        <a href="Account/Register" class="btn btn--primary lp-btn-lg">Começar @BrandInfo.TrialDays dias grátis <Icon Name="arrow-right" Size="18" /></a>
+                        <a href="#como-funciona" class="btn lp-btn-lg">Ver como funciona</a>
+                    </div>
+                    <p class="lp-fine">@Price por mês depois do teste. Cancele quando quiser, pelo próprio app.</p>
+                </div>
+
+                <div class="lp-mock" aria-hidden="true">
+                    <div class="lp-mock__window">
+                        <div class="lp-mock__bar"><span></span><span></span><span></span></div>
+                        <div class="lp-mock__body">
+                            <div class="lp-mock__row">
+                                <div class="lp-mock__kpi">
+                                    <small>Saldo disponível</small>
+                                    <strong>R$ 4.280,00</strong>
+                                </div>
+                                <div class="lp-mock__kpi">
+                                    <small>Fim do mês</small>
+                                    <strong class="is-positive">R$ 1.930,00</strong>
+                                </div>
+                            </div>
+                            <div class="lp-mock__chart">
+                                <small>Saldo projetado · 90 dias</small>
+                                <svg viewBox="0 0 300 90" preserveAspectRatio="none">
+                                    <defs>
+                                        <linearGradient id="lp-area" x1="0" x2="0" y1="0" y2="1">
+                                            <stop offset="0" stop-color="#3dd6a6" stop-opacity="0.35" />
+                                            <stop offset="1" stop-color="#3dd6a6" stop-opacity="0" />
+                                        </linearGradient>
+                                    </defs>
+                                    <path d="M0 30 L40 30 L40 52 L95 52 L95 22 L150 22 L150 60 L205 60 L205 70 L240 70 L240 35 L300 35 L300 90 L0 90 Z" fill="url(#lp-area)" />
+                                    <path d="M0 30 L40 30 L40 52 L95 52 L95 22 L150 22 L150 60 L205 60 L205 70 L240 70 L240 35 L300 35" fill="none" stroke="#12a77a" stroke-width="2.5" />
+                                </svg>
+                            </div>
+                            <div class="lp-mock__alert">
+                                <Icon Name="bell" Size="16" />
+                                <span>Seu saldo poderá ficar negativo em 18/12, depois da <b>fatura do cartão</b>.</span>
+                            </div>
+                            <div class="lp-mock__plan">
+                                <small>Por onde começar</small>
+                                <ol>
+                                    <li>Abrir espaço no orçamento</li>
+                                    <li>Montar uma reserva mínima</li>
+                                    <li>Quitar primeiro as dívidas caras</li>
+                                </ol>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <section class="lp-questions" aria-label="Cinco perguntas que o app responde">
+            <div class="lp-container">
+                <ul class="lp-questions__list">
+                    <li><Icon Name="wallet" /> Onde está meu dinheiro?</li>
+                    <li><Icon Name="list" /> Para onde ele está indo?</li>
+                    <li><Icon Name="trend" /> O que vai acontecer com ele?</li>
+                    <li><Icon Name="target" /> Como posso melhorar?</li>
+                    <li><Icon Name="compass" /> Estou avançando?</li>
+                </ul>
+            </div>
+        </section>
+
+        <section class="lp-section" id="como-funciona" aria-labelledby="como-funciona-titulo">
+            <div class="lp-container">
+                <p class="lp-eyebrow">Como funciona</p>
+                <h2 id="como-funciona-titulo" class="lp-h2">Do aperto ao plano, em quatro passos</h2>
+                <ol class="lp-steps">
+                    <li>
+                        <span class="lp-steps__n">1</span>
+                        <h3>Conte a sua realidade</h3>
+                        <p>Um perfil rápido: renda, contas, cartões, dívidas e reserva. As respostas já viram registros no app.</p>
+                    </li>
+                    <li>
+                        <span class="lp-steps__n">2</span>
+                        <h3>Receba o diagnóstico</h3>
+                        <p>Quanto sobra no mês, o peso das parcelas, o uso dos cartões e a sua reserva, com a conta feita na sua frente.</p>
+                    </li>
+                    <li>
+                        <span class="lp-steps__n">3</span>
+                        <h3>Siga as prioridades</h3>
+                        <p>As três primeiras ações, na ordem certa: equilibrar o mês, montar uma reserva mínima, atacar as dívidas caras.</p>
+                    </li>
+                    <li>
+                        <span class="lp-steps__n">4</span>
+                        <h3>Acompanhe a evolução</h3>
+                        <p>Orçamento com alertas, fluxo de caixa que avisa antes do saldo ficar negativo e dívidas diminuindo mês a mês.</p>
+                    </li>
+                </ol>
+            </div>
+        </section>
+
+        <section class="lp-section lp-section--muted" id="recursos" aria-labelledby="recursos-titulo">
+            <div class="lp-container">
+                <p class="lp-eyebrow">Recursos</p>
+                <h2 id="recursos-titulo" class="lp-h2">Mais que anotar gastos: decidir melhor</h2>
+                <div class="lp-features">
+                    <article class="lp-feature">
+                        <span class="lp-feature__icon"><Icon Name="trend" /></span>
+                        <h3>Fluxo de caixa projetado</h3>
+                        <p>O saldo dia a dia para 30, 60 ou 90 dias, somando contas a pagar, recorrências e faturas. Avisa qual conta deixa o saldo negativo, e quando.</p>
+                    </article>
+                    <article class="lp-feature">
+                        <span class="lp-feature__icon"><Icon Name="debt" /></span>
+                        <h3>Plano para sair das dívidas</h3>
+                        <p>Compare Avalanche, Bola de neve e Liberação de fluxo: em quanto tempo você quita e quanto paga de juros em cada uma. E se sobrar mais por mês?</p>
+                    </article>
+                    <article class="lp-feature">
+                        <span class="lp-feature__icon"><Icon Name="compass" /></span>
+                        <h3>Diagnóstico explicável</h3>
+                        <p>Sem nota mágica: cada indicador mostra os números usados, as faixas de referência e o próximo passo sugerido.</p>
+                    </article>
+                    <article class="lp-feature">
+                        <span class="lp-feature__icon"><Icon Name="card" /></span>
+                        <h3>Cartões sem surpresa</h3>
+                        <p>Compras e parcelas caem na fatura certa pelo dia de fechamento. Você vê o limite usado e as próximas faturas.</p>
+                    </article>
+                    <article class="lp-feature">
+                        <span class="lp-feature__icon"><Icon Name="pie" /></span>
+                        <h3>Orçamento com alertas</h3>
+                        <p>Planejado contra realizado por categoria, com aviso em 70, 80, 90 e 100 por cento. Sugestão a partir dos seus últimos meses.</p>
+                    </article>
+                    <article class="lp-feature">
+                        <span class="lp-feature__icon"><Icon Name="family" /></span>
+                        <h3>Finanças da família</h3>
+                        <p>Um espaço para a casa, cada pessoa com o próprio login e permissões: quem administra, quem lança, quem só acompanha.</p>
+                    </article>
+                </div>
+            </div>
+        </section>
+
+        <section class="lp-section" aria-labelledby="jornada-titulo">
+            <div class="lp-container">
+                <p class="lp-eyebrow">A jornada</p>
+                <h2 id="jornada-titulo" class="lp-h2">Cada fase tem um próximo passo claro</h2>
+                <ol class="lp-journey">
+                    <li>Organizar</li>
+                    <li>Fluxo positivo</li>
+                    <li>Sem dívidas caras</li>
+                    <li>Reserva construída</li>
+                    <li>Metas</li>
+                    <li>Patrimônio</li>
+                </ol>
+                <p class="lp-note">O app mostra em que fase você está e o que falta para a próxima. Simulações são educacionais: ajudam a decidir, não prometem resultado.</p>
+            </div>
+        </section>
+
+        <section class="lp-section lp-section--dark" aria-labelledby="seguranca-titulo">
+            <div class="lp-container lp-security">
+                <div>
+                    <p class="lp-eyebrow">Segurança e privacidade</p>
+                    <h2 id="seguranca-titulo" class="lp-h2">Seus dados financeiros são só seus</h2>
+                </div>
+                <ul class="lp-security__list">
+                    <li><Icon Name="lock" /><div><b>Sem senha de banco.</b> Você registra o que quiser; não pedimos nem guardamos credenciais bancárias.</div></li>
+                    <li><Icon Name="card" /><div><b>Cartão protegido.</b> Os dados do cartão da assinatura vão direto para o processador de pagamentos; nunca guardamos o número.</div></li>
+                    <li><Icon Name="shield" /><div><b>Verificação em duas etapas.</b> Proteja o acesso com um aplicativo autenticador.</div></li>
+                    <li><Icon Name="users" /><div><b>Espaços isolados.</b> Cada espaço financeiro é separado; só os membros convidados enxergam os dados.</div></li>
+                </ul>
+            </div>
+        </section>
+
+        <section class="lp-section" id="preco" aria-labelledby="preco-titulo">
+            <div class="lp-container lp-pricing">
+                <div>
+                    <p class="lp-eyebrow">Preço</p>
+                    <h2 id="preco-titulo" class="lp-h2">Um plano, tudo incluído</h2>
+                    <p class="lp-lead">Sem versões limitadas: todos os recursos desde o primeiro dia, para você e para a sua família.</p>
+                </div>
+                <div class="lp-price-card">
+                    <p class="lp-price-card__name">Plano completo</p>
+                    <p class="lp-price-card__price"><span>R$</span>@PriceNumber<small>/mês</small></p>
+                    <p class="lp-price-card__trial">@BrandInfo.TrialDays dias grátis para testar</p>
+                    <ul>
+                        <li><Icon Name="check" Size="18" /> Contas, cartões, lançamentos e recorrências</li>
+                        <li><Icon Name="check" Size="18" /> Fluxo de caixa projetado e alertas</li>
+                        <li><Icon Name="check" Size="18" /> Plano de dívidas e diagnóstico</li>
+                        <li><Icon Name="check" Size="18" /> Orçamento com alertas por categoria</li>
+                        <li><Icon Name="check" Size="18" /> Espaço da família com papéis</li>
+                    </ul>
+                    <a href="Account/Register" class="btn btn--primary btn--block">Começar o teste grátis</a>
+                    <p class="lp-fine">Para iniciar o teste é preciso cadastrar um cartão. A primeira cobrança só acontece ao fim dos @BrandInfo.TrialDays dias, e você pode cancelar antes pelo app.</p>
+                </div>
+            </div>
+        </section>
+
+        <section class="lp-section lp-section--muted" id="perguntas" aria-labelledby="perguntas-titulo">
+            <div class="lp-container lp-faq">
+                <div>
+                    <p class="lp-eyebrow">Perguntas frequentes</p>
+                    <h2 id="perguntas-titulo" class="lp-h2">Dúvidas comuns</h2>
+                </div>
+                <div class="lp-faq__list">
+                    <details>
+                        <summary>Preciso conectar minha conta do banco?</summary>
+                        <p>Não. Você cadastra contas, cartões e lançamentos no app, e as recorrências se lançam sozinhas todo mês. Não pedimos senha de banco.</p>
+                    </details>
+                    <details>
+                        <summary>Serve para a família toda?</summary>
+                        <p>Sim. Crie um espaço familiar e convide as pessoas por e-mail. Cada uma entra com o próprio login e você define quem administra, quem lança e quem só acompanha.</p>
+                    </details>
+                    <details>
+                        <summary>O app recomenda investimentos?</summary>
+                        <p>Não. O app organiza, projeta e explica a sua situação, com simulações educacionais. Ele não indica produtos financeiros nem promete rentabilidade.</p>
+                    </details>
+                    <details>
+                        <summary>Como funciona o teste grátis?</summary>
+                        <p>São @BrandInfo.TrialDays dias com todos os recursos. Você cadastra um cartão para começar e só é cobrado ao fim do teste, se não cancelar antes. Depois, @Price por mês.</p>
+                    </details>
+                    <details>
+                        <summary>Posso cancelar quando quiser?</summary>
+                        <p>Sim, pela tela de assinatura do próprio app, sem precisar falar com ninguém.</p>
+                    </details>
+                </div>
+            </div>
+        </section>
+
+        <section class="lp-final">
+            <div class="lp-container lp-final__inner">
+                <h2 class="lp-h2">Comece hoje a enxergar o seu mês inteiro</h2>
+                <p>Em poucos minutos você sabe onde está e qual é o próximo passo.</p>
+                <a href="Account/Register" class="btn btn--primary lp-btn-lg">Começar @BrandInfo.TrialDays dias grátis <Icon Name="arrow-right" Size="18" /></a>
+            </div>
+        </section>
+    </main>
+
+    <footer class="lp-footer">
+        <div class="lp-container lp-footer__inner">
+            <a href="" class="brand lp-brand"><BrandMark Size="28" /><span class="brand__name">@BrandInfo.Name</span></a>
+            <nav aria-label="Rodapé">
+                <a href="legal/termos">Termos de Uso</a>
+                <a href="legal/privacidade">Política de Privacidade</a>
+                <a href="Account/Login">Entrar</a>
+            </nav>
+            <p>Simulações e diagnósticos são educacionais e não constituem recomendação financeira.</p>
+        </div>
+    </footer>
+</div>
+
+@code {
+    private static readonly System.Globalization.CultureInfo PtBr = System.Globalization.CultureInfo.GetCultureInfo("pt-BR");
+
+    [CascadingParameter]
+    private HttpContext? HttpContext { get; set; }
+
+    private static string Price => BrandInfo.MonthlyPrice.ToString("C2", PtBr);
+
+    private static string PriceNumber => BrandInfo.MonthlyPrice.ToString("N2", PtBr);
+
+    protected override void OnInitialized()
+    {
+        // Quem já entrou vai direto para o painel.
+        if (HttpContext?.User.Identity?.IsAuthenticated == true)
+        {
+            Navigation.NavigateTo("inicio");
+        }
+    }
+}

@@ -136,7 +136,7 @@ public sealed class InvitationTests(PostgresFixture db) : IAsyncLifetime
         var accepted = await SsrForm.PostAsync(client, "onboarding/workspace", $"accept-{invitationId:N}", new Dictionary<string, string>(), ct);
 
         accepted.StatusCode.ShouldBe(HttpStatusCode.Redirect);
-        (await client.GetAsync(new Uri("/", UriKind.Relative), ct)).StatusCode.ShouldBe(HttpStatusCode.OK);
+        (await client.GetAsync(new Uri("/inicio", UriKind.Relative), ct)).StatusCode.ShouldBe(HttpStatusCode.OK);
     }
 
     private async Task<Result<Guid>> InviteAsync(Guid actor, string email, WorkspaceRole role)

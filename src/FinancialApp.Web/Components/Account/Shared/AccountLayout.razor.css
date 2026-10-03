@@ -1,37 +1,40 @@
 .account-shell {
   min-height: 100vh;
+  min-height: 100dvh;
+  display: grid;
+  background: var(--color-background);
+}
+
+.account-aside {
+  display: none;
+}
+
+.account-main {
   display: flex;
   flex-direction: column;
   align-items: center;
-  padding: var(--space-8) var(--space-4);
   gap: var(--space-6);
+  padding: var(--space-8) var(--space-4);
 }
 
-.account-brand {
-  text-align: center;
+.account-main__brand {
+  color: var(--color-text);
 }
 
-.account-brand a {
-  display: block;
-  font-size: var(--font-size-xl);
-  font-weight: var(--font-weight-strong);
-  color: var(--color-primary);
-  text-decoration: none;
-}
-
-.account-brand span {
-  color: var(--color-text-muted);
-  font-size: var(--font-size-sm);
+.account-main__brand ::deep .brand__name,
+.account-main__brand .brand__name {
+  color: var(--color-text);
 }
 
 .account-card {
   width: 100%;
-  max-width: 28rem;
+  max-width: 27rem;
+  box-sizing: border-box;
   padding: var(--space-8) var(--space-6);
   background: var(--color-surface);
   border: 1px solid var(--color-border);
   border-radius: var(--radius-card);
-  box-shadow: var(--shadow-1);
+  box-shadow: var(--shadow-2);
 }
 
 .account-card:focus {
@@ -43,4 +46,88 @@
   gap: var(--space-2);
   font-size: var(--font-size-sm);
   color: var(--color-text-muted);
+}
+
+@media (min-width: 960px) {
+  .account-shell {
+    grid-template-columns: minmax(22rem, 0.9fr) 1.1fr;
+  }
+
+  .account-aside {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    padding: var(--space-12);
+    overflow: hidden;
+    color: var(--color-nav-text);
+    background:
+      radial-gradient(circle at 15% 85%, rgb(61 214 166 / 22%), transparent 45%),
+      radial-gradient(circle at 90% 10%, rgb(14 107 92 / 55%), transparent 50%),
+      var(--color-nav);
+  }
+
+  .account-aside__brand {
+    color: #fff;
+  }
+
+  .account-aside__pitch {
+    max-width: 28rem;
+  }
+
+  .account-aside__eyebrow {
+    margin: 0 0 var(--space-3);
+    color: var(--color-accent);
+    font-weight: var(--font-weight-strong);
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    font-size: var(--font-size-sm);
+  }
+
+  .account-aside__title {
+    margin: 0 0 var(--space-8);
+    color: #fff;
+    font-size: 1.875rem;
+    font-weight: var(--font-weight-bold);
+    line-height: 1.25;
+    letter-spacing: -0.02em;
+  }
+
+  .account-aside__list {
+    display: grid;
+    gap: var(--space-4);
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  .account-aside__list li {
+    display: flex;
+    gap: var(--space-3);
+    align-items: flex-start;
+    line-height: 1.5;
+  }
+
+  .account-aside__list ::deep .icon {
+    flex: none;
+    color: var(--color-accent);
+    margin-top: 2px;
+  }
+
+  .account-aside__foot {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+    margin: 0;
+    font-size: var(--font-size-sm);
+    color: var(--color-nav-muted);
+  }
+
+  .account-main {
+    justify-content: center;
+  }
+
+  .account-main__brand {
+    display: none;
+  }
 }

@@ -23,8 +23,8 @@ public sealed partial class LoginTests(PostgresFixture db) : IAsyncLifetime
         var user = await CreateAsync(_factory, Email);
         var client = Client(_factory);
 
-        var login = await LoginAsync(client, Email, Password, returnUrl: "/");
-        var home = await client.GetAsync(new Uri("/", UriKind.Relative), ct);
+        var login = await LoginAsync(client, Email, Password, returnUrl: "/inicio");
+        var home = await client.GetAsync(new Uri("/inicio", UriKind.Relative), ct);
 
         login.StatusCode.ShouldBe(HttpStatusCode.Redirect);
         home.StatusCode.ShouldBe(HttpStatusCode.OK);
@@ -78,7 +78,7 @@ public sealed partial class LoginTests(PostgresFixture db) : IAsyncLifetime
 
         wrong.ShouldContain("E-mail ou senha inválidos.");
         right.ShouldContain("Confirme seu e-mail");
-        (await client.GetAsync(new Uri("/", UriKind.Relative), ct)).StatusCode.ShouldBe(HttpStatusCode.Redirect);
+        (await client.GetAsync(new Uri("/inicio", UriKind.Relative), ct)).StatusCode.ShouldBe(HttpStatusCode.Redirect);
     }
 
     [Theory]
@@ -101,7 +101,7 @@ public sealed partial class LoginTests(PostgresFixture db) : IAsyncLifetime
         await CreateAsync(_factory, Email);
         var client = Client(_factory);
         await LoginAsync(client, Email, Password);
-        var home = await client.GetStringAsync(new Uri("/", UriKind.Relative), ct);
+        var home = await client.GetStringAsync(new Uri("/inicio", UriKind.Relative), ct);
         var token = AntiforgeryToken().Match(home).Groups[1].Value;
 
         using var form = new FormUrlEncodedContent(new Dictionary<string, string>
@@ -111,7 +111,7 @@ public sealed partial class LoginTests(PostgresFixture db) : IAsyncLifetime
         var logout = await client.PostAsync(new Uri("Account/Logout", UriKind.Relative), form, ct);
 
         logout.Headers.Location!.ToString().ShouldContain("Account/Login");
-        (await client.GetAsync(new Uri("/", UriKind.Relative), ct)).StatusCode.ShouldBe(HttpStatusCode.Redirect);
+        (await client.GetAsync(new Uri("/inicio", UriKind.Relative), ct)).StatusCode.ShouldBe(HttpStatusCode.Redirect);
         await using var context = db.CreateContext();
         (await context.AuditLogs.AnyAsync(a => a.Action == AuditActions.Logout, ct)).ShouldBeTrue();
     }

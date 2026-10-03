@@ -17,7 +17,7 @@ public sealed class SmokeTests(PostgresFixture db) : IAsyncLifetime
     {
         var client = _factory.CreateClient(new WebApplicationFactoryClientOptions { AllowAutoRedirect = false });
 
-        var response = await client.GetAsync(new Uri("https://localhost/"), TestContext.Current.CancellationToken);
+        var response = await client.GetAsync(new Uri("https://localhost/inicio"), TestContext.Current.CancellationToken);
 
         response.StatusCode.ShouldBe(HttpStatusCode.Redirect);
         response.Headers.Location!.ToString().ShouldContain("Account/Login");

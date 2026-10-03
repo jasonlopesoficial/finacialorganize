@@ -36,7 +36,7 @@ public sealed partial class TwoFactorTests(PostgresFixture db) : IAsyncLifetime
         var codes = await EnableAsync(client, user);
 
         codes.Count.ShouldBe(10);
-        (await client.GetAsync(new Uri("/", UriKind.Relative), ct)).StatusCode.ShouldBe(HttpStatusCode.OK);
+        (await client.GetAsync(new Uri("/inicio", UriKind.Relative), ct)).StatusCode.ShouldBe(HttpStatusCode.OK);
 
         await using var context = db.CreateContext();
         var stored = await context.UserTokens.Where(t => t.UserId == user.Id && t.Name == "RecoveryCodes").Select(t => t.Value).SingleAsync(ct);
@@ -60,14 +60,14 @@ public sealed partial class TwoFactorTests(PostgresFixture db) : IAsyncLifetime
         var client = Client(_factory);
         var login = await LoginAsync(client, Email, Password);
         login.Headers.Location!.ToString().ShouldContain("Account/LoginWith2fa");
-        (await client.GetAsync(new Uri("/", UriKind.Relative), ct)).StatusCode.ShouldBe(HttpStatusCode.Redirect, "sem o código não entra");
+        (await client.GetAsync(new Uri("/inicio", UriKind.Relative), ct)).StatusCode.ShouldBe(HttpStatusCode.Redirect, "sem o código não entra");
 
         var wrong = await SubmitTwoFactorAsync(client, login, "000000");
         (await SsrForm.ReadHtmlAsync(wrong, ct)).ShouldContain("Código inválido.");
 
         var right = await SubmitTwoFactorAsync(client, login, Totp.Compute(await KeyOfAsync(user), DateTimeOffset.UtcNow));
         right.StatusCode.ShouldBe(HttpStatusCode.Redirect);
-        (await client.GetAsync(new Uri("/", UriKind.Relative), ct)).StatusCode.ShouldBe(HttpStatusCode.OK);
+        (await client.GetAsync(new Uri("/inicio", UriKind.Relative), ct)).StatusCode.ShouldBe(HttpStatusCode.OK);
     }
 
     [Fact]

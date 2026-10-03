@@ -1,21 +1,35 @@
 @inherits LayoutComponentBase
 
-@* Layout das telas de conta e documentos legais: cartão centralizado, sem menu do app. *@
+@* Layout das telas de conta e documentos legais: painel da marca (desktop) e formulário, sem menu do app. *@
 <a class="skip-link" href="#account-content">Pular para o conteúdo</a>
 
 <div class="account-shell">
-    <header class="account-brand">
-        <a href="">FinancialApp</a>
-        <span>Seu GPS financeiro</span>
-    </header>
+    <aside class="account-aside" aria-label="@BrandInfo.Name">
+        <a href="" class="brand account-aside__brand">
+            <BrandMark Size="36" />
+            <span class="brand__name">@BrandInfo.Name</span>
+        </a>
+        <div class="account-aside__pitch">
+            <p class="account-aside__eyebrow">@BrandInfo.Tagline</p>
+            <p class="account-aside__title">Saiba onde está o seu dinheiro, para onde ele vai e o que fazer a seguir.</p>
+            <ul class="account-aside__list">
+                <li><Icon Name="trend" /> Fluxo de caixa projetado, com aviso antes do saldo ficar negativo</li>
+                <li><Icon Name="debt" /> Plano para sair das dívidas, comparando estratégias</li>
+                <li><Icon Name="family" /> Finanças da família, cada pessoa com o próprio login</li>
+            </ul>
+        </div>
+        <p class="account-aside__foot"><Icon Name="lock" Size="16" /> Não pedimos senha de banco. Seus dados ficam só no seu espaço.</p>
+    </aside>
 
-    <main id="account-content" class="account-card" tabindex="-1">
-        @Body
-    </main>
-
-    <footer class="account-footer">
-        <a href="legal/termos">Termos de Uso</a>
-        <span aria-hidden="true">·</span>
-        <a href="legal/privacidade">Política de Privacidade</a>
-    </footer>
+    <div class="account-main">
+        <a href="" class="brand account-main__brand"><BrandMark /><span class="brand__name">@BrandInfo.Name</span></a>
+        <main id="account-content" class="account-card" tabindex="-1">
+            @Body
+        </main>
+        <footer class="account-footer">
+            <a href="legal/termos">Termos de Uso</a>
+            <span aria-hidden="true">·</span>
+            <a href="legal/privacidade">Política de Privacidade</a>
+        </footer>
+    </div>
 </div>

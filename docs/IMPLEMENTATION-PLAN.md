@@ -24,7 +24,7 @@
 
 ## ▶ Próxima tarefa recomendada
 
-**Fases 0 a F3 concluídas (2026-10-02)**, exceto T-057/T-058 (BLOCKED por D1). Fases F4 a F13 entregues; marco MVP-α aguardando revisão jurídica e convite a testadores (T-098, ver `docs/MVP-ALPHA-REVIEW.md`). Próxima: **Fase F14 — Importação OFX/CSV**.
+**Fases 0 a F3 concluídas (2026-10-02)**, exceto T-057/T-058 (BLOCKED por D1). Fases F4 a F13 e redesenho visual (F13.5) entregues; marco MVP-α aguardando revisão jurídica e convite a testadores (T-098, ver `docs/MVP-ALPHA-REVIEW.md`). Próxima: **Fase F14 — Importação OFX/CSV**.
 
 ## Decisões que bloqueiam tarefas (ver `docs/ANALYSIS.md`)
 
@@ -211,6 +211,14 @@
 |---|---|---|---|---|---|---|---|
 | T-110 | F13 | Wizard de perfil financeiro (etapas retomáveis, cria registros reais) | DONE | T-062, T-084, T-086, T-106 | `Application/Onboarding/*`, `Web/Components/Pages/Onboarding/*` | Integração + Playwright | 2026-10-03 · `/comecar` em 6 etapas retomáveis (contas, renda, essenciais, cartões, dívidas, reserva e objetivos) gravadas em `tenancy.onboarding_profiles`. Renda cria ou atualiza a recorrência "Salário" (variável ou mista como estimada); contas, cartões e dívidas usam os casos de uso existentes; "Não uso cartão" e "Não tenho dívidas" marcam o checklist. Só Owner e Admin respondem. Playwright automatizado segue como lacuna (validado manualmente no contêiner). FIN-094 |
 | T-111 | F13 | Diagnóstico v0 (4 indicadores, faixas, explicação, ações) | DONE | T-101, T-106 | `Domain/Engines/Health/*`, `Application/Onboarding/*` | Unit com fixture §51 (margem R$ 100) | 2026-10-03 · `DiagnosticEngine` (DiagnosticV0/1.0): sobra no mês, peso das parcelas, uso do limite e reserva, com faixas (NEEDS VALIDATION), `FLOW_COMMITTED`, fase provisória e 3 prioridades do Plano de Recuperação. Valores declarados têm prioridade; sem eles, recorrências normalizadas, fatura atual, dívidas e cartões registrados. Retrato em `wealth.financial_snapshots` (um por dia e tipo), `/diagnostico` com atualização, painel inicial e checklist completos. Bônus: aviso `NO_SAFETY_MARGIN` no planejador de dívidas. FIN-096 |
+
+## Phase F13.5 — Redesenho visual e página de vendas (pedido do responsável pelo produto, 2026-10-03)
+
+| ID | Phase | Task | Status | Dependencies | Files | Tests | Notes |
+|---|---|---|---|---|---|---|---|
+| T-112 | F13.5 | Identidade visual e camada de tema: tokens novos (verde-petróleo e menta, tipografia, raios, sombras, claro e escuro), botões, campos, cartões, tabelas, selos, alertas, abas, diálogos | DONE | T-016 | `wwwroot/css/tokens.css`, `wwwroot/css/theme.css` | Validação visual no contêiner (1366px e 390px) | 2026-10-03 · Camada aplicada depois de `app.css`: todas as telas mudam juntas, sem reescrever componentes. Ícones SVG próprios (`Icon`), marca provisória (`BrandMark`, `BrandInfo`: nome comercial a definir) |
+| T-113 | F13.5 | Shell novo: menu lateral escuro agrupado com ícones, barra superior com atalho de lançamento, gaveta e barra inferior no celular; tabelas viram cartões em tela pequena | DONE | T-112 | `Components/Layout/MainLayout.razor`, `wwwroot/css/shell.css` | Integração + validação visual | 2026-10-03 · **Corrige** menu vazio no desktop e transbordo no celular do `SfSidebar` (substituído por CSS próprio, sem JS). `data-label` em todas as tabelas; lançamentos com cartão compacto. Painel movido para `/inicio` |
+| T-114 | F13.5 | Página de vendas em `/` (Static SSR) e telas de conta em tela dividida | DONE | T-112 | `Components/Marketing/*`, `wwwroot/css/landing.css`, `Components/Account/Shared/AccountLayout.*` | `LandingPageTests` | 2026-10-03 · Só cita recursos existentes; preço e teste de 30 dias de `BrandInfo`. Visitante logado vai para `/inicio`. Copy final: NEEDS LEGAL VALIDATION |
 
 ## Phase F14 — Imports OFX/CSV (EPIC-023 · FIN-097–FIN-100)
 

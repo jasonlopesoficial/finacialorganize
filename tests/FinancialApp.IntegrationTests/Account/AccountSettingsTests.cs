@@ -39,8 +39,8 @@ public sealed class AccountSettingsTests(PostgresFixture db) : IAsyncLifetime
         var ok = await ChangePasswordAsync(client, Password, NewPassword);
         ok.StatusCode.ShouldBe(HttpStatusCode.Redirect);
 
-        (await client.GetAsync(new Uri("/", UriKind.Relative), ct)).StatusCode.ShouldBe(HttpStatusCode.OK, "sessão atual renovada");
-        (await other.GetAsync(new Uri("/", UriKind.Relative), ct)).StatusCode.ShouldBe(HttpStatusCode.Redirect, "outra sessão encerrada");
+        (await client.GetAsync(new Uri("/inicio", UriKind.Relative), ct)).StatusCode.ShouldBe(HttpStatusCode.OK, "sessão atual renovada");
+        (await other.GetAsync(new Uri("/inicio", UriKind.Relative), ct)).StatusCode.ShouldBe(HttpStatusCode.Redirect, "outra sessão encerrada");
         (await LoginAsync(Client(_factory), Email, NewPassword)).StatusCode.ShouldBe(HttpStatusCode.Redirect);
         _factory.Emails.LastTo(Email).Subject.ShouldBe("Sua senha foi alterada");
         await using var context = db.CreateContext();

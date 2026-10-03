@@ -28,14 +28,14 @@ public sealed class PasswordRecoveryTests(PostgresFixture db) : IAsyncLifetime
 
         var otherDevice = Client(factory);
         await LoginAsync(otherDevice, Email, Password);
-        (await otherDevice.GetAsync(new Uri("/", UriKind.Relative), ct)).StatusCode.ShouldBe(HttpStatusCode.OK);
+        (await otherDevice.GetAsync(new Uri("/inicio", UriKind.Relative), ct)).StatusCode.ShouldBe(HttpStatusCode.OK);
 
         var client = Client(factory);
         var link = await RequestLinkAsync(factory, client);
         var reset = await ResetAsync(client, link, NewPassword);
 
         reset.Headers.Location!.ToString().ShouldContain("Account/Login");
-        (await otherDevice.GetAsync(new Uri("/", UriKind.Relative), ct)).StatusCode.ShouldBe(HttpStatusCode.Redirect, "sessão antiga encerrada");
+        (await otherDevice.GetAsync(new Uri("/inicio", UriKind.Relative), ct)).StatusCode.ShouldBe(HttpStatusCode.Redirect, "sessão antiga encerrada");
         (await LoginAsync(Client(factory), Email, Password)).StatusCode.ShouldBe(HttpStatusCode.OK, "senha antiga não entra (página com erro)");
         (await LoginAsync(Client(factory), Email, NewPassword)).StatusCode.ShouldBe(HttpStatusCode.Redirect);
 

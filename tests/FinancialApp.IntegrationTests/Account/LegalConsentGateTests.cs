@@ -26,7 +26,7 @@ public sealed class LegalConsentGateTests(PostgresFixture db) : IAsyncLifetime
         var client = Client(after);
         await LoginAsync(client, Email, Password);
 
-        var gated = await client.GetAsync(new Uri("/", UriKind.Relative), ct);
+        var gated = await client.GetAsync(new Uri("/inicio", UriKind.Relative), ct);
         gated.StatusCode.ShouldBe(HttpStatusCode.Redirect);
         gated.Headers.Location!.ToString().ShouldContain("Account/AcceptTerms");
 
@@ -34,6 +34,6 @@ public sealed class LegalConsentGateTests(PostgresFixture db) : IAsyncLifetime
             new Dictionary<string, string> { ["Input.Accept"] = "true" }, ct);
         accept.StatusCode.ShouldBe(HttpStatusCode.Redirect);
 
-        (await client.GetAsync(new Uri("/", UriKind.Relative), ct)).StatusCode.ShouldBe(HttpStatusCode.OK);
+        (await client.GetAsync(new Uri("/inicio", UriKind.Relative), ct)).StatusCode.ShouldBe(HttpStatusCode.OK);
     }
 }
