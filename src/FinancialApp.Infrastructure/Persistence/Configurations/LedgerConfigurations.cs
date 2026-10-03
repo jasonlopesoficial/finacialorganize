@@ -113,7 +113,7 @@ internal sealed class TransactionConfiguration : IEntityTypeConfiguration<Financ
             t.HasCheckConstraint("ck_transactions_recurrence_pair", "(recurring_transaction_id IS NULL) = (occurrence_date IS NULL)");
         });
         builder.HasKey(x => x.Id);
-        builder.HasAlternateKey(x => new { x.WorkspaceId, x.Id });
+        builder.HasAlternateKey(x => new { x.WorkspaceId, x.Id }).HasName("ak_transactions_workspace_id_id");
 
         builder.Property(x => x.Type).HasMaxLength(20);
         builder.Property(x => x.Status).HasMaxLength(10);

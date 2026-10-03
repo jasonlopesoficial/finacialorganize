@@ -27,7 +27,7 @@ internal sealed class RecurringTransactionConfiguration : IEntityTypeConfigurati
             t.HasCheckConstraint("ck_recurring_status", "status IN ('Active','Paused','Ended')");
         });
         builder.HasKey(x => x.Id);
-        builder.HasAlternateKey(x => new { x.WorkspaceId, x.Id });
+        builder.HasAlternateKey(x => new { x.WorkspaceId, x.Id }).HasName("ak_recurring_transactions_workspace_id_id");
         builder.Property(x => x.Type).HasMaxLength(20);
         builder.Property(x => x.Description).HasMaxLength(FinancialApp.Domain.Transactions.Transaction.DescriptionMaxLength);
         builder.Property(x => x.Frequency).HasMaxLength(10);
@@ -140,5 +140,94 @@ internal sealed class OnboardingChecklistConfiguration : IEntityTypeConfiguratio
         builder.HasKey(x => x.Id);
         builder.HasOne<Workspace>().WithMany().HasForeignKey(x => x.WorkspaceId).OnDelete(DeleteBehavior.Cascade);
         builder.HasIndex(x => x.WorkspaceId).IsUnique();
+    }
+}
+
+/// <summary><c>debts.debts</c> (docs/09 §5.7). Pagamentos e histórico de saldo são filhos com FK composta.</summary>
+internal sealed class DebtConfiguration : IEntityTypeConfiguration<FinancialApp.Domain.Debts.Debt>
+{
+    public void Configure(EntityTypeBuilder<FinancialApp.Domain.Debts.Debt> builder)
+    {
+        builder.ToTable("debts", Schemas.Debts, t =>
+        {
+            t.HasCheckConstraint("ck_debts_balance", "current_balance >= 0");
+            t.HasCheckConstraint("ck_debts_rate", "interest_rate IS NULL OR (interest_rate >= 0 AND interest_rate <= 10)");
+            t.HasCheckConstraint("ck_debts_rate_period", "(interest_rate IS NULL) = (interest_rate_period IS NULL)");
+            t.HasCheckConstraint("ck_debts_cet_period", "(cet_rate IS NULL) = (cet_period IS NULL)");
+            t.HasCheckConstraint("ck_debts_installments", "remaining_installments IS NULL OR total_installments IS NULL OR remaining_installments <= total_installments");
+            t.HasCheckConstraint("ck_debts_installment_amount", "installment_amount IS NULL OR installment_amount > 0");
+            t.HasCheckConstraint("ck_debts_minimum", "minimum_payment IS NULL OR minimum_payment >= 0");
+            t.HasCheckConstraint("ck_debts_due_day", "due_day IS NULL OR due_day BETWEEN 1 AND 31");
+            t.HasCheckConstraint("ck_debts_status", "status IN ('Active','PaidOff')");
+        });
+        builder.HasKey(x => x.Id);
+        builder.HasAlternateKey(x => new { x.WorkspaceId, x.Id });
+        builder.Property(x => x.Creditor).HasMaxLength(FinancialApp.Domain.Debts.Debt.CreditorMaxLength);
+        builder.Property(x => x.Notes).HasMaxLength(FinancialApp.Domain.Debts.Debt.NotesMaxLength);
+        builder.Property(x => x.Type).HasMaxLength(30);
+        builder.Property(x => x.Amortization).HasMaxLength(10);
+        builder.Property(x => x.Status).HasMaxLength(20);
+        builder.Property(x => x.InterestRatePeriod).HasMaxLength(10);
+        builder.Property(x => x.CetPeriod).HasMaxLength(10);
+        builder.Property(x => x.InterestRate).HasColumnType("numeric(12,8)");
+        builder.Property(x => x.CetRate).HasColumnType("numeric(12,8)");
+        builder.Property(x => x.TotalInstallments).HasColumnType("smallint");
+        builder.Property(x => x.RemainingInstallments).HasColumnType("smallint");
+        builder.Property(x => x.DueDay).HasColumnType("smallint");
+        builder.ComplexProperty(x => x.CurrentBalance, money =>
+        {
+            money.Property(m => m.Amount).HasColumnName("current_balance");
+            money.Property(m => m.Currency).HasColumnName("currency").HasMaxLength(3).IsFixedLength();
+        });
+        builder.Ignore(x => x.Rate);
+        builder.Ignore(x => x.Cet);
+        builder.Ignore(x => x.MonthlyRate);
+        builder.Ignore(x => x.MonthlyPayment);
+        builder.Ignore(x => x.HasIncompleteData);
+        builder.Ignore(x => x.NextDueDate);
+
+        builder.HasOne<Workspace>().WithMany().HasForeignKey(x => x.WorkspaceId).OnDelete(DeleteBehavior.Restrict);
+        builder.HasOne<Account>().WithMany().HasForeignKey(x => new { x.WorkspaceId, x.PaymentAccountId }).HasPrincipalKey(a => new { a.WorkspaceId, a.Id }).OnDelete(DeleteBehavior.Restrict);
+        builder.HasOne<RecurringTransaction>().WithMany().HasForeignKey(x => new { x.WorkspaceId, x.LinkedRecurringTransactionId }).HasPrincipalKey(r => new { r.WorkspaceId, r.Id }).OnDelete(DeleteBehavior.Restrict);
+        builder.HasMany(x => x.Payments).WithOne()
+            .HasForeignKey(p => new { p.WorkspaceId, p.DebtId })
+            .HasPrincipalKey(d => new { d.WorkspaceId, d.Id })
+            .OnDelete(DeleteBehavior.Cascade);
+        builder.HasMany(x => x.BalanceHistory).WithOne()
+            .HasForeignKey(h => new { h.WorkspaceId, h.DebtId })
+            .HasPrincipalKey(d => new { d.WorkspaceId, d.Id })
+            .OnDelete(DeleteBehavior.Cascade);
+        builder.Navigation(x => x.Payments).UsePropertyAccessMode(PropertyAccessMode.Field);
+        builder.Navigation(x => x.BalanceHistory).UsePropertyAccessMode(PropertyAccessMode.Field);
+        builder.HasIndex(x => new { x.WorkspaceId, x.Status }).HasFilter("NOT is_deleted");
+    }
+}
+
+internal sealed class DebtPaymentConfiguration : IEntityTypeConfiguration<FinancialApp.Domain.Debts.DebtPayment>
+{
+    public void Configure(EntityTypeBuilder<FinancialApp.Domain.Debts.DebtPayment> builder)
+    {
+        builder.ToTable("debt_payments", Schemas.Debts, t =>
+        {
+            t.HasCheckConstraint("ck_debt_payments_amount", "amount > 0");
+            t.HasCheckConstraint("ck_debt_payments_split", "principal IS NULL OR principal + coalesce(interest, 0) = amount");
+            t.HasCheckConstraint("ck_debt_payments_kind", "kind IN ('Regular','Extra','Settlement')");
+        });
+        builder.HasKey(x => x.Id);
+        builder.Property(x => x.Kind).HasMaxLength(20);
+        builder.HasOne<FinancialApp.Domain.Transactions.Transaction>().WithMany()
+            .HasForeignKey(x => new { x.WorkspaceId, x.TransactionId })
+            .HasPrincipalKey(t => new { t.WorkspaceId, t.Id })
+            .OnDelete(DeleteBehavior.SetNull);
+    }
+}
+
+internal sealed class DebtBalanceRecordConfiguration : IEntityTypeConfiguration<FinancialApp.Domain.Debts.DebtBalanceRecord>
+{
+    public void Configure(EntityTypeBuilder<FinancialApp.Domain.Debts.DebtBalanceRecord> builder)
+    {
+        builder.ToTable("debt_balance_history", Schemas.Debts, t => t.HasCheckConstraint("ck_debt_balance_history_balance", "balance >= 0"));
+        builder.HasKey(x => x.Id);
+        builder.Property(x => x.Source).HasMaxLength(20);
     }
 }

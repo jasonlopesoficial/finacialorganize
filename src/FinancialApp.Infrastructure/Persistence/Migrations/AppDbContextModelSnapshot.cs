@@ -1141,6 +1141,338 @@ namespace FinancialApp.Infrastructure.Persistence.Migrations
                         });
                 });
 
+            modelBuilder.Entity("FinancialApp.Domain.Debts.Debt", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<bool?>("AllowsPrepayment")
+                        .HasColumnType("boolean")
+                        .HasColumnName("allows_prepayment");
+
+                    b.Property<string>("Amortization")
+                        .IsRequired()
+                        .HasMaxLength(10)
+                        .HasColumnType("character varying(10)")
+                        .HasColumnName("amortization");
+
+                    b.Property<bool>("BalanceIsEstimated")
+                        .HasColumnType("boolean")
+                        .HasColumnName("balance_is_estimated");
+
+                    b.Property<DateOnly>("BalanceReferenceDate")
+                        .HasColumnType("date")
+                        .HasColumnName("balance_reference_date");
+
+                    b.Property<string>("CetPeriod")
+                        .HasMaxLength(10)
+                        .HasColumnType("character varying(10)")
+                        .HasColumnName("cet_period");
+
+                    b.Property<decimal?>("CetRate")
+                        .HasPrecision(19, 4)
+                        .HasColumnType("numeric(12,8)")
+                        .HasColumnName("cet_rate");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<Guid?>("CreatedByUserId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("created_by_user_id");
+
+                    b.Property<string>("Creditor")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("creditor");
+
+                    b.Property<DateTimeOffset?>("DeletedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("deleted_at");
+
+                    b.Property<DateOnly?>("DelinquentSinceOverride")
+                        .HasColumnType("date")
+                        .HasColumnName("delinquent_since_override");
+
+                    b.Property<short?>("DueDay")
+                        .HasColumnType("smallint")
+                        .HasColumnName("due_day");
+
+                    b.Property<decimal?>("InstallmentAmount")
+                        .HasPrecision(19, 4)
+                        .HasColumnType("numeric(19,4)")
+                        .HasColumnName("installment_amount");
+
+                    b.Property<decimal?>("InterestRate")
+                        .HasPrecision(19, 4)
+                        .HasColumnType("numeric(12,8)")
+                        .HasColumnName("interest_rate");
+
+                    b.Property<string>("InterestRatePeriod")
+                        .HasMaxLength(10)
+                        .HasColumnType("character varying(10)")
+                        .HasColumnName("interest_rate_period");
+
+                    b.Property<bool>("IsDeleted")
+                        .HasColumnType("boolean")
+                        .HasColumnName("is_deleted");
+
+                    b.Property<Guid?>("LinkedRecurringTransactionId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("linked_recurring_transaction_id");
+
+                    b.Property<decimal?>("MinimumPayment")
+                        .HasPrecision(19, 4)
+                        .HasColumnType("numeric(19,4)")
+                        .HasColumnName("minimum_payment");
+
+                    b.Property<string>("Notes")
+                        .HasMaxLength(2000)
+                        .HasColumnType("character varying(2000)")
+                        .HasColumnName("notes");
+
+                    b.Property<decimal?>("OriginalAmount")
+                        .HasPrecision(19, 4)
+                        .HasColumnType("numeric(19,4)")
+                        .HasColumnName("original_amount");
+
+                    b.Property<DateOnly?>("PaidOffOn")
+                        .HasColumnType("date")
+                        .HasColumnName("paid_off_on");
+
+                    b.Property<Guid?>("PaymentAccountId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("payment_account_id");
+
+                    b.Property<short?>("RemainingInstallments")
+                        .HasColumnType("smallint")
+                        .HasColumnName("remaining_installments");
+
+                    b.Property<uint>("RowVersion")
+                        .IsConcurrencyToken()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("xid")
+                        .HasColumnName("xmin");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("status");
+
+                    b.Property<short?>("TotalInstallments")
+                        .HasColumnType("smallint")
+                        .HasColumnName("total_installments");
+
+                    b.Property<string>("Type")
+                        .IsRequired()
+                        .HasMaxLength(30)
+                        .HasColumnType("character varying(30)")
+                        .HasColumnName("type");
+
+                    b.Property<DateTimeOffset?>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at");
+
+                    b.Property<Guid?>("UpdatedByUserId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("updated_by_user_id");
+
+                    b.Property<Guid>("WorkspaceId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("workspace_id");
+
+                    b.ComplexProperty(typeof(Dictionary<string, object>), "CurrentBalance", "FinancialApp.Domain.Debts.Debt.CurrentBalance#Money", b1 =>
+                        {
+                            b1.IsRequired();
+
+                            b1.Property<decimal>("Amount")
+                                .HasPrecision(19, 4)
+                                .HasColumnType("numeric(19,4)")
+                                .HasColumnName("current_balance");
+
+                            b1.Property<string>("Currency")
+                                .IsRequired()
+                                .HasMaxLength(3)
+                                .HasColumnType("character(3)")
+                                .HasColumnName("currency")
+                                .IsFixedLength();
+                        });
+
+                    b.HasKey("Id")
+                        .HasName("pk_debts");
+
+                    b.HasAlternateKey("WorkspaceId", "Id")
+                        .HasName("ak_debts_workspace_id_id");
+
+                    b.HasIndex("WorkspaceId")
+                        .HasDatabaseName("ix_debts_workspace_id");
+
+                    b.HasIndex("WorkspaceId", "LinkedRecurringTransactionId")
+                        .HasDatabaseName("ix_debts_workspace_id_linked_recurring_transaction_id");
+
+                    b.HasIndex("WorkspaceId", "PaymentAccountId")
+                        .HasDatabaseName("ix_debts_workspace_id_payment_account_id");
+
+                    b.HasIndex("WorkspaceId", "Status")
+                        .HasDatabaseName("ix_debts_workspace_id_status")
+                        .HasFilter("NOT is_deleted");
+
+                    b.ToTable("debts", "debts", t =>
+                        {
+                            t.HasCheckConstraint("ck_debts_balance", "current_balance >= 0");
+
+                            t.HasCheckConstraint("ck_debts_cet_period", "(cet_rate IS NULL) = (cet_period IS NULL)");
+
+                            t.HasCheckConstraint("ck_debts_due_day", "due_day IS NULL OR due_day BETWEEN 1 AND 31");
+
+                            t.HasCheckConstraint("ck_debts_installment_amount", "installment_amount IS NULL OR installment_amount > 0");
+
+                            t.HasCheckConstraint("ck_debts_installments", "remaining_installments IS NULL OR total_installments IS NULL OR remaining_installments <= total_installments");
+
+                            t.HasCheckConstraint("ck_debts_minimum", "minimum_payment IS NULL OR minimum_payment >= 0");
+
+                            t.HasCheckConstraint("ck_debts_rate", "interest_rate IS NULL OR (interest_rate >= 0 AND interest_rate <= 10)");
+
+                            t.HasCheckConstraint("ck_debts_rate_period", "(interest_rate IS NULL) = (interest_rate_period IS NULL)");
+
+                            t.HasCheckConstraint("ck_debts_status", "status IN ('Active','PaidOff')");
+                        });
+                });
+
+            modelBuilder.Entity("FinancialApp.Domain.Debts.DebtBalanceRecord", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<decimal>("Balance")
+                        .HasPrecision(19, 4)
+                        .HasColumnType("numeric(19,4)")
+                        .HasColumnName("balance");
+
+                    b.Property<Guid>("DebtId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("debt_id");
+
+                    b.Property<DateTimeOffset>("RecordedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("recorded_at");
+
+                    b.Property<DateOnly>("ReferenceDate")
+                        .HasColumnType("date")
+                        .HasColumnName("reference_date");
+
+                    b.Property<uint>("RowVersion")
+                        .IsConcurrencyToken()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("xid")
+                        .HasColumnName("xmin");
+
+                    b.Property<string>("Source")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("source");
+
+                    b.Property<Guid>("WorkspaceId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("workspace_id");
+
+                    b.HasKey("Id")
+                        .HasName("pk_debt_balance_history");
+
+                    b.HasIndex("WorkspaceId")
+                        .HasDatabaseName("ix_debt_balance_history_workspace_id");
+
+                    b.HasIndex("WorkspaceId", "DebtId")
+                        .HasDatabaseName("ix_debt_balance_history_workspace_id_debt_id");
+
+                    b.ToTable("debt_balance_history", "debts", t =>
+                        {
+                            t.HasCheckConstraint("ck_debt_balance_history_balance", "balance >= 0");
+                        });
+                });
+
+            modelBuilder.Entity("FinancialApp.Domain.Debts.DebtPayment", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<decimal>("Amount")
+                        .HasPrecision(19, 4)
+                        .HasColumnType("numeric(19,4)")
+                        .HasColumnName("amount");
+
+                    b.Property<decimal>("BalanceReduction")
+                        .HasPrecision(19, 4)
+                        .HasColumnType("numeric(19,4)")
+                        .HasColumnName("balance_reduction");
+
+                    b.Property<DateOnly>("Date")
+                        .HasColumnType("date")
+                        .HasColumnName("date");
+
+                    b.Property<Guid>("DebtId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("debt_id");
+
+                    b.Property<decimal?>("Interest")
+                        .HasPrecision(19, 4)
+                        .HasColumnType("numeric(19,4)")
+                        .HasColumnName("interest");
+
+                    b.Property<string>("Kind")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("kind");
+
+                    b.Property<decimal?>("Principal")
+                        .HasPrecision(19, 4)
+                        .HasColumnType("numeric(19,4)")
+                        .HasColumnName("principal");
+
+                    b.Property<uint>("RowVersion")
+                        .IsConcurrencyToken()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("xid")
+                        .HasColumnName("xmin");
+
+                    b.Property<Guid?>("TransactionId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("transaction_id");
+
+                    b.Property<Guid>("WorkspaceId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("workspace_id");
+
+                    b.HasKey("Id")
+                        .HasName("pk_debt_payments");
+
+                    b.HasIndex("WorkspaceId")
+                        .HasDatabaseName("ix_debt_payments_workspace_id");
+
+                    b.HasIndex("WorkspaceId", "DebtId")
+                        .HasDatabaseName("ix_debt_payments_workspace_id_debt_id");
+
+                    b.HasIndex("WorkspaceId", "TransactionId")
+                        .HasDatabaseName("ix_debt_payments_workspace_id_transaction_id");
+
+                    b.ToTable("debt_payments", "debts", t =>
+                        {
+                            t.HasCheckConstraint("ck_debt_payments_amount", "amount > 0");
+
+                            t.HasCheckConstraint("ck_debt_payments_kind", "kind IN ('Regular','Extra','Settlement')");
+
+                            t.HasCheckConstraint("ck_debt_payments_split", "principal IS NULL OR principal + coalesce(interest, 0) = amount");
+                        });
+                });
+
             modelBuilder.Entity("FinancialApp.Domain.Notifications.Notification", b =>
                 {
                     b.Property<Guid>("Id")
@@ -2790,6 +3122,59 @@ namespace FinancialApp.Infrastructure.Persistence.Migrations
                         .HasConstraintName("fk_installment_plans_credit_cards_workspace_id_credit_card_id");
                 });
 
+            modelBuilder.Entity("FinancialApp.Domain.Debts.Debt", b =>
+                {
+                    b.HasOne("FinancialApp.Domain.Workspaces.Workspace", null)
+                        .WithMany()
+                        .HasForeignKey("WorkspaceId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_debts_workspace_workspace_id");
+
+                    b.HasOne("FinancialApp.Domain.Recurring.RecurringTransaction", null)
+                        .WithMany()
+                        .HasForeignKey("WorkspaceId", "LinkedRecurringTransactionId")
+                        .HasPrincipalKey("WorkspaceId", "Id")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("fk_debts_recurring_transaction_workspace_id_linked_recurring_t");
+
+                    b.HasOne("FinancialApp.Domain.Accounts.Account", null)
+                        .WithMany()
+                        .HasForeignKey("WorkspaceId", "PaymentAccountId")
+                        .HasPrincipalKey("WorkspaceId", "Id")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("fk_debts_accounts_workspace_id_payment_account_id");
+                });
+
+            modelBuilder.Entity("FinancialApp.Domain.Debts.DebtBalanceRecord", b =>
+                {
+                    b.HasOne("FinancialApp.Domain.Debts.Debt", null)
+                        .WithMany("BalanceHistory")
+                        .HasForeignKey("WorkspaceId", "DebtId")
+                        .HasPrincipalKey("WorkspaceId", "Id")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_debt_balance_history_debts_workspace_id_debt_id");
+                });
+
+            modelBuilder.Entity("FinancialApp.Domain.Debts.DebtPayment", b =>
+                {
+                    b.HasOne("FinancialApp.Domain.Debts.Debt", null)
+                        .WithMany("Payments")
+                        .HasForeignKey("WorkspaceId", "DebtId")
+                        .HasPrincipalKey("WorkspaceId", "Id")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_debt_payments_debts_workspace_id_debt_id");
+
+                    b.HasOne("FinancialApp.Domain.Transactions.Transaction", null)
+                        .WithMany()
+                        .HasForeignKey("WorkspaceId", "TransactionId")
+                        .HasPrincipalKey("WorkspaceId", "Id")
+                        .OnDelete(DeleteBehavior.SetNull)
+                        .HasConstraintName("fk_debt_payments_transaction_workspace_id_transaction_id");
+                });
+
             modelBuilder.Entity("FinancialApp.Domain.Notifications.Notification", b =>
                 {
                     b.HasOne("FinancialApp.Infrastructure.Identity.ApplicationUser", null)
@@ -3124,6 +3509,13 @@ namespace FinancialApp.Infrastructure.Persistence.Migrations
             modelBuilder.Entity("FinancialApp.Domain.Budgets.Budget", b =>
                 {
                     b.Navigation("Items");
+                });
+
+            modelBuilder.Entity("FinancialApp.Domain.Debts.Debt", b =>
+                {
+                    b.Navigation("BalanceHistory");
+
+                    b.Navigation("Payments");
                 });
 
             modelBuilder.Entity("FinancialApp.Domain.Transactions.Transaction", b =>
