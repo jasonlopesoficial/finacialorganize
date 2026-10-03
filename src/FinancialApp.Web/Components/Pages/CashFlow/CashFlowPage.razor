@@ -45,13 +45,13 @@ else
             else
             {
                 <strong>Seu saldo poderá ficar negativo em @deficit.StartDate.ToString("dd/MM/yyyy", PtBr).</strong>
-                <span>Nesse dia ele chega a <MoneyText Value="deficit.BalanceAtStart" />, depois de <em>@deficit.TriggerDescription</em> (<MoneyText Value="deficit.TriggerAmount" />).</span>
+                @(" ")<span>Nesse dia ele chega a <MoneyText Value="deficit.BalanceAtStart" />, depois de <em>@deficit.TriggerDescription</em> (<MoneyText Value="deficit.TriggerAmount" />).</span>
             }
             @if (deficit.RecoveryDate is { } recovery)
             {
-                <span>Volta a ficar positivo em @recovery.ToString("dd/MM", PtBr).</span>
+                @(" ")<span>Volta a ficar positivo em @recovery.ToString("dd/MM", PtBr).</span>
             }
-            <span>O menor saldo previsto é <MoneyText Value="deficit.LowestBalance" /> em @deficit.LowestBalanceDate.ToString("dd/MM", PtBr).</span>
+            @(" ")<span>O menor saldo previsto é <MoneyText Value="deficit.LowestBalance" /> em @deficit.LowestBalanceDate.ToString("dd/MM", PtBr).</span>
         </div>
     }
 
