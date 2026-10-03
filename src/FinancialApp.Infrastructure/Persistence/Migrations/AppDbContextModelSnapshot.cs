@@ -1555,6 +1555,83 @@ namespace FinancialApp.Infrastructure.Persistence.Migrations
                         });
                 });
 
+            modelBuilder.Entity("FinancialApp.Domain.Onboarding.FinancialSnapshot", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<decimal>("CashBalance")
+                        .HasPrecision(19, 4)
+                        .HasColumnType("numeric(19,4)")
+                        .HasColumnName("cash_balance");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<decimal>("DebtTotal")
+                        .HasPrecision(19, 4)
+                        .HasColumnType("numeric(19,4)")
+                        .HasColumnName("debt_total");
+
+                    b.Property<string>("EngineVersion")
+                        .IsRequired()
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)")
+                        .HasColumnName("engine_version");
+
+                    b.Property<string>("Kind")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("kind");
+
+                    b.Property<string>("Metrics")
+                        .IsRequired()
+                        .HasColumnType("jsonb")
+                        .HasColumnName("metrics");
+
+                    b.Property<decimal>("MonthlyExpenses")
+                        .HasPrecision(19, 4)
+                        .HasColumnType("numeric(19,4)")
+                        .HasColumnName("monthly_expenses");
+
+                    b.Property<decimal>("MonthlyIncome")
+                        .HasPrecision(19, 4)
+                        .HasColumnType("numeric(19,4)")
+                        .HasColumnName("monthly_income");
+
+                    b.Property<uint>("RowVersion")
+                        .IsConcurrencyToken()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("xid")
+                        .HasColumnName("xmin");
+
+                    b.Property<DateOnly>("SnapshotDate")
+                        .HasColumnType("date")
+                        .HasColumnName("snapshot_date");
+
+                    b.Property<Guid>("WorkspaceId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("workspace_id");
+
+                    b.HasKey("Id")
+                        .HasName("pk_financial_snapshots");
+
+                    b.HasIndex("WorkspaceId")
+                        .HasDatabaseName("ix_financial_snapshots_workspace_id");
+
+                    b.HasIndex("WorkspaceId", "SnapshotDate", "Kind")
+                        .IsUnique()
+                        .HasDatabaseName("ix_financial_snapshots_workspace_id_snapshot_date_kind");
+
+                    b.ToTable("financial_snapshots", "wealth", t =>
+                        {
+                            t.HasCheckConstraint("ck_financial_snapshots_kind", "kind IN ('Onboarding','Manual')");
+                        });
+                });
+
             modelBuilder.Entity("FinancialApp.Domain.Onboarding.OnboardingChecklist", b =>
                 {
                     b.Property<Guid>("Id")
@@ -1607,6 +1684,119 @@ namespace FinancialApp.Infrastructure.Persistence.Migrations
                         .HasDatabaseName("ix_onboarding_checklists_workspace_id");
 
                     b.ToTable("onboarding_checklists", "planning");
+                });
+
+            modelBuilder.Entity("FinancialApp.Domain.Onboarding.OnboardingProfile", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<DateTimeOffset?>("CompletedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("completed_at");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<Guid?>("CreatedByUserId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("created_by_user_id");
+
+                    b.Property<string>("CurrentStep")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("current_step");
+
+                    b.Property<decimal?>("DeclaredCardMonthlyBill")
+                        .HasPrecision(19, 4)
+                        .HasColumnType("numeric(19,4)")
+                        .HasColumnName("declared_card_monthly_bill");
+
+                    b.Property<decimal?>("DeclaredEmergencyFund")
+                        .HasPrecision(19, 4)
+                        .HasColumnType("numeric(19,4)")
+                        .HasColumnName("declared_emergency_fund");
+
+                    b.Property<decimal?>("DeclaredEssentialExpenses")
+                        .HasPrecision(19, 4)
+                        .HasColumnType("numeric(19,4)")
+                        .HasColumnName("declared_essential_expenses");
+
+                    b.Property<decimal?>("DeclaredMonthlyIncome")
+                        .HasPrecision(19, 4)
+                        .HasColumnType("numeric(19,4)")
+                        .HasColumnName("declared_monthly_income");
+
+                    b.Property<short?>("DependentsCount")
+                        .HasColumnType("smallint")
+                        .HasColumnName("dependents_count");
+
+                    b.Property<Guid?>("IncomeRecurringTransactionId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("income_recurring_transaction_id");
+
+                    b.Property<string>("IncomeType")
+                        .HasMaxLength(10)
+                        .HasColumnType("character varying(10)")
+                        .HasColumnName("income_type");
+
+                    b.Property<uint>("RowVersion")
+                        .IsConcurrencyToken()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("xid")
+                        .HasColumnName("xmin");
+
+                    b.Property<DateTimeOffset?>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at");
+
+                    b.Property<Guid?>("UpdatedByUserId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("updated_by_user_id");
+
+                    b.Property<short?>("UsualIncomeDay")
+                        .HasColumnType("smallint")
+                        .HasColumnName("usual_income_day");
+
+                    b.Property<short>("Version")
+                        .HasColumnType("smallint")
+                        .HasColumnName("version");
+
+                    b.Property<Guid>("WorkspaceId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("workspace_id");
+
+                    b.PrimitiveCollection<List<string>>("_completedSteps")
+                        .IsRequired()
+                        .HasColumnType("text[]")
+                        .HasColumnName("completed_steps");
+
+                    b.PrimitiveCollection<List<string>>("_goals")
+                        .IsRequired()
+                        .HasColumnType("text[]")
+                        .HasColumnName("goals");
+
+                    b.HasKey("Id")
+                        .HasName("pk_onboarding_profiles");
+
+                    b.HasIndex("WorkspaceId")
+                        .IsUnique()
+                        .HasDatabaseName("ix_onboarding_profiles_workspace_id");
+
+                    b.HasIndex("WorkspaceId", "IncomeRecurringTransactionId")
+                        .HasDatabaseName("ix_onboarding_profiles_workspace_id_income_recurring_transacti");
+
+                    b.ToTable("onboarding_profiles", "tenancy", t =>
+                        {
+                            t.HasCheckConstraint("ck_onboarding_dependents", "dependents_count IS NULL OR dependents_count >= 0");
+
+                            t.HasCheckConstraint("ck_onboarding_income", "declared_monthly_income IS NULL OR declared_monthly_income >= 0");
+
+                            t.HasCheckConstraint("ck_onboarding_income_day", "usual_income_day IS NULL OR usual_income_day BETWEEN 1 AND 31");
+                        });
                 });
 
             modelBuilder.Entity("FinancialApp.Domain.Privacy.ConsentRecord", b =>
@@ -3191,6 +3381,16 @@ namespace FinancialApp.Infrastructure.Persistence.Migrations
                         .HasConstraintName("fk_notifications_workspace_workspace_id");
                 });
 
+            modelBuilder.Entity("FinancialApp.Domain.Onboarding.FinancialSnapshot", b =>
+                {
+                    b.HasOne("FinancialApp.Domain.Workspaces.Workspace", null)
+                        .WithMany()
+                        .HasForeignKey("WorkspaceId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_financial_snapshots_workspace_workspace_id");
+                });
+
             modelBuilder.Entity("FinancialApp.Domain.Onboarding.OnboardingChecklist", b =>
                 {
                     b.HasOne("FinancialApp.Domain.Workspaces.Workspace", null)
@@ -3199,6 +3399,23 @@ namespace FinancialApp.Infrastructure.Persistence.Migrations
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired()
                         .HasConstraintName("fk_onboarding_checklists_workspace_workspace_id");
+                });
+
+            modelBuilder.Entity("FinancialApp.Domain.Onboarding.OnboardingProfile", b =>
+                {
+                    b.HasOne("FinancialApp.Domain.Workspaces.Workspace", null)
+                        .WithMany()
+                        .HasForeignKey("WorkspaceId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_onboarding_profiles_workspace_workspace_id");
+
+                    b.HasOne("FinancialApp.Domain.Recurring.RecurringTransaction", null)
+                        .WithMany()
+                        .HasForeignKey("WorkspaceId", "IncomeRecurringTransactionId")
+                        .HasPrincipalKey("WorkspaceId", "Id")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("fk_onboarding_profiles_recurring_transaction_workspace_id_inco");
                 });
 
             modelBuilder.Entity("FinancialApp.Domain.Privacy.ConsentRecord", b =>

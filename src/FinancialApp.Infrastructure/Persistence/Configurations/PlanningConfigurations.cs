@@ -231,3 +231,45 @@ internal sealed class DebtBalanceRecordConfiguration : IEntityTypeConfiguration<
         builder.Property(x => x.Source).HasMaxLength(20);
     }
 }
+
+/// <summary><c>tenancy.onboarding_profiles</c> (docs/09): um perfil por workspace; listas em <c>text[]</c>.</summary>
+internal sealed class OnboardingProfileConfiguration : IEntityTypeConfiguration<FinancialApp.Domain.Onboarding.OnboardingProfile>
+{
+    public void Configure(EntityTypeBuilder<FinancialApp.Domain.Onboarding.OnboardingProfile> builder)
+    {
+        builder.ToTable("onboarding_profiles", Schemas.Tenancy, t =>
+        {
+            t.HasCheckConstraint("ck_onboarding_income", "declared_monthly_income IS NULL OR declared_monthly_income >= 0");
+            t.HasCheckConstraint("ck_onboarding_income_day", "usual_income_day IS NULL OR usual_income_day BETWEEN 1 AND 31");
+            t.HasCheckConstraint("ck_onboarding_dependents", "dependents_count IS NULL OR dependents_count >= 0");
+        });
+        builder.HasKey(x => x.Id);
+        builder.Property(x => x.CurrentStep).HasMaxLength(20);
+        builder.Property(x => x.IncomeType).HasMaxLength(10);
+        builder.Property(x => x.UsualIncomeDay).HasColumnType("smallint");
+        builder.Property(x => x.DependentsCount).HasColumnType("smallint");
+        builder.Property(x => x.Version).HasColumnType("smallint");
+        builder.Ignore(x => x.CompletedSteps);
+        builder.Ignore(x => x.Goals);
+        builder.PrimitiveCollection<List<string>>("_completedSteps").HasColumnName("completed_steps");
+        builder.PrimitiveCollection<List<string>>("_goals").HasColumnName("goals");
+        builder.HasOne<Workspace>().WithMany().HasForeignKey(x => x.WorkspaceId).OnDelete(DeleteBehavior.Cascade);
+        builder.HasOne<RecurringTransaction>().WithMany().HasForeignKey(x => new { x.WorkspaceId, x.IncomeRecurringTransactionId }).HasPrincipalKey(r => new { r.WorkspaceId, r.Id }).OnDelete(DeleteBehavior.Restrict);
+        builder.HasIndex(x => x.WorkspaceId).IsUnique();
+    }
+}
+
+/// <summary><c>wealth.financial_snapshots</c>: um por (workspace, data, tipo).</summary>
+internal sealed class FinancialSnapshotConfiguration : IEntityTypeConfiguration<FinancialApp.Domain.Onboarding.FinancialSnapshot>
+{
+    public void Configure(EntityTypeBuilder<FinancialApp.Domain.Onboarding.FinancialSnapshot> builder)
+    {
+        builder.ToTable("financial_snapshots", Schemas.Wealth, t => t.HasCheckConstraint("ck_financial_snapshots_kind", "kind IN ('Onboarding','Manual')"));
+        builder.HasKey(x => x.Id);
+        builder.Property(x => x.Kind).HasMaxLength(20);
+        builder.Property(x => x.Metrics).HasColumnType("jsonb");
+        builder.Property(x => x.EngineVersion).HasMaxLength(40);
+        builder.HasOne<Workspace>().WithMany().HasForeignKey(x => x.WorkspaceId).OnDelete(DeleteBehavior.Cascade);
+        builder.HasIndex(x => new { x.WorkspaceId, x.SnapshotDate, x.Kind }).IsUnique();
+    }
+}
