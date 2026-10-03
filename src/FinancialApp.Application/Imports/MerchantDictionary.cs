@@ -1,0 +1,73 @@
+namespace FinancialApp.Application.Imports;
+
+/// <summary>
+/// Dicionário curado de comerciantes (docs/18 §8.2, fonte 3): padrão no texto normalizado → chave de categoria
+/// padrão. Mantido pelo produto; nunca aprende com dados de outros workspaces. Lista inicial: NEEDS VALIDATION
+/// com extratos reais.
+/// </summary>
+public static class MerchantDictionary
+{
+    public static readonly IReadOnlyList<(string Pattern, string CategoryKey)> Entries =
+    [
+        ("UBER", "expense.transporte.aplicativos_de_transporte"),
+        ("99APP", "expense.transporte.aplicativos_de_transporte"),
+        ("99 POP", "expense.transporte.aplicativos_de_transporte"),
+        ("CABIFY", "expense.transporte.aplicativos_de_transporte"),
+        ("IFOOD", "expense.alimentacao.delivery"),
+        ("RAPPI", "expense.alimentacao.delivery"),
+        ("ZE DELIVERY", "expense.alimentacao.delivery"),
+        ("NETFLIX", "expense.assinaturas.streaming_de_video"),
+        ("DISNEY", "expense.assinaturas.streaming_de_video"),
+        ("PRIME VIDEO", "expense.assinaturas.streaming_de_video"),
+        ("HBO", "expense.assinaturas.streaming_de_video"),
+        ("GLOBOPLAY", "expense.assinaturas.streaming_de_video"),
+        ("SPOTIFY", "expense.assinaturas.musica"),
+        ("DEEZER", "expense.assinaturas.musica"),
+        ("CARREFOUR", "expense.alimentacao.supermercado"),
+        ("PAO DE ACUCAR", "expense.alimentacao.supermercado"),
+        ("ASSAI", "expense.alimentacao.supermercado"),
+        ("ATACADAO", "expense.alimentacao.supermercado"),
+        ("SUPERMERCADO", "expense.alimentacao.supermercado"),
+        ("MERCADO", "expense.alimentacao.supermercado"),
+        ("PADARIA", "expense.alimentacao.padaria"),
+        ("PANIFICADORA", "expense.alimentacao.padaria"),
+        ("RESTAURANTE", "expense.alimentacao.restaurantes"),
+        ("LANCHONETE", "expense.alimentacao.lanches_e_cafes"),
+        ("STARBUCKS", "expense.alimentacao.lanches_e_cafes"),
+        ("MCDONALDS", "expense.alimentacao.lanches_e_cafes"),
+        ("BURGER KING", "expense.alimentacao.lanches_e_cafes"),
+        ("POSTO", "expense.transporte.combustivel"),
+        ("SHELL", "expense.transporte.combustivel"),
+        ("IPIRANGA", "expense.transporte.combustivel"),
+        ("PETROBRAS", "expense.transporte.combustivel"),
+        ("ESTACIONAMENTO", "expense.transporte.estacionamento"),
+        ("SEM PARAR", "expense.transporte.pedagio"),
+        ("CONECTCAR", "expense.transporte.pedagio"),
+        ("DROGASIL", "expense.saude.medicamentos"),
+        ("DROGA RAIA", "expense.saude.medicamentos"),
+        ("PAGUE MENOS", "expense.saude.medicamentos"),
+        ("DROGARIA", "expense.saude.medicamentos"),
+        ("FARMACIA", "expense.saude.medicamentos"),
+        ("SMARTFIT", "expense.saude.academia_e_esportes"),
+        ("SMART FIT", "expense.saude.academia_e_esportes"),
+        ("ENEL", "expense.moradia.energia_eletrica"),
+        ("CEMIG", "expense.moradia.energia_eletrica"),
+        ("COPEL", "expense.moradia.energia_eletrica"),
+        ("LIGHT SESA", "expense.moradia.energia_eletrica"),
+        ("SABESP", "expense.moradia.agua_e_esgoto"),
+        ("COMGAS", "expense.moradia.gas"),
+        ("VIVO", "expense.moradia.telefonia"),
+        ("CLARO", "expense.moradia.telefonia"),
+        ("TIM", "expense.moradia.telefonia"),
+        ("AMAZON", "expense.compras.utilidades_domesticas"),
+        ("MERCADOLIVRE", "expense.compras.utilidades_domesticas"),
+        ("MERCADO LIVRE", "expense.compras.utilidades_domesticas"),
+        ("TARIFA", "expense.impostos_e_taxas.tarifas_bancarias"),
+        ("ANUIDADE", "expense.impostos_e_taxas.anuidade_de_cartao"),
+        ("IOF", "expense.impostos_e_taxas.outros_impostos"),
+        ("SALARIO", "income.salario.salario"),
+        ("PAGTO SALARIO", "income.salario.salario"),
+        ("RENDIMENTO", "income.rendimentos.juros_e_dividendos"),
+        ("ESTORNO", "income.reembolsos.reembolsos"),
+    ];
+}

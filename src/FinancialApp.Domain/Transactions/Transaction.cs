@@ -109,6 +109,12 @@ public sealed class Transaction : AggregateRoot, IWorkspaceOwned, IAuditable, IS
 
     public TransactionSource Source { get; private set; }
 
+    /// <summary>Identificador do lançamento no banco (FITID do OFX), para deduplicação de importação (BR-IMP-004).</summary>
+    public string? ExternalId { get; private set; }
+
+    /// <summary>Lote de importação que criou o lançamento (desfazer em até 7 dias, BR-IMP-006).</summary>
+    public Guid? ImportBatchId { get; private set; }
+
     public IReadOnlyCollection<TransactionTag> Tags => _tags.AsReadOnly();
 
     public DateTimeOffset CreatedAt { get; private set; }
@@ -181,6 +187,32 @@ public sealed class Transaction : AggregateRoot, IWorkspaceOwned, IAuditable, IS
         transaction.CategoryId = Guard.NotEmpty(categoryId);
         transaction.RaiseExpenseRecorded();
         return transaction;
+    }
+
+    public const int ExternalIdMaxLength = 120;
+
+    /// <summary>Lançamento vindo de extrato importado: já realizado (pago), com origem e lote registrados.</summary>
+    public static Result<Transaction> CreateImported(
+        Guid workspaceId,
+        TransactionType type,
+        string description,
+        decimal amount,
+        DateOnly date,
+        Guid accountId,
+        Guid categoryId,
+        Guid? responsibleMemberId,
+        Guid importBatchId,
+        string? externalId)
+    {
+        var text = TextNormalizer.CollapseSpaces(description);
+        var created = CreateEntry(workspaceId, type, text.Length > DescriptionMaxLength ? text[..DescriptionMaxLength] : text, amount, date, null, TransactionStatus.Paid, accountId, categoryId, responsibleMemberId, null, TransactionSource.Import);
+        if (created.IsSuccess)
+        {
+            created.Value.ImportBatchId = Guard.NotEmpty(importBatchId);
+            created.Value.ExternalId = string.IsNullOrWhiteSpace(externalId) ? null : externalId.Trim()[..Math.Min(externalId.Trim().Length, ExternalIdMaxLength)];
+        }
+
+        return created;
     }
 
     /// <summary>BR-TXN-009: duas pernas (saída e entrada), mesmo valor, data e status, contas diferentes.</summary>

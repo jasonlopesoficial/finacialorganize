@@ -26,6 +26,7 @@ public static class DependencyInjection
 
         services.TryAddSingleton(TimeProvider.System);
         services.ConfigureIdentitySchemaVersion();
+        services.AddSingleton<FinancialApp.Application.Imports.IStatementReader, FinancialApp.Infrastructure.Imports.StatementReader>();
         services.AddScoped<TenantContext>();
         services.AddScoped<ITenantContext>(sp => sp.GetRequiredService<TenantContext>());
         services.TryAddScoped<ICurrentUser, SystemCurrentUser>();

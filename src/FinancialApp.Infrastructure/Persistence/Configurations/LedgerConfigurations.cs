@@ -167,6 +167,11 @@ internal sealed class TransactionConfiguration : IEntityTypeConfiguration<Financ
         builder.Navigation(x => x.Tags).UsePropertyAccessMode(PropertyAccessMode.Field);
 
         // Índices parciais da docs/09 §5.4 (listagem, saldo, relatórios, a pagar/receber, transferência).
+        builder.Property(x => x.ExternalId).HasMaxLength(FinancialApp.Domain.Transactions.Transaction.ExternalIdMaxLength);
+        builder.HasOne<FinancialApp.Domain.Imports.ImportBatch>().WithMany().HasForeignKey(x => new { x.WorkspaceId, x.ImportBatchId }).HasPrincipalKey(b => new { b.WorkspaceId, b.Id }).OnDelete(DeleteBehavior.Restrict);
+
+        // Deduplicação de importação (BR-IMP-004). Não é único: a decisão de importar um duplicado é da pessoa.
+        builder.HasIndex(x => new { x.WorkspaceId, x.AccountId, x.ExternalId }).HasFilter("external_id IS NOT NULL AND NOT is_deleted").HasDatabaseName("ix_transactions_external_id");
         builder.HasIndex(x => new { x.WorkspaceId, x.Date }).HasFilter("NOT is_deleted").HasDatabaseName("ix_transactions_list");
         builder.HasIndex(x => new { x.WorkspaceId, x.AccountId, x.Date }).HasFilter("NOT is_deleted AND status <> 'Canceled'").HasDatabaseName("ix_transactions_balance");
         builder.HasIndex(x => new { x.WorkspaceId, x.CompetenceDate, x.CategoryId }).HasFilter("NOT is_deleted AND status <> 'Canceled'").HasDatabaseName("ix_transactions_competence");

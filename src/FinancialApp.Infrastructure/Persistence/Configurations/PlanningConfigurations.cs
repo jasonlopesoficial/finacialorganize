@@ -273,3 +273,62 @@ internal sealed class FinancialSnapshotConfiguration : IEntityTypeConfiguration<
         builder.HasIndex(x => new { x.WorkspaceId, x.SnapshotDate, x.Kind }).IsUnique();
     }
 }
+
+/// <summary><c>integrations.import_batches</c> e linhas (docs/09). O arquivo em si não é guardado.</summary>
+internal sealed class ImportBatchConfiguration : IEntityTypeConfiguration<FinancialApp.Domain.Imports.ImportBatch>
+{
+    public void Configure(EntityTypeBuilder<FinancialApp.Domain.Imports.ImportBatch> builder)
+    {
+        builder.ToTable("import_batches", Schemas.Integrations, t => t.HasCheckConstraint("ck_import_batches_status", "status IN ('Mapping','Reviewing','Completed','Canceled','Undone')"));
+        builder.HasKey(x => x.Id);
+        builder.HasAlternateKey(x => new { x.WorkspaceId, x.Id });
+        builder.Property(x => x.FileName).HasMaxLength(FinancialApp.Domain.Imports.ImportBatch.FileNameMaxLength);
+        builder.Property(x => x.Format).HasMaxLength(10);
+        builder.Property(x => x.Status).HasMaxLength(20);
+        builder.Property(x => x.FileSha256).HasMaxLength(64);
+        builder.Property(x => x.CsvData).HasColumnType("jsonb");
+        builder.Property(x => x.ColumnMapping).HasColumnType("jsonb");
+        builder.HasOne<Workspace>().WithMany().HasForeignKey(x => x.WorkspaceId).OnDelete(DeleteBehavior.Restrict);
+        builder.HasOne<Account>().WithMany().HasForeignKey(x => new { x.WorkspaceId, x.AccountId }).HasPrincipalKey(a => new { a.WorkspaceId, a.Id }).OnDelete(DeleteBehavior.Restrict);
+        builder.HasMany(x => x.Rows).WithOne()
+            .HasForeignKey(r => new { r.WorkspaceId, r.BatchId })
+            .HasPrincipalKey(b => new { b.WorkspaceId, b.Id })
+            .OnDelete(DeleteBehavior.Cascade);
+        builder.Navigation(x => x.Rows).UsePropertyAccessMode(PropertyAccessMode.Field);
+        builder.HasIndex(x => new { x.WorkspaceId, x.AccountId, x.FileSha256 });
+    }
+}
+
+internal sealed class ImportRowConfiguration : IEntityTypeConfiguration<FinancialApp.Domain.Imports.ImportRow>
+{
+    public void Configure(EntityTypeBuilder<FinancialApp.Domain.Imports.ImportRow> builder)
+    {
+        builder.ToTable("import_rows", Schemas.Integrations);
+        builder.HasKey(x => x.Id);
+        builder.Property(x => x.Description).HasMaxLength(FinancialApp.Domain.Imports.ImportRow.DescriptionMaxLength);
+        builder.Property(x => x.Merchant).HasMaxLength(FinancialApp.Domain.Imports.ImportRow.DescriptionMaxLength);
+        builder.Property(x => x.ExternalId).HasMaxLength(FinancialApp.Domain.Transactions.Transaction.ExternalIdMaxLength);
+        builder.Property(x => x.SuggestionSource).HasMaxLength(20);
+        builder.Property(x => x.SuggestionReason).HasMaxLength(200);
+        builder.Property(x => x.Duplicate).HasMaxLength(20);
+        builder.Property(x => x.Decision).HasMaxLength(10);
+        builder.Ignore(x => x.IsValid);
+        builder.Ignore(x => x.IsExpense);
+        builder.HasIndex(x => new { x.BatchId, x.RowNumber }).IsUnique();
+    }
+}
+
+/// <summary><c>integrations.categorization_rules</c>: uma regra por (tipo, texto, despesa ou receita).</summary>
+internal sealed class CategorizationRuleConfiguration : IEntityTypeConfiguration<FinancialApp.Domain.Imports.CategorizationRule>
+{
+    public void Configure(EntityTypeBuilder<FinancialApp.Domain.Imports.CategorizationRule> builder)
+    {
+        builder.ToTable("categorization_rules", Schemas.Integrations);
+        builder.HasKey(x => x.Id);
+        builder.Property(x => x.MatchType).HasMaxLength(20);
+        builder.Property(x => x.Pattern).HasMaxLength(FinancialApp.Domain.Imports.CategorizationRule.PatternMaxLength);
+        builder.HasOne<Workspace>().WithMany().HasForeignKey(x => x.WorkspaceId).OnDelete(DeleteBehavior.Cascade);
+        builder.HasOne<Category>().WithMany().HasForeignKey(x => new { x.WorkspaceId, x.CategoryId }).HasPrincipalKey(c => new { c.WorkspaceId, c.Id }).OnDelete(DeleteBehavior.Cascade);
+        builder.HasIndex(x => new { x.WorkspaceId, x.MatchType, x.Pattern, x.IsExpense }).IsUnique();
+    }
+}

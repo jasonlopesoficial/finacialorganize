@@ -1473,6 +1473,291 @@ namespace FinancialApp.Infrastructure.Persistence.Migrations
                         });
                 });
 
+            modelBuilder.Entity("FinancialApp.Domain.Imports.CategorizationRule", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<Guid>("CategoryId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("category_id");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<Guid?>("CreatedByUserId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("created_by_user_id");
+
+                    b.Property<int>("HitCount")
+                        .HasColumnType("integer")
+                        .HasColumnName("hit_count");
+
+                    b.Property<bool>("IsExpense")
+                        .HasColumnType("boolean")
+                        .HasColumnName("is_expense");
+
+                    b.Property<DateTimeOffset?>("LastHitAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("last_hit_at");
+
+                    b.Property<string>("MatchType")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("match_type");
+
+                    b.Property<string>("Pattern")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("pattern");
+
+                    b.Property<uint>("RowVersion")
+                        .IsConcurrencyToken()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("xid")
+                        .HasColumnName("xmin");
+
+                    b.Property<DateTimeOffset?>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at");
+
+                    b.Property<Guid?>("UpdatedByUserId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("updated_by_user_id");
+
+                    b.Property<Guid>("WorkspaceId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("workspace_id");
+
+                    b.HasKey("Id")
+                        .HasName("pk_categorization_rules");
+
+                    b.HasIndex("WorkspaceId")
+                        .HasDatabaseName("ix_categorization_rules_workspace_id");
+
+                    b.HasIndex("WorkspaceId", "CategoryId")
+                        .HasDatabaseName("ix_categorization_rules_workspace_id_category_id");
+
+                    b.HasIndex("WorkspaceId", "MatchType", "Pattern", "IsExpense")
+                        .IsUnique()
+                        .HasDatabaseName("ix_categorization_rules_workspace_id_match_type_pattern_is_exp");
+
+                    b.ToTable("categorization_rules", "integrations");
+                });
+
+            modelBuilder.Entity("FinancialApp.Domain.Imports.ImportBatch", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<Guid>("AccountId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("account_id");
+
+                    b.Property<string>("ColumnMapping")
+                        .HasColumnType("jsonb")
+                        .HasColumnName("column_mapping");
+
+                    b.Property<DateTimeOffset?>("CompletedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("completed_at");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<Guid?>("CreatedByUserId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("created_by_user_id");
+
+                    b.Property<string>("CsvData")
+                        .HasColumnType("jsonb")
+                        .HasColumnName("csv_data");
+
+                    b.Property<string>("FileName")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("file_name");
+
+                    b.Property<string>("FileSha256")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("file_sha256");
+
+                    b.Property<string>("Format")
+                        .IsRequired()
+                        .HasMaxLength(10)
+                        .HasColumnType("character varying(10)")
+                        .HasColumnName("format");
+
+                    b.Property<int>("ImportedRows")
+                        .HasColumnType("integer")
+                        .HasColumnName("imported_rows");
+
+                    b.Property<uint>("RowVersion")
+                        .IsConcurrencyToken()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("xid")
+                        .HasColumnName("xmin");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("status");
+
+                    b.Property<DateTimeOffset?>("UndoUntil")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("undo_until");
+
+                    b.Property<DateTimeOffset?>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at");
+
+                    b.Property<Guid?>("UpdatedByUserId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("updated_by_user_id");
+
+                    b.Property<Guid>("WorkspaceId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("workspace_id");
+
+                    b.HasKey("Id")
+                        .HasName("pk_import_batches");
+
+                    b.HasAlternateKey("WorkspaceId", "Id")
+                        .HasName("ak_import_batches_workspace_id_id");
+
+                    b.HasIndex("WorkspaceId")
+                        .HasDatabaseName("ix_import_batches_workspace_id");
+
+                    b.HasIndex("WorkspaceId", "AccountId", "FileSha256")
+                        .HasDatabaseName("ix_import_batches_workspace_id_account_id_file_sha256");
+
+                    b.ToTable("import_batches", "integrations", t =>
+                        {
+                            t.HasCheckConstraint("ck_import_batches_status", "status IN ('Mapping','Reviewing','Completed','Canceled','Undone')");
+                        });
+                });
+
+            modelBuilder.Entity("FinancialApp.Domain.Imports.ImportRow", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<decimal?>("Amount")
+                        .HasPrecision(19, 4)
+                        .HasColumnType("numeric(19,4)")
+                        .HasColumnName("amount");
+
+                    b.Property<Guid>("BatchId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("batch_id");
+
+                    b.Property<Guid?>("CategoryId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("category_id");
+
+                    b.Property<Guid?>("CreatedTransactionId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("created_transaction_id");
+
+                    b.Property<DateOnly?>("Date")
+                        .HasColumnType("date")
+                        .HasColumnName("date");
+
+                    b.Property<string>("Decision")
+                        .IsRequired()
+                        .HasMaxLength(10)
+                        .HasColumnType("character varying(10)")
+                        .HasColumnName("decision");
+
+                    b.Property<string>("Description")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("description");
+
+                    b.Property<string>("Duplicate")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("duplicate");
+
+                    b.Property<Guid?>("DuplicateOfTransactionId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("duplicate_of_transaction_id");
+
+                    b.Property<string>("ExternalId")
+                        .HasMaxLength(120)
+                        .HasColumnType("character varying(120)")
+                        .HasColumnName("external_id");
+
+                    b.PrimitiveCollection<List<string>>("Issues")
+                        .IsRequired()
+                        .HasColumnType("text[]")
+                        .HasColumnName("issues");
+
+                    b.Property<string>("Merchant")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("merchant");
+
+                    b.Property<int>("RowNumber")
+                        .HasColumnType("integer")
+                        .HasColumnName("row_number");
+
+                    b.Property<uint>("RowVersion")
+                        .IsConcurrencyToken()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("xid")
+                        .HasColumnName("xmin");
+
+                    b.Property<Guid?>("SuggestedCategoryId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("suggested_category_id");
+
+                    b.Property<string>("SuggestionReason")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("suggestion_reason");
+
+                    b.Property<string>("SuggestionSource")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("suggestion_source");
+
+                    b.Property<Guid>("WorkspaceId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("workspace_id");
+
+                    b.HasKey("Id")
+                        .HasName("pk_import_rows");
+
+                    b.HasIndex("WorkspaceId")
+                        .HasDatabaseName("ix_import_rows_workspace_id");
+
+                    b.HasIndex("BatchId", "RowNumber")
+                        .IsUnique()
+                        .HasDatabaseName("ix_import_rows_batch_id_row_number");
+
+                    b.HasIndex("WorkspaceId", "BatchId")
+                        .HasDatabaseName("ix_import_rows_workspace_id_batch_id");
+
+                    b.ToTable("import_rows", "integrations");
+                });
+
             modelBuilder.Entity("FinancialApp.Domain.Notifications.Notification", b =>
                 {
                     b.Property<Guid>("Id")
@@ -2131,6 +2416,15 @@ namespace FinancialApp.Infrastructure.Persistence.Migrations
                         .HasColumnType("date")
                         .HasColumnName("due_date");
 
+                    b.Property<string>("ExternalId")
+                        .HasMaxLength(120)
+                        .HasColumnType("character varying(120)")
+                        .HasColumnName("external_id");
+
+                    b.Property<Guid?>("ImportBatchId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("import_batch_id");
+
                     b.Property<short?>("InstallmentNumber")
                         .HasColumnType("smallint")
                         .HasColumnName("installment_number");
@@ -2260,6 +2554,9 @@ namespace FinancialApp.Infrastructure.Persistence.Migrations
                         .HasDatabaseName("ix_transactions_pending")
                         .HasFilter("status = 'Pending' AND NOT is_deleted");
 
+                    b.HasIndex("WorkspaceId", "ImportBatchId")
+                        .HasDatabaseName("ix_transactions_workspace_id_import_batch_id");
+
                     b.HasIndex("WorkspaceId", "InstallmentPlanId")
                         .HasDatabaseName("ix_transactions_workspace_id_installment_plan_id");
 
@@ -2276,6 +2573,10 @@ namespace FinancialApp.Infrastructure.Persistence.Migrations
                     b.HasIndex("WorkspaceId", "AccountId", "Date")
                         .HasDatabaseName("ix_transactions_balance")
                         .HasFilter("NOT is_deleted AND status <> 'Canceled'");
+
+                    b.HasIndex("WorkspaceId", "AccountId", "ExternalId")
+                        .HasDatabaseName("ix_transactions_external_id")
+                        .HasFilter("external_id IS NOT NULL AND NOT is_deleted");
 
                     b.HasIndex("WorkspaceId", "CompetenceDate", "CategoryId")
                         .HasDatabaseName("ix_transactions_competence")
@@ -3365,6 +3666,53 @@ namespace FinancialApp.Infrastructure.Persistence.Migrations
                         .HasConstraintName("fk_debt_payments_transaction_workspace_id_transaction_id");
                 });
 
+            modelBuilder.Entity("FinancialApp.Domain.Imports.CategorizationRule", b =>
+                {
+                    b.HasOne("FinancialApp.Domain.Workspaces.Workspace", null)
+                        .WithMany()
+                        .HasForeignKey("WorkspaceId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_categorization_rules_workspace_workspace_id");
+
+                    b.HasOne("FinancialApp.Domain.Categories.Category", null)
+                        .WithMany()
+                        .HasForeignKey("WorkspaceId", "CategoryId")
+                        .HasPrincipalKey("WorkspaceId", "Id")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_categorization_rules_category_workspace_id_category_id");
+                });
+
+            modelBuilder.Entity("FinancialApp.Domain.Imports.ImportBatch", b =>
+                {
+                    b.HasOne("FinancialApp.Domain.Workspaces.Workspace", null)
+                        .WithMany()
+                        .HasForeignKey("WorkspaceId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_import_batches_workspace_workspace_id");
+
+                    b.HasOne("FinancialApp.Domain.Accounts.Account", null)
+                        .WithMany()
+                        .HasForeignKey("WorkspaceId", "AccountId")
+                        .HasPrincipalKey("WorkspaceId", "Id")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_import_batches_accounts_workspace_id_account_id");
+                });
+
+            modelBuilder.Entity("FinancialApp.Domain.Imports.ImportRow", b =>
+                {
+                    b.HasOne("FinancialApp.Domain.Imports.ImportBatch", null)
+                        .WithMany("Rows")
+                        .HasForeignKey("WorkspaceId", "BatchId")
+                        .HasPrincipalKey("WorkspaceId", "Id")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_import_rows_import_batches_workspace_id_batch_id");
+                });
+
             modelBuilder.Entity("FinancialApp.Domain.Notifications.Notification", b =>
                 {
                     b.HasOne("FinancialApp.Infrastructure.Identity.ApplicationUser", null)
@@ -3513,6 +3861,13 @@ namespace FinancialApp.Infrastructure.Persistence.Migrations
                         .HasPrincipalKey("WorkspaceId", "Id")
                         .OnDelete(DeleteBehavior.Restrict)
                         .HasConstraintName("fk_transactions_credit_card_invoices_workspace_id_credit_card_");
+
+                    b.HasOne("FinancialApp.Domain.Imports.ImportBatch", null)
+                        .WithMany()
+                        .HasForeignKey("WorkspaceId", "ImportBatchId")
+                        .HasPrincipalKey("WorkspaceId", "Id")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("fk_transactions_import_batches_workspace_id_import_batch_id");
 
                     b.HasOne("FinancialApp.Domain.CreditCards.InstallmentPlan", null)
                         .WithMany()
@@ -3733,6 +4088,11 @@ namespace FinancialApp.Infrastructure.Persistence.Migrations
                     b.Navigation("BalanceHistory");
 
                     b.Navigation("Payments");
+                });
+
+            modelBuilder.Entity("FinancialApp.Domain.Imports.ImportBatch", b =>
+                {
+                    b.Navigation("Rows");
                 });
 
             modelBuilder.Entity("FinancialApp.Domain.Transactions.Transaction", b =>
