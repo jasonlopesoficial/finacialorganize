@@ -101,43 +101,45 @@
   --content-max: 80rem;
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    color-scheme: dark;
-    --color-primary: #45c9a0;
-    --color-primary-hover: #63d6b2;
-    --color-primary-soft: rgb(69 201 160 / 14%);
-    --color-primary-contrast: #062019;
-    --color-accent: #45c9a0;
-    --color-accent-strong: #63d6b2;
-    --color-hero: #0f3a32;
-    --color-hero-2: #145e50;
-    --color-hero-muted: #9fcfc0;
-    --color-surface: #131f1c;
-    --color-surface-muted: #182723;
-    --color-background: #0b1513;
-    --color-border: #22312d;
-    --color-border-strong: #33463f;
-    --color-text: #e6efec;
-    --color-text-muted: #9aaca7;
-    --color-nav: #0f1a18;
-    --color-nav-text: #b9cdc7;
-    --color-nav-muted: #7f9a93;
-    --color-nav-active: #63d6b2;
-    --color-nav-active-bg: rgb(69 201 160 / 13%);
-    --color-nav-hover: rgb(255 255 255 / 5%);
-    --color-nav-border: #1c2a27;
-    --color-positive: #5fcf93;
-    --color-positive-soft: rgb(95 207 147 / 14%);
-    --color-negative: #f08a75;
-    --color-negative-soft: rgb(240 138 117 / 14%);
-    --color-warning: #e7b450;
-    --color-warning-soft: rgb(231 180 80 / 14%);
-    --color-info: #82acec;
-    --color-info-soft: rgb(130 172 236 / 14%);
-    --color-focus: #82acec;
-    --shadow-1: 0 1px 2px rgb(0 0 0 / 40%);
-    --shadow-2: 0 18px 48px rgb(0 0 0 / 50%);
-    --shadow-hero: 0 18px 40px rgb(0 0 0 / 45%);
-  }
+/*
+ * Tema claro é o padrão (decisão do produto, 2026-10-03): não segue o modo escuro do sistema operacional.
+ * A paleta escura fica pronta para um seletor de tema futuro: basta pôr data-theme="dark" no <html>.
+ */
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --color-primary: #45c9a0;
+  --color-primary-hover: #63d6b2;
+  --color-primary-soft: rgb(69 201 160 / 14%);
+  --color-primary-contrast: #062019;
+  --color-accent: #45c9a0;
+  --color-accent-strong: #63d6b2;
+  --color-hero: #0f3a32;
+  --color-hero-2: #145e50;
+  --color-hero-muted: #9fcfc0;
+  --color-surface: #131f1c;
+  --color-surface-muted: #182723;
+  --color-background: #0b1513;
+  --color-border: #22312d;
+  --color-border-strong: #33463f;
+  --color-text: #e6efec;
+  --color-text-muted: #9aaca7;
+  --color-nav: #0f1a18;
+  --color-nav-text: #b9cdc7;
+  --color-nav-muted: #7f9a93;
+  --color-nav-active: #63d6b2;
+  --color-nav-active-bg: rgb(69 201 160 / 13%);
+  --color-nav-hover: rgb(255 255 255 / 5%);
+  --color-nav-border: #1c2a27;
+  --color-positive: #5fcf93;
+  --color-positive-soft: rgb(95 207 147 / 14%);
+  --color-negative: #f08a75;
+  --color-negative-soft: rgb(240 138 117 / 14%);
+  --color-warning: #e7b450;
+  --color-warning-soft: rgb(231 180 80 / 14%);
+  --color-info: #82acec;
+  --color-info-soft: rgb(130 172 236 / 14%);
+  --color-focus: #82acec;
+  --shadow-1: 0 1px 2px rgb(0 0 0 / 40%);
+  --shadow-2: 0 18px 48px rgb(0 0 0 / 50%);
+  --shadow-hero: 0 18px 40px rgb(0 0 0 / 45%);
 }
