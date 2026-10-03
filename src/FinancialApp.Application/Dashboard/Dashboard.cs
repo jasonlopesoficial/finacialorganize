@@ -52,7 +52,18 @@ public sealed record DashboardView(
     ChecklistView Checklist,
     bool CanCreateTransactions,
     MonthForecast? Forecast = null,
-    DiagnosisSummary? Diagnosis = null);
+    DiagnosisSummary? Diagnosis = null,
+    IReadOnlyList<BalancePoint>? BalanceTrend = null,
+    IReadOnlyList<SpendingSlice>? SpendingByCategory = null);
+
+/// <summary>Saldo disponível projetado no fim de cada dia (fluxo de caixa, próximos 30 dias). Projeção, não garantia.</summary>
+public sealed record BalancePoint(DateOnly Date, decimal Balance);
+
+/// <summary>
+/// Despesas do mês por categoria de 1º nível (subcategorias somam na mãe), por competência. As maiores primeiro;
+/// o restante vem agrupado numa linha "Outras" (<see cref="CategoryId"/> nulo), assim como despesas sem categoria.
+/// </summary>
+public sealed record SpendingSlice(Guid? CategoryId, string Name, string Color, decimal Amount);
 
 /// <summary>Resumo do último diagnóstico para o painel: fase e a primeira prioridade.</summary>
 public sealed record DiagnosisSummary(DateOnly Date, string StageName, string? FirstPriority, string? FirstPriorityLink);
@@ -87,6 +98,8 @@ public sealed class DashboardQueryHandler(
 {
     public const int UpcomingDays = 7;
     public const int MaxUpcoming = 8;
+    public const int TrendDays = 30;
+    public const int MaxSpendingCategories = 5;
 
     public async Task<Result<DashboardView>> Handle(GetDashboardQuery query, CancellationToken cancellationToken)
     {
@@ -161,6 +174,9 @@ public sealed class DashboardQueryHandler(
             deficit?.StartDate,
             deficit?.BalanceAtStart);
 
+        var trend = projection.Daily.Where(d => d.Date <= today.AddDays(TrendDays)).Select(d => new BalancePoint(d.Date, d.ClosingBalance)).ToList();
+        var spending = await SpendingByCategoryAsync(monthStart, monthEnd, cancellationToken);
+
         var checklist = await ChecklistAsync(accounts.Count > 0 || await db.Set<Account>().AnyAsync(cancellationToken), cards.Count > 0, cancellationToken);
         var user = currentUser.UserId is { } userId ? await users.GetAsync(userId, cancellationToken) : null;
         var firstName = user?.FullName.Split(' ', StringSplitOptions.RemoveEmptyEntries).FirstOrDefault() ?? string.Empty;
@@ -179,7 +195,44 @@ public sealed class DashboardQueryHandler(
             checklist,
             membership.Role is { } role && RolePermissions.Allows(role, Permission.TransactionsWrite),
             forecast,
-            await DiagnosisAsync(cancellationToken));
+            await DiagnosisAsync(cancellationToken),
+            trend,
+            spending);
+    }
+
+    private async Task<IReadOnlyList<SpendingSlice>> SpendingByCategoryAsync(DateOnly monthStart, DateOnly monthEnd, CancellationToken cancellationToken)
+    {
+        var totals = await db.Set<Transaction>()
+            .Where(t => t.Status != TransactionStatus.Canceled && t.Source != TransactionSource.System
+                && t.Type == TransactionType.Expense && t.CompetenceDate >= monthStart && t.CompetenceDate <= monthEnd)
+            .GroupBy(t => t.CategoryId)
+            .Select(g => new { CategoryId = g.Key, Amount = g.Sum(t => t.Amount.Amount) })
+            .ToListAsync(cancellationToken);
+        if (totals.Count == 0)
+        {
+            return [];
+        }
+
+        var categories = await db.Set<FinancialApp.Domain.Categories.Category>().AsNoTracking()
+            .Select(c => new { c.Id, c.ParentId, c.Name, c.Color })
+            .ToDictionaryAsync(c => c.Id, cancellationToken);
+
+        var byRoot = totals
+            .GroupBy(t => t.CategoryId is { } id && categories.TryGetValue(id, out var category) ? category.ParentId ?? category.Id : (Guid?)null)
+            .Select(g => (Root: g.Key, Amount: g.Sum(t => t.Amount)))
+            .ToList();
+
+        var named = byRoot.Where(r => r.Root is not null).OrderByDescending(r => r.Amount).ToList();
+        var result = named.Take(MaxSpendingCategories)
+            .Select(r => new SpendingSlice(r.Root, categories[r.Root!.Value].Name, categories[r.Root.Value].Color, r.Amount))
+            .ToList();
+        var others = named.Skip(MaxSpendingCategories).Sum(r => r.Amount) + byRoot.Where(r => r.Root is null).Sum(r => r.Amount);
+        if (others > 0m)
+        {
+            result.Add(new SpendingSlice(null, "Outras", "#94a3b8", others));
+        }
+
+        return result;
     }
 
     private async Task<DiagnosisSummary?> DiagnosisAsync(CancellationToken cancellationToken)

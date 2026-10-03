@@ -122,6 +122,15 @@ public sealed class DashboardTests(PostgresFixture db) : IAsyncLifetime
 
         view.Budget.Exists.ShouldBeTrue();
         view.Budget.TopItems.ShouldHaveSingleItem().UsedPercent.ShouldBe(70m);
+
+        // Gráfico de gastos: subcategorias somam na categoria de 1º nível; mesma base de MonthExpense.
+        view.SpendingByCategory!.Select(s => (s.Name, s.Amount)).ShouldBe([("Moradia", 970m), ("Alimentação", 700m)]);
+        view.SpendingByCategory!.Sum(s => s.Amount).ShouldBe(view.MonthExpense);
+
+        // Linha do saldo: série diária do fluxo de caixa, de hoje até 30 dias.
+        view.BalanceTrend!.ShouldNotBeEmpty();
+        view.BalanceTrend!.First().Date.ShouldBeGreaterThanOrEqualTo(Today);
+        view.BalanceTrend!.Last().Date.ShouldBeLessThanOrEqualTo(Today.AddDays(DashboardQueryHandler.TrendDays));
         view.Checklist.Next.ShouldBe(ChecklistItem.InformDebts, "conta, cartão, renda e despesas registrados; falta informar dívidas");
     }
 
@@ -168,12 +177,18 @@ public sealed class DashboardTests(PostgresFixture db) : IAsyncLifetime
         {
             await scope.HandleAsync<CreateAccountCommand, Result<Guid>>(new CreateAccountCommand("Secreta", AccountType.Checking, 99_999m));
             await scope.HandleAsync<CreateCreditCardCommand, Result<Guid>>(new CreateCreditCardCommand("Secreto", CardBrand.Visa, 1000m, 5, 15));
+            await scope.HandleAsync<RestoreDefaultCategoriesCommand, Result<int>>(new RestoreDefaultCategoriesCommand());
+            await using var read = db.CreateContext(other.Id);
+            var category = await read.Set<Category>().Where(c => c.SystemKey == "expense.moradia.aluguel").Select(c => c.Id).SingleAsync(TestContext.Current.CancellationToken);
+            var secret = await read.Set<FinancialApp.Domain.Accounts.Account>().Select(a => a.Id).SingleAsync(TestContext.Current.CancellationToken);
+            (await Tx(scope, TransactionType.Expense, "Aluguel secreto", 4000m, Today, true, secret, category)).IsSuccess.ShouldBeTrue();
         }
 
         await using var mine = Owner();
         var view = (await QueryAsync(mine, new GetDashboardQuery())).Value;
         view.AvailableBalance.ShouldBe(0m);
         view.Cards.ShouldBeEmpty();
+        view.SpendingByCategory.ShouldBeEmpty();
         view.Checklist.Next.ShouldBe(ChecklistItem.AddAccount);
     }
 
