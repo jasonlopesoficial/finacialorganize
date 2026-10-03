@@ -19,4 +19,10 @@ public sealed class ApplicationUser : IdentityUser<Guid>
 
     /// <summary>Último workspace usado: o login leva direto a ele (FIN-003). Revalidado contra a associação a cada uso.</summary>
     public Guid? LastWorkspaceId { get; set; }
+
+    /// <summary>Pedido de exclusão (FIN-093): acesso bloqueado na hora; dados eliminados após a carência.</summary>
+    public DateTimeOffset? DeletionRequestedAt { get; set; }
+
+    /// <summary>Quando os dados pessoais foram anonimizados e os financeiros eliminados.</summary>
+    public DateTimeOffset? PurgedAt { get; set; }
 }

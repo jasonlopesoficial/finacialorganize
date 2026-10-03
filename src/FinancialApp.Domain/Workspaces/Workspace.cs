@@ -67,6 +67,13 @@ public sealed class Workspace : AggregateRoot, IAuditable
         return workspace;
     }
 
+    /// <summary>Espaço eliminado com a conta do dono (FIN-093): sem nome nem dados; só o registro de cobrança permanece.</summary>
+    public void MarkDeleted()
+    {
+        Name = "Espaço excluído";
+        Status = WorkspaceStatus.Deleted;
+    }
+
     public Result Rename(string name)
     {
         var normalized = NormalizeName(name);

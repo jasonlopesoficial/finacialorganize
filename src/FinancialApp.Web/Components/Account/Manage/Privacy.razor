@@ -1,0 +1,125 @@
+@page "/Account/Manage/Privacy"
+@using FinancialApp.Infrastructure.Privacy
+@using FinancialApp.Web.Email
+@using FinancialApp.Infrastructure.Identity
+@using Microsoft.AspNetCore.Identity
+@inject PrivacyService PrivacyRights
+@inject TwoFactorService TwoFactor
+@inject AccountEmails Emails
+@inject AccountLinks Links
+@inject SignInManager<ApplicationUser> SignIn
+@inject IdentityRedirectManager RedirectManager
+
+<PageTitle>Privacidade · FinancialApp</PageTitle>
+
+<h1>Privacidade e seus dados</h1>
+<StatusMessage />
+
+@if (_message is not null)
+{
+    <div class="status-message @(_message.IsError ? "status-message--error" : "status-message--success")" role="alert">@_message.Text</div>
+}
+
+<section class="cash-flow__section">
+    <h2>Exportar meus dados</h2>
+    <p>Receba um arquivo com seus dados de cadastro e os dos seus espaços financeiros, em formatos abertos (JSON e CSV). Enviamos o link por e-mail; ele vale por 24 horas.</p>
+    <EditForm Model="Export" method="post" OnValidSubmit="ExportAsync" FormName="export-data" class="form-stack" novalidate>
+        <DataAnnotationsValidator />
+        <div class="form-field">
+            <label for="export-password">Confirme sua senha</label>
+            <InputText id="export-password" type="password" @bind-Value="Export.Password" autocomplete="current-password" />
+            <ValidationMessage For="() => Export.Password" />
+        </div>
+        <button type="submit" class="btn btn--primary btn--block">Exportar meus dados</button>
+    </EditForm>
+</section>
+
+<section class="cash-flow__section">
+    <h2>Excluir minha conta</h2>
+    <p>Seu acesso é encerrado na hora e a assinatura dos espaços em que só você participa é cancelada. Depois de 30 dias, seus dados pessoais são anonimizados e os dados financeiros desses espaços, eliminados. Registros de cobrança e de segurança ficam guardados pelo prazo exigido em lei.</p>
+    <p class="field-hint">Se você é dono(a) de um espaço com outras pessoas, remova os membros antes. Quer guardar uma cópia? Exporte seus dados primeiro.</p>
+    <EditForm Model="Delete" method="post" OnValidSubmit="DeleteAsync" FormName="delete-account" class="form-stack" novalidate>
+        <DataAnnotationsValidator />
+        <div class="form-field">
+            <label for="delete-password">Confirme sua senha</label>
+            <InputText id="delete-password" type="password" @bind-Value="Delete.Password" autocomplete="current-password" />
+            <ValidationMessage For="() => Delete.Password" />
+        </div>
+        <div class="form-field">
+            <label for="delete-confirm">Digite EXCLUIR para confirmar</label>
+            <InputText id="delete-confirm" @bind-Value="Delete.Confirmation" autocomplete="off" />
+            <ValidationMessage For="() => Delete.Confirmation" />
+        </div>
+        <button type="submit" class="btn btn--danger btn--block">Excluir minha conta</button>
+    </EditForm>
+</section>
+
+@code {
+    private StatusMessageContent? _message;
+
+    [CascadingParameter]
+    private HttpContext HttpContext { get; set; } = default!;
+
+    [SupplyParameterFromForm(FormName = "export-data")]
+    private ExportModel Export { get; set; } = default!;
+
+    [SupplyParameterFromForm(FormName = "delete-account")]
+    private DeleteModel Delete { get; set; } = default!;
+
+    protected override void OnInitialized()
+    {
+        Export ??= new();
+        Delete ??= new();
+    }
+
+    private async Task ExportAsync()
+    {
+        var user = await TwoFactor.GetUserAsync(HttpContext.User);
+        var ticket = await PrivacyRights.RequestExportAsync(user, Export.Password, CancellationToken.None);
+        if (ticket.IsFailure)
+        {
+            _message = StatusMessageContent.Error(ticket.Error.Message);
+            return;
+        }
+
+        var url = Links.WithQuery($"privacy/exports/{ticket.Value.ExportId}", new Dictionary<string, object?> { ["token"] = ticket.Value.Token });
+        await Emails.SendDataExportReadyAsync(user.Email!, url, CancellationToken.None);
+        RedirectManager.RedirectToCurrentPageWithStatus(StatusMessageContent.Success($"Pronto. Enviamos o link para {user.Email}. Ele vale por 24 horas."), HttpContext);
+    }
+
+    private async Task DeleteAsync()
+    {
+        if (!string.Equals(Delete.Confirmation?.Trim(), "EXCLUIR", StringComparison.Ordinal))
+        {
+            _message = StatusMessageContent.Error("Digite EXCLUIR, em maiúsculas, para confirmar.");
+            return;
+        }
+
+        var user = await TwoFactor.GetUserAsync(HttpContext.User);
+        var scheduled = await PrivacyRights.RequestDeletionAsync(user, Delete.Password, CancellationToken.None);
+        if (scheduled.IsFailure)
+        {
+            _message = StatusMessageContent.Error(scheduled.Error.Message);
+            return;
+        }
+
+        await Emails.SendDeletionScheduledAsync(user.Email!, scheduled.Value, CancellationToken.None);
+        await SignIn.SignOutAsync();
+        RedirectManager.RedirectTo("Account/Deleted");
+    }
+
+    private sealed class ExportModel
+    {
+        [Required(ErrorMessage = "Informe sua senha.")]
+        public string Password { get; set; } = string.Empty;
+    }
+
+    private sealed class DeleteModel
+    {
+        [Required(ErrorMessage = "Informe sua senha.")]
+        public string Password { get; set; } = string.Empty;
+
+        [Required(ErrorMessage = "Digite EXCLUIR para confirmar.")]
+        public string? Confirmation { get; set; }
+    }
+}

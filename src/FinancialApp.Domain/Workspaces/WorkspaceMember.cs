@@ -53,4 +53,14 @@ public sealed class WorkspaceMember : Entity, IWorkspaceOwned
         Status = MemberStatus.Removed;
         RemovedAt = now;
     }
+
+    /// <summary>Titular excluído (FIN-093): sai do espaço e o nome deixa de ser guardado.</summary>
+    public void Anonymize(DateTimeOffset now)
+    {
+        DisplayName = "Pessoa removida";
+        if (Status == MemberStatus.Active)
+        {
+            Remove(now);
+        }
+    }
 }

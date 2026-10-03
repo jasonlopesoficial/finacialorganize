@@ -19,6 +19,9 @@ public sealed class ForbiddenUsageTests
         "FinancialApp.Infrastructure.Tenancy.WorkspaceDirectory",
         "FinancialApp.Infrastructure.Billing.BillingDirectory",
         "FinancialApp.Infrastructure.Recurring.RecurringDirectory",
+
+        // Só o filtro de exclusão lógica (para apagar de fato após a carência da LGPD), sempre no tenant atual.
+        "FinancialApp.Infrastructure.Privacy.WorkspaceDataPurger",
     ];
 
     [Fact]

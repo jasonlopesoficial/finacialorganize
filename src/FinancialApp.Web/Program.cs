@@ -92,6 +92,24 @@ app.UseRateLimiter();
 app.UseAntiforgery();
 
 app.MapHealthEndpoints();
+// LGPD (FIN-092): download do arquivo exportado, só para o próprio titular logado e com o token do e-mail.
+app.MapGet("/privacy/exports/{exportId:guid}", async (Guid exportId, string? token, System.Security.Claims.ClaimsPrincipal principal,
+        Microsoft.AspNetCore.Identity.UserManager<FinancialApp.Infrastructure.Identity.ApplicationUser> users,
+        FinancialApp.Infrastructure.Privacy.PrivacyService privacy, CancellationToken ct) =>
+    {
+        if (!Guid.TryParse(users.GetUserId(principal), out var userId))
+        {
+            return Results.Unauthorized();
+        }
+
+        var file = await privacy.DownloadExportAsync(userId, exportId, token, ct);
+        return file.IsSuccess
+            ? Results.File(file.Value, "application/zip", "meus-dados.zip")
+            : Results.NotFound(file.Error.Message);
+    })
+    .RequireAuthorization()
+    .ExcludeFromDescription();
+
 app.MapApi().MapTenancyEndpoints().MapAccountsEndpoints().MapCategoriesEndpoints().MapTransactionsEndpoints().MapCardsEndpoints().MapRecurringEndpoints().MapBudgetsEndpoints().MapDashboardEndpoints().MapCashFlowEndpoints().MapDebtsEndpoints().MapOnboardingEndpoints().MapImportsEndpoints();
 app.MapPaymentWebhooks();
 app.MapJobs();

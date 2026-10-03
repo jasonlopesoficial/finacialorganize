@@ -87,6 +87,9 @@
             case LoginStatus.LockedOut:
                 RedirectManager.RedirectTo("Account/Lockout");
                 break;
+            case LoginStatus.PendingDeletion:
+                _message = StatusMessageContent.Error("Esta conta está em exclusão a seu pedido e não pode mais ser acessada. Se não foi você, fale com o suporte.");
+                break;
             case LoginStatus.EmailNotConfirmed:
                 _emailNotConfirmed = true;
                 break;

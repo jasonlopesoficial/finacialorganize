@@ -84,6 +84,25 @@ public sealed partial class AccountEmails(EmailRenderer renderer, IEmailSender s
         url,
         "Se você não esperava este convite, ignore esta mensagem."), ct);
 
+    public Task SendDataExportReadyAsync(string to, string url, CancellationToken ct) => SendAsync(to, new EmailContent(
+        "Seus dados estão prontos para baixar",
+        "A exportação que você pediu está disponível por 24 horas.",
+        "Exportação dos seus dados",
+        ["O arquivo (ZIP com JSON e CSV) traz seus dados de cadastro e os dados dos espaços financeiros.", "O link vale por 24 horas e só funciona com você conectado à sua conta."],
+        "Baixar meus dados",
+        url,
+        "Se não foi você que pediu, troque sua senha e use \"Sair de todos os outros dispositivos\"."), ct);
+
+    public Task SendDeletionScheduledAsync(string to, DateTimeOffset purgeAt, CancellationToken ct) => SendAsync(to, new EmailContent(
+        "Sua conta será excluída",
+        "Recebemos seu pedido de exclusão de conta.",
+        "Exclusão de conta agendada",
+        [
+            "Seu acesso foi encerrado e a assinatura dos espaços em que você era a única pessoa foi cancelada.",
+            $"Em {purgeAt.ToOffset(TimeSpan.FromHours(-3)):dd/MM/yyyy} seus dados pessoais serão anonimizados e os dados financeiros dos seus espaços, eliminados. Registros de cobrança e de segurança são mantidos pelo prazo exigido em lei.",
+        ],
+        Footnote: "Se não foi você, fale com o suporte antes dessa data."), ct);
+
     private async Task SendAsync(string to, EmailContent content, CancellationToken ct)
     {
         try

@@ -54,6 +54,10 @@ public static class DependencyInjection
         services.AddScoped<FinancialApp.Application.Recurring.IRecurringDirectory, FinancialApp.Infrastructure.Recurring.RecurringDirectory>();
         services.AddScoped<FinancialApp.Infrastructure.Jobs.Recurring.RecurringMaterializationJob>();
         services.AddScoped<FinancialApp.Infrastructure.Jobs.CashFlow.CashFlowAlertJob>();
+        services.AddScoped<FinancialApp.Infrastructure.Privacy.PersonalDataExporter>();
+        services.AddScoped<FinancialApp.Infrastructure.Privacy.PrivacyService>();
+        services.AddScoped<FinancialApp.Infrastructure.Privacy.WorkspaceDataPurger>();
+        services.AddScoped<FinancialApp.Infrastructure.Privacy.AccountPurgeJob>();
         services.AddOptions<OutboxOptions>().Bind(configuration.GetSection(OutboxOptions.SectionName));
 
         services.AddScoped<IAppDbContext>(sp => sp.GetRequiredService<AppDbContext>());

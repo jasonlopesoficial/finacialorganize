@@ -12,6 +12,9 @@ public enum LoginStatus
     LockedOut,
     EmailNotConfirmed,
     Invalid,
+
+    /// <summary>Senha certa, mas a conta está em exclusão (FIN-093): acesso encerrado.</summary>
+    PendingDeletion,
 }
 
 /// <summary>
@@ -38,6 +41,14 @@ public sealed class LoginService(
             hasher.VerifyHashedPassword(new ApplicationUser(), DummyHash.Value, password);
             await AuditAsync(AuditActions.LoginFailed, null, "invalid-credentials", ct);
             return LoginStatus.Invalid;
+        }
+
+        if (user.DeletionRequestedAt is not null)
+        {
+            // Só revela o estado a quem sabe a senha.
+            var valid = await users.CheckPasswordAsync(user, password);
+            await AuditAsync(AuditActions.LoginFailed, user.Id, valid ? "pending-deletion" : "invalid-credentials", ct);
+            return valid ? LoginStatus.PendingDeletion : LoginStatus.Invalid;
         }
 
         var wasLockedOut = await users.IsLockedOutAsync(user);
