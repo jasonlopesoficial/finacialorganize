@@ -56,6 +56,7 @@ public static class AuditActions
     public const string PasswordResetRequested = "auth.password.reset-requested";
     public const string PasswordReset = "auth.password.reset";
     public const string PasswordChanged = "auth.password.changed";
+    public const string SessionsRevoked = "auth.sessions.revoked";
     public const string EmailChangeRequested = "auth.email.change-requested";
     public const string EmailChanged = "auth.email.changed";
     public const string TwoFactorEnabled = "auth.2fa.enabled";

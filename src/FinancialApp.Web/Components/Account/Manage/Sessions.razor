@@ -1,0 +1,31 @@
+@page "/Account/Manage/Sessions"
+@inject AccountSettingsService Settings
+@inject TwoFactorService TwoFactor
+@inject IdentityRedirectManager RedirectManager
+
+<PageTitle>Sessões · FinancialApp</PageTitle>
+
+<h1>Sessões</h1>
+<StatusMessage />
+
+<p>Perdeu um celular ou entrou num computador que não é seu? Encerre o acesso em todos os outros dispositivos. Este aqui continua conectado.</p>
+<p class="field-hint">Os outros navegadores perdem o acesso na próxima verificação, em até @((int)FinancialApp.Web.Identity.IdentityRevalidatingAuthenticationStateProvider.Interval.TotalMinutes) minutos. Se suspeitar que alguém sabe sua senha, troque-a também.</p>
+
+<form method="post" @formname="revoke-sessions" @onsubmit="RevokeAsync" class="form-stack">
+    <AntiforgeryToken />
+    <button type="submit" class="btn btn--danger btn--block">Sair de todos os outros dispositivos</button>
+</form>
+
+@code {
+    [CascadingParameter]
+    private HttpContext HttpContext { get; set; } = default!;
+
+    private async Task RevokeAsync()
+    {
+        var user = await TwoFactor.GetUserAsync(HttpContext.User);
+        var outcome = await Settings.RevokeOtherSessionsAsync(user, CancellationToken.None);
+        RedirectManager.RedirectToCurrentPageWithStatus(
+            outcome.Succeeded ? StatusMessageContent.Success("Pronto. Os outros dispositivos foram desconectados.") : StatusMessageContent.Error(outcome.Errors.First()),
+            HttpContext);
+    }
+}

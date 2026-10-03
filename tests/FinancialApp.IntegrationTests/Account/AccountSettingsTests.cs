@@ -93,6 +93,25 @@ public sealed class AccountSettingsTests(PostgresFixture db) : IAsyncLifetime
         _factory.Emails.Sent.Count(m => m.To == "ocupado@exemplo.com").ShouldBe(0);
     }
 
+    [Fact]
+    public async Task Fin006_sign_out_everywhere_keeps_only_this_session()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await CreateAsync(_factory, Email);
+        var other = Client(_factory);
+        await LoginAsync(other, Email, Password);
+        var client = Client(_factory);
+        await LoginAsync(client, Email, Password);
+
+        var response = await SsrForm.PostAsync(client, "Account/Manage/Sessions", "revoke-sessions", new Dictionary<string, string>(), ct);
+
+        response.StatusCode.ShouldBe(HttpStatusCode.Redirect);
+        (await client.GetAsync(new Uri("/inicio", UriKind.Relative), ct)).StatusCode.ShouldBe(HttpStatusCode.OK, "esta sessão continua");
+        (await other.GetAsync(new Uri("/inicio", UriKind.Relative), ct)).StatusCode.ShouldBe(HttpStatusCode.Redirect, "outro dispositivo desconectado");
+        await using var context = db.CreateContext();
+        (await context.AuditLogs.AnyAsync(a => a.Action == AuditActions.SessionsRevoked, ct)).ShouldBeTrue();
+    }
+
     private static Task<HttpResponseMessage> ChangePasswordAsync(HttpClient client, string current, string next) =>
         SsrForm.PostAsync(client, "Account/Manage/ChangePassword", "change-password", new Dictionary<string, string>
         {

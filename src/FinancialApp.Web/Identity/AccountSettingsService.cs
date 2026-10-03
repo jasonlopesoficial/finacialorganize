@@ -105,4 +105,21 @@ public sealed class AccountSettingsService(
         await emails.SendEmailChangedNoticeAsync(oldEmail, AccountEmails.Mask(newEmail), ct);
         return SettingsOutcome.Ok;
     }
+
+    /// <summary>
+    /// FIN-006: "sair de todos os dispositivos". Troca o security stamp (cookies antigos deixam de valer na próxima
+    /// validação e circuitos Blazor caem na revalidação) e renova só a sessão atual.
+    /// </summary>
+    public async Task<SettingsOutcome> RevokeOtherSessionsAsync(ApplicationUser user, CancellationToken ct)
+    {
+        var result = await users.UpdateSecurityStampAsync(user);
+        if (!result.Succeeded)
+        {
+            return SettingsOutcome.Fail("Não foi possível encerrar as sessões.");
+        }
+
+        await signIn.RefreshSignInAsync(user);
+        await audit.RecordAsync(new AuditEntry(AuditActions.SessionsRevoked, "User", user.Id, ActorUserId: user.Id), ct);
+        return SettingsOutcome.Ok;
+    }
 }
