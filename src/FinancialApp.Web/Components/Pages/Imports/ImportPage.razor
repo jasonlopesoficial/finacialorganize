@@ -42,32 +42,76 @@
 
 @if (_batch is null)
 {
-    <section class="card" aria-labelledby="upload-title">
-        <h2 id="upload-title">Enviar arquivo</h2>
-        <p class="field-hint">Baixe o extrato no app ou site do banco, em OFX (recomendado) ou CSV. Até 5 MB e 5.000 lançamentos. Nada é gravado antes de você revisar e confirmar.</p>
-        <form class="debt-inputs" @onsubmit="UploadAsync" @onsubmit:preventDefault>
-            <div class="form-field">
-                <label for="imp-account">Conta</label>
-                <select id="imp-account" @bind="_accountId">
-                    @foreach (var account in _accounts)
-                    {
-                        <option value="@account.Id">@account.Name</option>
-                    }
-                </select>
-            </div>
-            <div class="form-field">
-                <label for="imp-file">Arquivo</label>
-                <InputFile id="imp-file" accept=".ofx,.csv,.txt" OnChange="OnFileAsync" />
-            </div>
-            <div class="form-field">
-                <button type="submit" class="btn btn--primary" disabled="@(_busy || _file is null || _accounts.Count == 0)">Ler arquivo</button>
-            </div>
-        </form>
-        @if (_accounts.Count == 0)
-        {
-            <p class="field-hint">Cadastre uma conta antes de importar. <a href="contas">Ir para Contas</a></p>
-        }
-    </section>
+    @Steps(1)
+
+    <div class="upload-layout">
+        <section class="card upload" aria-labelledby="upload-title">
+            <h2 id="upload-title" class="visually-hidden">Enviar arquivo</h2>
+            @if (_accounts.Count == 0)
+            {
+                <div class="panel-empty">
+                    <span class="panel-empty__icon"><Icon Name="wallet" Size="24" /></span>
+                    <p>Para importar, cadastre antes a conta de onde vem o extrato.</p>
+                    <a class="btn btn--primary" href="contas">Cadastrar conta</a>
+                </div>
+            }
+            else
+            {
+                <form class="form-stack" @onsubmit="UploadAsync" @onsubmit:preventDefault>
+                    <fieldset class="upload__accounts">
+                        <legend>De qual conta é o extrato?</legend>
+                        <div class="account-choices">
+                            @foreach (var account in _accounts)
+                            {
+                                var id = account.Id.ToString();
+                                <label class="account-choice @(_accountId == id ? "is-selected" : null)" style="--acct-color: @account.Color">
+                                    <input type="radio" name="imp-account" value="@id" checked="@(_accountId == id)" @onchange="() => _accountId = id" />
+                                    <span class="account-choice__dot" aria-hidden="true"></span>
+                                    <span class="account-choice__name">@account.Name</span>
+                                    <span class="account-choice__check" aria-hidden="true"><Icon Name="check" Size="16" /></span>
+                                </label>
+                            }
+                        </div>
+                    </fieldset>
+
+                    <div class="dropzone @(_file is not null ? "dropzone--ready" : null)">
+                        <InputFile id="imp-file" class="dropzone__input" accept=".ofx,.csv,.txt" OnChange="OnFileAsync" aria-describedby="imp-file-hint" />
+                        @if (_file is null)
+                        {
+                            <span class="dropzone__icon" aria-hidden="true"><Icon Name="upload" Size="28" /></span>
+                            <span class="dropzone__title">Arraste o extrato para cá</span>
+                            <span class="dropzone__text">ou <span class="dropzone__link">clique para escolher o arquivo</span></span>
+                            <span class="dropzone__chips" id="imp-file-hint">
+                                <span class="chip">OFX · recomendado</span>
+                                <span class="chip">CSV</span>
+                                <span class="chip">até 5 MB</span>
+                            </span>
+                        }
+                        else
+                        {
+                            <span class="dropzone__icon dropzone__icon--ok" aria-hidden="true"><Icon Name="receipt" Size="28" /></span>
+                            <span class="dropzone__title">@_fileName</span>
+                            <span class="dropzone__text" id="imp-file-hint">@FileSizeText · <span class="dropzone__link">trocar arquivo</span></span>
+                        }
+                    </div>
+
+                    <button type="submit" class="btn btn--primary btn--block" disabled="@(_busy || _file is null)">
+                        @(_busy ? "Lendo o arquivo…" : "Ler arquivo e revisar")
+                    </button>
+                </form>
+            }
+        </section>
+
+        <aside class="card upload-help" aria-labelledby="help-title">
+            <h2 id="help-title">Como baixar o extrato</h2>
+            <ol class="help-steps">
+                <li><strong>Abra o app ou o site do banco</strong> e vá em extrato da conta.</li>
+                <li><strong>Escolha o período</strong>, de preferência o mês inteiro.</li>
+                <li><strong>Exporte em OFX</strong> (às vezes chamado de "Money" ou "Quicken"). Se não houver, use CSV.</li>
+            </ol>
+            <p class="upload-help__note"><Icon Name="shield" Size="18" /> Nada é gravado antes de você revisar e confirmar. Lançamentos repetidos são detectados, e você pode desfazer a importação depois.</p>
+        </aside>
+    </div>
 
     @if (_history.Count > 0)
     {
@@ -122,6 +166,7 @@
 }
 else if (_batch.Status == ImportStatus.Mapping)
 {
+    @Steps(2)
     <section class="card" aria-labelledby="map-title">
         <h2 id="map-title">Quais colunas são quais?</h2>
         <p class="field-hint">Arquivo <strong>@_batch.FileName</strong> para a conta <strong>@_batch.AccountName</strong>. Confira as primeiras linhas e indique as colunas.</p>
@@ -162,6 +207,7 @@ else if (_batch.Status == ImportStatus.Mapping)
 }
 else
 {
+    @Steps(_batch.Status == ImportStatus.Reviewing ? 2 : 3)
     <section class="card totals" aria-label="Resumo da importação">
         <div><span class="totals__label">Linhas no arquivo</span><strong class="totals__value">@_batch.Rows.Count</strong></div>
         <div><span class="totals__label">@(_batch.Status == ImportStatus.Reviewing ? "Para importar" : "Importadas")</span><strong class="totals__value">@(_batch.Status == ImportStatus.Reviewing ? _batch.ToImport : _batch.ImportedRows)</strong></div>
@@ -288,6 +334,26 @@ else
     private string _accountId = string.Empty;
     private byte[]? _file;
     private string _fileName = string.Empty;
+
+    private static readonly string[] StepNames = ["Enviar arquivo", "Revisar lançamentos", "Confirmar"];
+
+    private static RenderFragment Steps(int current) => __builder =>
+    {
+        <ol class="steps" aria-label="Etapas da importação">
+            @for (var i = 1; i <= StepNames.Length; i++)
+            {
+                var step = i;
+                <li class="steps__item @(step == current ? "steps__item--current" : step < current ? "steps__item--done" : null)" aria-current="@(step == current ? "step" : null)">
+                    <span>@(step < current ? "✓" : step.ToString())</span>@StepNames[step - 1]
+                </li>
+            }
+        </ol>
+    };
+
+    private string FileSizeText => _file is null ? string.Empty
+        : _file.Length < 1024 ? $"{_file.Length} bytes"
+        : _file.Length < 1024 * 1024 ? $"{_file.Length / 1024.0:0.#} KB".Replace('.', ',')
+        : $"{_file.Length / (1024.0 * 1024.0):0.#} MB".Replace('.', ',');
     private int _mapDate;
     private int _mapDescription = 1;
     private int _mapAmount = 2;

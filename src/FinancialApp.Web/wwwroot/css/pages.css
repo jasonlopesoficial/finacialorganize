@@ -852,3 +852,293 @@
   color: var(--color-text);
   box-shadow: var(--shadow-2);
 }
+
+/* ---------- Importar extrato ---------- */
+.steps {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin: 0 0 var(--space-5);
+  padding: 0;
+  list-style: none;
+  counter-reset: none;
+}
+
+.steps__item {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-1) var(--space-4) var(--space-1) var(--space-1);
+  border-radius: var(--radius-pill);
+  background: var(--color-surface);
+  box-shadow: var(--shadow-1);
+  font-size: var(--font-size-sm);
+  font-weight: var(--font-weight-strong);
+  color: var(--color-text-muted);
+}
+
+.steps__item > span {
+  display: grid;
+  place-items: center;
+  width: 1.75rem;
+  height: 1.75rem;
+  border-radius: 50%;
+  background: var(--color-surface-muted);
+  font-size: var(--font-size-xs);
+  font-weight: var(--font-weight-bold);
+}
+
+.steps__item--current {
+  background: var(--color-hero);
+  color: var(--color-hero-text);
+  box-shadow: var(--shadow-hero);
+}
+
+.steps__item--current > span {
+  background: var(--color-accent);
+  color: var(--color-hero);
+}
+
+.steps__item--done {
+  color: var(--color-primary);
+}
+
+.steps__item--done > span {
+  background: var(--color-primary-soft);
+}
+
+.upload-layout {
+  display: grid;
+  gap: var(--space-5);
+  align-items: start;
+  margin-bottom: var(--space-5);
+}
+
+.upload-layout > .card {
+  margin: 0;
+}
+
+@media (min-width: 1024px) {
+  .upload-layout {
+    grid-template-columns: minmax(0, 1.7fr) minmax(16rem, 1fr);
+  }
+}
+
+.upload__accounts {
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.upload__accounts legend {
+  margin-bottom: var(--space-3);
+  font-weight: var(--font-weight-bold);
+}
+
+.account-choices {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.account-choice {
+  --acct-color: var(--color-primary);
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-4) var(--space-2) var(--space-3);
+  border-radius: var(--radius-pill);
+  background: var(--color-surface-muted);
+  font-size: var(--font-size-sm);
+  font-weight: var(--font-weight-strong);
+  cursor: pointer;
+  transition: background-color 0.15s, box-shadow 0.15s;
+}
+
+.account-choice input {
+  position: absolute;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.account-choice:hover {
+  background: var(--color-border);
+}
+
+.account-choice:has(input:focus-visible) {
+  outline: 2px solid var(--color-focus);
+  outline-offset: 2px;
+}
+
+.account-choice__dot {
+  width: 0.75rem;
+  height: 0.75rem;
+  border-radius: 50%;
+  background: var(--acct-color);
+}
+
+.account-choice__check {
+  display: none;
+}
+
+.account-choice.is-selected {
+  background: var(--color-primary-soft);
+  box-shadow: inset 0 0 0 2px var(--color-primary);
+  color: var(--color-primary);
+}
+
+.account-choice.is-selected .account-choice__check {
+  display: inline-grid;
+}
+
+/* Área de arrastar: o <input type=file> cobre toda a área (transparente), então arrastar e clicar funcionam sem JS. */
+.dropzone {
+  position: relative;
+  display: grid;
+  justify-items: center;
+  gap: var(--space-2);
+  padding: var(--space-8) var(--space-5);
+  border: 2px dashed var(--color-border-strong);
+  border-radius: var(--radius-card);
+  background: var(--color-surface-muted);
+  text-align: center;
+  transition: border-color 0.15s, background-color 0.15s;
+}
+
+.dropzone:hover,
+.dropzone:focus-within {
+  border-color: var(--color-primary);
+  background: var(--color-primary-soft);
+}
+
+.dropzone:focus-within {
+  outline: 2px solid var(--color-focus);
+  outline-offset: 2px;
+}
+
+.dropzone__input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+  cursor: pointer;
+}
+
+.dropzone__icon {
+  display: grid;
+  place-items: center;
+  width: 4rem;
+  height: 4rem;
+  margin-bottom: var(--space-2);
+  border-radius: 50%;
+  background: var(--color-surface);
+  box-shadow: var(--shadow-1);
+  color: var(--color-primary);
+}
+
+.dropzone__icon--ok {
+  background: var(--color-positive);
+  color: #ffffff;
+}
+
+.dropzone--ready {
+  border-style: solid;
+  border-color: var(--color-positive);
+  background: var(--color-positive-soft);
+}
+
+.dropzone__title {
+  font-size: var(--font-size-lg);
+  font-weight: var(--font-weight-bold);
+  overflow-wrap: anywhere;
+}
+
+.dropzone__text {
+  font-size: var(--font-size-sm);
+  color: var(--color-text-muted);
+}
+
+.dropzone__link {
+  color: var(--color-primary);
+  font-weight: var(--font-weight-bold);
+  text-decoration: underline;
+  text-underline-offset: 0.18em;
+}
+
+.dropzone__chips {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: var(--space-2);
+  margin-top: var(--space-2);
+}
+
+.chip {
+  padding: 2px var(--space-3);
+  border-radius: var(--radius-pill);
+  background: var(--color-surface);
+  box-shadow: inset 0 0 0 1px var(--color-border);
+  font-size: var(--font-size-xs);
+  font-weight: var(--font-weight-strong);
+  color: var(--color-text-muted);
+}
+
+.upload-help h2 {
+  margin: 0 0 var(--space-4);
+  font-size: var(--font-size-md);
+}
+
+.help-steps {
+  display: grid;
+  gap: var(--space-4);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  counter-reset: help;
+  font-size: var(--font-size-sm);
+  color: var(--color-text-muted);
+}
+
+.help-steps li {
+  position: relative;
+  padding-left: 2.5rem;
+  counter-increment: help;
+}
+
+.help-steps li::before {
+  content: counter(help);
+  position: absolute;
+  left: 0;
+  top: -2px;
+  display: grid;
+  place-items: center;
+  width: 1.75rem;
+  height: 1.75rem;
+  border-radius: 50%;
+  background: var(--color-primary-soft);
+  color: var(--color-primary);
+  font-weight: var(--font-weight-bold);
+  font-size: var(--font-size-xs);
+}
+
+.help-steps strong {
+  color: var(--color-text);
+}
+
+.upload-help__note {
+  display: flex;
+  gap: var(--space-2);
+  margin: var(--space-5) 0 0;
+  padding: var(--space-3);
+  border-radius: 14px;
+  background: var(--color-surface-muted);
+  font-size: var(--font-size-xs);
+  color: var(--color-text-muted);
+}
+
+.upload-help__note .icon {
+  flex: none;
+  color: var(--color-primary);
+}
