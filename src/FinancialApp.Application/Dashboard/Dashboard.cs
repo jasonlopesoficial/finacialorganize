@@ -202,6 +202,7 @@ public sealed class DashboardQueryHandler(
         var state = await db.Set<OnboardingChecklist>().AsNoTracking().SingleOrDefaultAsync(cancellationToken) ?? OnboardingChecklist.For(tenant.WorkspaceId);
         var hasIncome = await db.Set<Transaction>().AnyAsync(t => t.Type == TransactionType.Income && t.Source != TransactionSource.System, cancellationToken);
         var hasExpense = await db.Set<Transaction>().AnyAsync(t => t.Type == TransactionType.Expense && t.Source != TransactionSource.System, cancellationToken);
+        var hasDebts = await db.Set<FinancialApp.Domain.Debts.Debt>().AnyAsync(cancellationToken);
 
         ChecklistItemState Of(ChecklistItem item, bool done) =>
             done ? ChecklistItemState.Done : state.IsSkipped(item) ? ChecklistItemState.Skipped : ChecklistItemState.Pending;
@@ -216,7 +217,7 @@ public sealed class DashboardQueryHandler(
             new(ChecklistItem.RegisterExpenses, Of(ChecklistItem.RegisterExpenses, hasExpense), false),
 
             // Dívidas e diagnóstico chegam nas Fases F12/F13; até lá não contam no progresso.
-            new(ChecklistItem.InformDebts, ChecklistItemState.Unavailable, false),
+            new(ChecklistItem.InformDebts, Of(ChecklistItem.InformDebts, hasDebts), !hasDebts),
             new(ChecklistItem.ReceiveDiagnosis, ChecklistItemState.Unavailable, false),
         };
 

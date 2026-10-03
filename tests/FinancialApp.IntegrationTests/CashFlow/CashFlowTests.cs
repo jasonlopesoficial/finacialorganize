@@ -99,6 +99,17 @@ public sealed class CashFlowTests(PostgresFixture db) : IAsyncLifetime
     }
 
     [Fact]
+    public async Task Alert_for_balance_already_negative_today_says_so()
+    {
+        await using var scope = Owner();
+        await scope.HandleAsync<AdjustAccountBalanceCommand, Result<Guid>>(new AdjustAccountBalanceCommand(_itau, -50m));
+
+        (await RunAlertJobAsync()).ShouldBe(1);
+
+        (await QueryAsync(scope, new GetMyNotificationsQuery())).Value.Items.Single().Title.ShouldBe("Seu saldo disponível está negativo hoje");
+    }
+
+    [Fact]
     public async Task Fin066_explanation_adds_up_with_sources()
     {
         await using var scope = Owner();

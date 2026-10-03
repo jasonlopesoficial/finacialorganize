@@ -146,6 +146,31 @@ public sealed class CashFlowInputBuilder(IAppDbContext db, InvoiceLedger ledger)
             assumptions.Add(new Assumption("CARD_INVOICE_PAID_IN_FULL", "Faturas pagas integralmente no vencimento, com dinheiro das contas do disponível."));
         }
 
+        // Parcelas de dívidas (T-109): vencimentos em aberto; as ligadas a uma recorrência já entram por ela (BR-DEBT-009).
+        var debts = await db.Set<FinancialApp.Domain.Debts.Debt>().AsNoTracking().Include(d => d.Payments)
+            .Where(d => d.Status == FinancialApp.Domain.Debts.DebtStatus.Active && d.LinkedRecurringTransactionId == null)
+            .ToListAsync(cancellationToken);
+        var overdueDebts = 0;
+        foreach (var debt in debts.Where(d => d.PaymentAccountId is null || included.Contains(d.PaymentAccountId.Value)))
+        {
+            var cap = Debts.DebtSnapshots.MinimumOnlyMonths(debt, today) ?? int.MaxValue;
+            foreach (var due in debt.UnpaidDueDates(horizonEnd).Take(cap))
+            {
+                overdueDebts += due < today ? 1 : 0;
+                events.Add(new CashFlowEvent(due < today ? today : due, debt.MonthlyPayment, CashFlowDirection.Outflow, CashFlowEventKind.LoanInstallment, $"Parcela: {debt.Creditor}", debt.Id, Certainty.Expected));
+            }
+        }
+
+        if (debts.Count > 0)
+        {
+            assumptions.Add(new Assumption("DEBT_INSTALLMENTS", "Parcelas de dívidas pagas no vencimento, pelo valor da parcela ou do mínimo informado."));
+        }
+
+        if (overdueDebts > 0)
+        {
+            assumptions.Add(new Assumption("DEBT_OVERDUE_ASSUMED_TODAY", $"{overdueDebts} parcela(s) de dívida em atraso consideradas pagas hoje.", overdueDebts.ToString(System.Globalization.CultureInfo.InvariantCulture)));
+        }
+
         var input = new CashFlowInput(Guid.Empty, today, Money.DefaultCurrency, horizonEnd, opening, events);
         return (input, assumptions);
     }
@@ -250,7 +275,9 @@ public sealed class CashFlowAlertService(
             .Select(n => n.UserId)
             .ToListAsync(cancellationToken);
 
-        var title = $"Seu saldo poderá ficar negativo em {deficit.StartDate.ToString("dd/MM/yyyy", PtBr)}";
+        var title = deficit.StartDate == today && deficit.TriggerEvent.Amount == 0m
+            ? "Seu saldo disponível está negativo hoje"
+            : $"Seu saldo poderá ficar negativo em {deficit.StartDate.ToString("dd/MM/yyyy", PtBr)}";
         var trigger = deficit.TriggerEvent.Amount > 0m
             ? $" O evento que provoca isso é {deficit.TriggerEvent.Description} ({deficit.TriggerEvent.Amount.ToString("C", PtBr)})."
             : string.Empty;

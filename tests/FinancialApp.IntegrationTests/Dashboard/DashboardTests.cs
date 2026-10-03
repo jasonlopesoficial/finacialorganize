@@ -60,7 +60,7 @@ public sealed class DashboardTests(PostgresFixture db) : IAsyncLifetime
         view.Checklist.Visible.ShouldBeTrue();
         view.Checklist.Next.ShouldBe(ChecklistItem.AddAccount);
         view.Checklist.Completed.ShouldBe(1);
-        view.Checklist.Total.ShouldBe(5, "perfil, dívidas e diagnóstico chegam nas fases seguintes");
+        view.Checklist.Total.ShouldBe(6, "perfil e diagnóstico chegam na F13");
         view.AvailableBalance.ShouldBe(0m);
         view.UpcomingBills.ShouldBeEmpty();
         view.FirstName.ShouldBe("Pessoa");
@@ -122,7 +122,7 @@ public sealed class DashboardTests(PostgresFixture db) : IAsyncLifetime
 
         view.Budget.Exists.ShouldBeTrue();
         view.Budget.TopItems.ShouldHaveSingleItem().UsedPercent.ShouldBe(70m);
-        view.Checklist.Visible.ShouldBeFalse("conta, cartão, renda e despesas registrados");
+        view.Checklist.Next.ShouldBe(ChecklistItem.InformDebts, "conta, cartão, renda e despesas registrados; falta informar dívidas");
     }
 
     [Fact]
