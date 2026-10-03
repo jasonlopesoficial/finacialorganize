@@ -130,3 +130,15 @@ internal sealed class NotificationConfiguration : IEntityTypeConfiguration<Finan
         builder.HasIndex(x => new { x.UserId, x.ReadAt, x.CreatedAt });
     }
 }
+
+/// <summary>Escolhas do checklist de primeiro acesso: uma linha por workspace.</summary>
+internal sealed class OnboardingChecklistConfiguration : IEntityTypeConfiguration<FinancialApp.Domain.Onboarding.OnboardingChecklist>
+{
+    public void Configure(EntityTypeBuilder<FinancialApp.Domain.Onboarding.OnboardingChecklist> builder)
+    {
+        builder.ToTable("onboarding_checklists", Schemas.Planning);
+        builder.HasKey(x => x.Id);
+        builder.HasOne<Workspace>().WithMany().HasForeignKey(x => x.WorkspaceId).OnDelete(DeleteBehavior.Cascade);
+        builder.HasIndex(x => x.WorkspaceId).IsUnique();
+    }
+}
