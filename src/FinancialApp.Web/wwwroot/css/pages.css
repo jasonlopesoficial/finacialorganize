@@ -2232,3 +2232,91 @@
 .outlook-table__row--alert th[scope="row"] {
   box-shadow: inset 3px 0 0 var(--color-negative);
 }
+
+/* ---------- Saúde financeira (T-201) ---------- */
+.health-summary {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-4);
+}
+
+.health-summary__counts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-4);
+}
+
+.health-count {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  font-weight: var(--font-weight-medium);
+}
+
+.health-summary__money {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-6);
+  margin: 0;
+}
+
+.health-summary__money dt {
+  font-size: var(--font-size-xs);
+  color: var(--color-text-muted);
+}
+
+.health-summary__money dd {
+  margin: 0;
+  font-weight: var(--font-weight-bold);
+  font-variant-numeric: tabular-nums;
+}
+
+.health-card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  border-top: 3px solid transparent;
+}
+
+.health-card--ok { border-top-color: var(--color-positive); }
+.health-card--attention { border-top-color: var(--color-warning); }
+.health-card--critical { border-top-color: var(--color-negative); }
+.health-card--muted { border-top-color: var(--color-border-strong); }
+
+.health-card p {
+  margin: 0;
+}
+
+.health-card__question {
+  font-size: var(--font-size-xs);
+  color: var(--color-text-muted);
+}
+
+.health-card__how summary {
+  cursor: pointer;
+  font-size: var(--font-size-sm);
+  font-weight: var(--font-weight-strong);
+  color: var(--color-primary);
+}
+
+.health-card__how .summary-list {
+  margin-top: var(--space-2);
+  font-size: var(--font-size-sm);
+}
+
+.health-card__actions {
+  margin: 0;
+  padding-left: var(--space-5);
+  font-size: var(--font-size-sm);
+}
+
+.health-card .btn {
+  align-self: flex-start;
+  margin-top: auto;
+}
+
+.health-evolution__select {
+  min-width: 16rem;
+}

@@ -1910,9 +1910,14 @@ namespace FinancialApp.Infrastructure.Persistence.Migrations
                     b.HasIndex("WorkspaceId", "CreatedAt")
                         .HasDatabaseName("ix_financial_snapshots_workspace_id_created_at");
 
+                    b.HasIndex("WorkspaceId", "SnapshotDate")
+                        .IsUnique()
+                        .HasDatabaseName("ux_financial_snapshots_monthly")
+                        .HasFilter("kind = 'Monthly'");
+
                     b.ToTable("financial_snapshots", "wealth", t =>
                         {
-                            t.HasCheckConstraint("ck_financial_snapshots_kind", "kind IN ('Onboarding','Manual')");
+                            t.HasCheckConstraint("ck_financial_snapshots_kind", "kind IN ('Onboarding','Manual','Monthly')");
                         });
                 });
 

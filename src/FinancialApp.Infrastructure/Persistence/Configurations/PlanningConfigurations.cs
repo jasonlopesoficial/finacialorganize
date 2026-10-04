@@ -264,7 +264,7 @@ internal sealed class FinancialSnapshotConfiguration : IEntityTypeConfiguration<
 {
     public void Configure(EntityTypeBuilder<FinancialApp.Domain.Onboarding.FinancialSnapshot> builder)
     {
-        builder.ToTable("financial_snapshots", Schemas.Wealth, t => t.HasCheckConstraint("ck_financial_snapshots_kind", "kind IN ('Onboarding','Manual')"));
+        builder.ToTable("financial_snapshots", Schemas.Wealth, t => t.HasCheckConstraint("ck_financial_snapshots_kind", "kind IN ('Onboarding','Manual','Monthly')"));
         builder.HasKey(x => x.Id);
         builder.Property(x => x.Kind).HasMaxLength(20);
         builder.Property(x => x.Metrics).HasColumnType("jsonb");
@@ -272,6 +272,8 @@ internal sealed class FinancialSnapshotConfiguration : IEntityTypeConfiguration<
         builder.HasOne<Workspace>().WithMany().HasForeignKey(x => x.WorkspaceId).OnDelete(DeleteBehavior.Cascade);
         // Histórico: cada atualização é um registro (sem unicidade por dia); consultas pelo mais recente.
         builder.HasIndex(x => new { x.WorkspaceId, x.CreatedAt });
+        // Fechamento mensal: no máximo um por mês (o job é idempotente e a corrida entre instâncias falha aqui).
+        builder.HasIndex(x => new { x.WorkspaceId, x.SnapshotDate }).IsUnique().HasFilter("kind = 'Monthly'").HasDatabaseName("ux_financial_snapshots_monthly");
     }
 }
 

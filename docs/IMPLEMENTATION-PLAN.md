@@ -264,7 +264,7 @@
 | ID | Phase | Task | Status | Dependencies | Files | Tests | Notes |
 |---|---|---|---|---|---|---|---|
 | T-200 | V1 | Estratégias liberação de fluxo, personalizada, aporte pontual; `DebtPlan` salvo e acompanhamento | TODO | T-107 | `Domain/Engines/Debt/*`, `Application/DebtPlans/*` | Unit + integração | FIN-059–FIN-062 |
-| T-201 | V1 | `FinancialHealthEngine` (8 indicadores) + `FinancialSnapshot` mensal (job) | TODO | T-111 | `Domain/Engines/Health/*` | Unit com metodologia de `18-financial-health.md` | FIN-070, FIN-071 |
+| T-201 | V1 | `FinancialHealthEngine` (8 indicadores) + `FinancialSnapshot` mensal (job) | DONE | T-111 | `Domain/Engines/Health/FinancialHealthEngine.cs`, `Application/Health/*`, `Jobs/Health/*`, `Pages/Health/HealthPage.razor` | Unit com metodologia de `18-financial-health.md` + integração (papéis, isolamento, job idempotente) | FIN-070, FIN-071 · 2026-10-04: oito indicadores com explicação, números usados ("como calculamos") e ações; tela `/saude-financeira` com evolução por indicador; job diário 03:30 grava um fechamento por mês (`SnapshotKind.Monthly`, índice único parcial), fora do histórico do diagnóstico; API `/financial-health`. Reserva usa o valor informado no diagnóstico até T-203; faixas NEEDS VALIDATION |
 | T-202 | V1 | Metas e contribuições | TODO | T-071 | `Domain/Goals/*` | Unit + integração | FIN-068, FIN-069 |
 | T-203 | V1 | Reserva de emergência, ativos/passivos, patrimônio líquido e evolução | TODO | T-201, T-202 | `Domain/NetWorth/*` | Unit + integração | FIN-109–FIN-111 |
 | T-204 | V1 | Plano de Recuperação Financeira + modo recuperação no dashboard | TODO | T-200, T-201, T-203 | `Domain/Engines/Recovery/*` | Unit por etapa | FIN-063, FIN-114 · Gate G2 |

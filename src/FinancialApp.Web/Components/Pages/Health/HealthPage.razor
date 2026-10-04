@@ -1,0 +1,265 @@
+@page "/saude-financeira"
+@using System.Globalization
+@using FinancialApp.Application.Common.Messaging
+@using FinancialApp.Application.Health
+@using FinancialApp.Domain.Common
+@using FinancialApp.Domain.Engines.Health
+@using Syncfusion.Blazor.Charts
+@inject IQueryHandler<GetFinancialHealthQuery, Result<FinancialHealthView>> GetHealth
+@inject IConfiguration Configuration
+
+<PageTitle>Saúde financeira · FinancialApp</PageTitle>
+
+<div class="row-between page-heading">
+    <PageHeader Title="Saúde financeira" Subtitle="Oito indicadores com o que você registrou, e como cada um foi calculado" />
+</div>
+
+@if (_error is not null)
+{
+    <div class="status-message status-message--error" role="alert"><strong>Atenção:</strong> @_error</div>
+}
+
+@if (_view is null)
+{
+    <LoadingSkeleton Label="Calculando indicadores…" />
+}
+else
+{
+    @foreach (var warning in _view.Warnings)
+    {
+        <div class="status-message" role="status">@warning</div>
+    }
+
+    <section class="card health-summary" aria-label="Resumo">
+        <div class="health-summary__counts">
+            @foreach (var (classification, count) in Counts())
+            {
+                <span class="health-count">
+                    <span class="status-badge @BadgeClass(classification)">@count</span>
+                    @ClassificationName(classification, count)
+                </span>
+            }
+        </div>
+        <dl class="health-summary__money">
+            <div><dt>Renda média</dt><dd><MoneyText Value="_view.AverageIncome" /></dd></div>
+            <div><dt>Despesa média</dt><dd><MoneyText Value="_view.AverageExpenses" /></dd></div>
+            <div><dt>Meses fechados usados</dt><dd>@_view.MonthsUsed de 3</dd></div>
+        </dl>
+    </section>
+
+    <div class="indicator-grid health-grid">
+        @foreach (var indicator in _view.Indicators)
+        {
+            <section class="card health-card health-card--@Tone(indicator.Classification)" aria-labelledby="@($"hi-{indicator.Code}")">
+                <div class="row-between">
+                    <h2 id="@($"hi-{indicator.Code}")" class="dashboard-panel__title">@indicator.Name</h2>
+                    <span class="status-badge @BadgeClass(indicator.Classification)">@ClassificationName(indicator.Classification, 1)</span>
+                </div>
+                <p class="health-card__question">@indicator.Question</p>
+                <p class="indicator__value">@ValueText(indicator.Code, indicator.Value)</p>
+                <p>@indicator.Explanation</p>
+                <p class="field-hint">@BandsText(indicator.Code)</p>
+                @if (indicator.Inputs.Count > 0)
+                {
+                    <details class="health-card__how">
+                        <summary>Como calculamos</summary>
+                        <dl class="summary-list">
+                            @foreach (var (key, amount) in indicator.Inputs)
+                            {
+                                <dt>@InputLabel(key)</dt>
+                                <dd>@InputValue(key, amount)</dd>
+                            }
+                        </dl>
+                    </details>
+                }
+                @if (indicator.Actions.Count > 0)
+                {
+                    <ul class="health-card__actions">
+                        @foreach (var action in indicator.Actions)
+                        {
+                            <li>@action</li>
+                        }
+                    </ul>
+                }
+                @if (indicator.Link is { } link && indicator.Classification is not (HealthClassification.Excellent or HealthClassification.Good or HealthClassification.NotApplicable))
+                {
+                    <a class="btn btn--small btn--light" href="@link">Ir para @LinkLabel(link)</a>
+                }
+            </section>
+        }
+    </div>
+
+    <section class="card cash-flow__section" aria-labelledby="evolution-title">
+        <div class="panel-head row-between">
+            <h2 id="evolution-title">Evolução mês a mês</h2>
+            <AppSelect TValue="HealthIndicatorCode" Id="evolution-indicator" @bind-Value="_selected" Options="IndicatorOptions" AriaLabel="Indicador" Class="health-evolution__select" />
+        </div>
+        @if (_view.History.Count == 0)
+        {
+            <p class="field-hint">O primeiro fechamento mensal é gravado automaticamente no início do próximo mês. A partir dele, você acompanha aqui como cada indicador evolui.</p>
+        }
+        else if (!_chartLicensed)
+        {
+            <p class="field-hint">O gráfico do Syncfusion precisa de uma chave de licença (variável <code>SYNCFUSION_LICENSE_KEY</code>).</p>
+        }
+        else
+        {
+            <SfChart Height="300px" Width="100%" Background="transparent">
+                <ChartArea><ChartAreaBorder Width="0" /></ChartArea>
+                <ChartPrimaryXAxis ValueType="Syncfusion.Blazor.Charts.ValueType.Category">
+                    <ChartAxisMajorGridLines Width="0" />
+                    <ChartAxisMajorTickLines Width="0" />
+                </ChartPrimaryXAxis>
+                <ChartPrimaryYAxis LabelFormat="@(_selected == HealthIndicatorCode.EmergencyFundCoverage ? "n1" : "p0")" RangePadding="ChartRangePadding.Round">
+                    <ChartAxisMajorGridLines Width="1" DashArray="4,4" />
+                    <ChartAxisLineStyle Width="0" />
+                    <ChartAxisMajorTickLines Width="0" />
+                </ChartPrimaryYAxis>
+                <ChartTooltipSettings Enable="true" Header="" Format="${point.x}: <b>${point.y}</b>" />
+                <ChartSeriesCollection>
+                    <ChartSeries DataSource="@Points" XName="@nameof(HistoryPoint.Label)" YName="@nameof(HistoryPoint.Value)" Type="ChartSeriesType.Line" Fill="#4fb07e" Width="3" Name="@IndicatorOptions.First(o => o.Value == _selected).Label">
+                        <ChartMarker Visible="true" Width="8" Height="8" />
+                    </ChartSeries>
+                </ChartSeriesCollection>
+            </SfChart>
+        }
+    </section>
+
+    <section class="card cash-flow__section" aria-labelledby="method-title">
+        <h2 id="method-title">Metodologia</h2>
+        <ul class="assumptions">
+            @foreach (var assumption in _view.Assumptions)
+            {
+                <li>@assumption</li>
+            }
+            <li>As faixas são referências educacionais propostas pelo produto, não normas. Elas ainda passarão por revisão de um especialista.</li>
+        </ul>
+        <p class="field-hint">Os indicadores mostram a situação com base no que está cadastrado; não são promessa nem recomendação de investimento. Motor @_view.EngineVersion.</p>
+    </section>
+}
+
+@code {
+    private static readonly CultureInfo PtBr = CultureInfo.GetCultureInfo("pt-BR");
+
+    private static readonly SelectOption<HealthIndicatorCode>[] IndicatorOptions =
+    [
+        new(HealthIndicatorCode.SavingsRate, "Taxa de poupança"),
+        new(HealthIndicatorCode.CashFlowMargin, "Sobra prevista no mês"),
+        new(HealthIndicatorCode.DebtToIncome, "Dívidas frente à renda anual"),
+        new(HealthIndicatorCode.DebtServiceRatio, "Peso das parcelas na renda"),
+        new(HealthIndicatorCode.EssentialExpenseRatio, "Peso das despesas essenciais"),
+        new(HealthIndicatorCode.EmergencyFundCoverage, "Reserva de emergência (meses)"),
+        new(HealthIndicatorCode.CreditCardUtilization, "Uso do limite dos cartões"),
+        new(HealthIndicatorCode.BudgetAdherence, "Aderência ao orçamento"),
+    ];
+
+    private FinancialHealthView? _view;
+    private HealthIndicatorCode _selected = HealthIndicatorCode.SavingsRate;
+    private bool _chartLicensed;
+    private string? _error;
+
+    private List<HistoryPoint> Points => [.. _view!.History
+        .Where(h => h.Values.GetValueOrDefault(_selected) is not null)
+        .Select(h => new HistoryPoint(h.Month.ToString("MMM/yy", PtBr).Replace(".", string.Empty, StringComparison.Ordinal), (double)h.Values[_selected]!.Value))];
+
+    protected override async Task OnInitializedAsync()
+    {
+        _chartLicensed = !string.IsNullOrWhiteSpace(Configuration["SYNCFUSION_LICENSE_KEY"]);
+        var result = await GetHealth.Handle(new GetFinancialHealthQuery(), CancellationToken.None);
+        if (result.IsFailure)
+        {
+            _error = result.Error.Message;
+            return;
+        }
+
+        _view = result.Value;
+    }
+
+    private IEnumerable<(HealthClassification, int)> Counts() =>
+        _view!.Indicators.GroupBy(i => i.Classification is HealthClassification.Excellent ? HealthClassification.Good : i.Classification)
+            .Where(g => g.Key != HealthClassification.NotApplicable)
+            .OrderBy(g => g.Key)
+            .Select(g => (g.Key, g.Count()));
+
+    private static string Percent(decimal fraction) => (fraction < 0m ? "−" : string.Empty) + Math.Abs(fraction * 100m).ToString("0.#", PtBr) + "%";
+
+    private static string ValueText(HealthIndicatorCode code, decimal? value) => value is not { } v
+        ? "—"
+        : code == HealthIndicatorCode.EmergencyFundCoverage ? $"{v.ToString("0.#", PtBr)} {(v < 2m ? "mês" : "meses")}" : Percent(v);
+
+    private static string ClassificationName(HealthClassification classification, int count) => classification switch
+    {
+        HealthClassification.Excellent => "Excelente",
+        HealthClassification.Good => count == 1 ? "Bom" : "bons",
+        HealthClassification.Attention => count == 1 ? "Atenção" : "em atenção",
+        HealthClassification.Critical => count == 1 ? "Crítico" : "críticos",
+        HealthClassification.NotApplicable => "Não se aplica",
+        _ => count == 1 ? "Faltam dados" : "sem dados suficientes",
+    };
+
+    private static string BadgeClass(HealthClassification classification) => classification switch
+    {
+        HealthClassification.Excellent or HealthClassification.Good => "status-badge--ok",
+        HealthClassification.Attention => "status-badge--pending",
+        HealthClassification.Critical => "status-badge--alert",
+        _ => "status-badge--muted",
+    };
+
+    private static string Tone(HealthClassification classification) => classification switch
+    {
+        HealthClassification.Excellent or HealthClassification.Good => "ok",
+        HealthClassification.Attention => "attention",
+        HealthClassification.Critical => "critical",
+        _ => "muted",
+    };
+
+    private static string BandsText(HealthIndicatorCode code) => code switch
+    {
+        HealthIndicatorCode.SavingsRate => "Referência: 20% ou mais, excelente; de 10% a 20%, bom; de 0 a 10%, atenção; negativo, crítico.",
+        HealthIndicatorCode.CashFlowMargin => "Referência: 10% ou mais, bom; de 0 a 10%, atenção; negativo, crítico.",
+        HealthIndicatorCode.DebtToIncome => "Referência: até 35%, bom; de 35% a 100%, atenção; acima de 100%, crítico.",
+        HealthIndicatorCode.DebtServiceRatio => "Referência: até 15%, bom; de 15% a 30%, atenção; acima de 30%, crítico.",
+        HealthIndicatorCode.EssentialExpenseRatio => "Referência: até 50%, bom; de 50% a 70%, atenção; acima de 70%, crítico.",
+        HealthIndicatorCode.CreditCardUtilization => "Referência: até 30%, bom; de 30% a 70%, atenção; acima de 70%, crítico.",
+        HealthIndicatorCode.BudgetAdherence => "Referência: 95% ou mais, bom; de 85% a 95%, atenção; abaixo de 85%, crítico.",
+        _ => "Referência: 6 meses ou mais, excelente; de 3 a 6, bom; de 1 a 3, atenção; menos de 1, crítico.",
+    };
+
+    private static string InputLabel(string key) => key switch
+    {
+        "averageIncome" => "Renda média mensal",
+        "averageExpenses" => "Despesa média mensal",
+        "averageEssentials" => "Despesas essenciais médias",
+        "months" => "Meses considerados",
+        "inflows" => "Entradas previstas no mês",
+        "outflows" => "Saídas previstas no mês",
+        "debtBalance" => "Total devido",
+        "debtBalanceExcludingRealEstate" => "Total devido sem financiamento imobiliário",
+        "annualIncome" => "Renda de 12 meses",
+        "debtService" => "Parcelas no mês",
+        "reserve" => "Reserva informada",
+        "essentialMonthly" => "Despesa essencial mensal",
+        "limitTotal" => "Limite total",
+        "limitUsed" => "Limite usado",
+        "planned" => "Planejado",
+        "overspent" => "Acima do planejado",
+        _ => key,
+    };
+
+    private static string InputValue(string key, decimal amount) =>
+        key == "months" ? amount.ToString("0", PtBr) : amount.ToString("C2", PtBr);
+
+    private static string LinkLabel(string link) => link switch
+    {
+        "orcamento" => "o orçamento",
+        "fluxo-de-caixa" => "o fluxo de caixa",
+        "dividas" => "as dívidas",
+        "dividas/planejar" => "o planejador de dívidas",
+        "categorias" => "as categorias",
+        "diagnostico" => "o diagnóstico",
+        "cartoes" => "os cartões",
+        _ => link,
+    };
+
+    private sealed record HistoryPoint(string Label, double Value);
+}

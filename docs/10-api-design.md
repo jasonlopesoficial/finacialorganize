@@ -269,6 +269,7 @@ Legenda de papel mínimo: **O** Owner · **A** Admin · **M** Member · **V** Vi
 | GET | `/workspaces/{wid}/dashboard` | V | Payload agregado do dashboard (saldo consolidado, receitas/despesas do mês, resultado previsto, próximas contas, faturas, orçamento resumido, diagnóstico, metas, insights). Variante "recuperação" quando aplicável. |
 | GET | `/workspaces/{wid}/cash-flow/forecast` | V | `?horizon=30d\|60d\|90d\|6m\|12m&includeGoalContributions=true` → série (dia/mês), `futureCashDeficit`, decomposição e eventos (BR-CF-*). |
 | GET | `/workspaces/{wid}/cash-flow` · `/workspaces/{wid}/cash-flow/outlook` | V | **Implementado (2026-10):** `?days=30\|60\|90&explainOn=` (série diária, déficit, explicação) e `/outlook?months=6\|12` (mês a mês com premissa de gastos variáveis). `includeGoalContributions` entra com metas (T-202). |
+| GET | `/workspaces/{wid}/financial-health` | V | **Implementado (2026-10, T-201):** 8 indicadores (valor, classificação, explicação, números usados, ações) e `history` dos fechamentos mensais. |
 | POST | `/workspaces/{wid}/simulations/purchase` | V | "Posso comprar?" `{ description, amount, paymentMode: "cash"\|"installments"\|"card", installments?, creditCardId?, accountId?, date }` → cenários com impacto em orçamento, fluxo, comprometimento de renda, metas e plano de dívidas. Sem persistência. |
 | GET | `/workspaces/{wid}/payables` | V | Contas a pagar/receber `?from&to&status` (inclui faturas). |
 

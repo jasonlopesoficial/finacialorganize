@@ -476,7 +476,8 @@ public sealed class DiagnosisHandlers(IAppDbContext db, DiagnosisService diagnos
 
     public async Task<Result<DiagnosisView>> Handle(GetDiagnosisQuery query, CancellationToken cancellationToken)
     {
-        var snapshots = db.Set<FinancialSnapshot>().AsNoTracking();
+        // Diagnósticos; os fechamentos mensais da saúde financeira têm outro formato.
+        var snapshots = db.Set<FinancialSnapshot>().AsNoTracking().Where(s => s.Kind != SnapshotKind.Monthly);
         var metrics = query.SnapshotId is { } id
             ? await snapshots.Where(s => s.Id == id).Select(s => s.Metrics).FirstOrDefaultAsync(cancellationToken)
             : await snapshots.OrderByDescending(s => s.CreatedAt).Select(s => s.Metrics).FirstOrDefaultAsync(cancellationToken);
@@ -487,6 +488,7 @@ public sealed class DiagnosisHandlers(IAppDbContext db, DiagnosisService diagnos
     {
         // Um a mais que o limite: o último exibido ainda tem com quem comparar.
         var rows = await db.Set<FinancialSnapshot>().AsNoTracking()
+            .Where(s => s.Kind != SnapshotKind.Monthly)
             .OrderByDescending(s => s.CreatedAt)
             .Take(HistoryLimit + 1)
             .Select(s => new { s.Id, s.CreatedAt, s.SnapshotDate, s.Kind, s.DebtTotal, s.Metrics })

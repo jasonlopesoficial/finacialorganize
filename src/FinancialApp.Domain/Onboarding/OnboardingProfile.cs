@@ -183,6 +183,9 @@ public enum SnapshotKind
 {
     Onboarding,
     Manual,
+
+    /// <summary>Fechamento mensal da saúde financeira (T-201): <c>Metrics</c> guarda os 8 indicadores, não um diagnóstico.</summary>
+    Monthly,
 }
 
 /// <summary>

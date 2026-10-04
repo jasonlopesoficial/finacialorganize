@@ -8,6 +8,12 @@ public enum HealthIndicatorCode
     DebtServiceRatio,
     CreditCardUtilization,
     EmergencyFundCoverage,
+
+    // Registrados (T-201): sempre acrescentar ao fim, os snapshots guardam o nome.
+    SavingsRate,
+    DebtToIncome,
+    EssentialExpenseRatio,
+    BudgetAdherence,
 }
 
 public enum HealthClassification
@@ -79,7 +85,8 @@ public sealed record HealthIndicator(
     decimal? Value,
     HealthClassification Classification,
     string Explanation,
-    IReadOnlyDictionary<string, decimal> Inputs);
+    IReadOnlyDictionary<string, decimal> Inputs,
+    IReadOnlyList<string>? Actions = null);
 
 public sealed record DiagnosticPriority(RecoveryStep Step, string Title, string Reason);
 

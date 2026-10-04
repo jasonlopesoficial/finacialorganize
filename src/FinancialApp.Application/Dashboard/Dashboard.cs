@@ -238,6 +238,7 @@ public sealed class DashboardQueryHandler(
     private async Task<DiagnosisSummary?> DiagnosisAsync(CancellationToken cancellationToken)
     {
         var metrics = await db.Set<FinancialApp.Domain.Onboarding.FinancialSnapshot>().AsNoTracking()
+            .Where(s => s.Kind != FinancialApp.Domain.Onboarding.SnapshotKind.Monthly)
             .OrderByDescending(s => s.SnapshotDate).ThenByDescending(s => s.CreatedAt).Select(s => s.Metrics).FirstOrDefaultAsync(cancellationToken);
         if (metrics is null)
         {
@@ -276,7 +277,7 @@ public sealed class DashboardQueryHandler(
         var hasExpense = await db.Set<Transaction>().AnyAsync(t => t.Type == TransactionType.Expense && t.Source != TransactionSource.System, cancellationToken);
         var hasDebts = await db.Set<FinancialApp.Domain.Debts.Debt>().AnyAsync(cancellationToken);
         var profileDone = await db.Set<FinancialApp.Domain.Onboarding.OnboardingProfile>().AnyAsync(p => p.CompletedAt != null, cancellationToken);
-        var hasDiagnosis = await db.Set<FinancialApp.Domain.Onboarding.FinancialSnapshot>().AnyAsync(cancellationToken);
+        var hasDiagnosis = await db.Set<FinancialApp.Domain.Onboarding.FinancialSnapshot>().AnyAsync(s => s.Kind != FinancialApp.Domain.Onboarding.SnapshotKind.Monthly, cancellationToken);
 
         ChecklistItemState Of(ChecklistItem item, bool done) =>
             done ? ChecklistItemState.Done : state.IsSkipped(item) ? ChecklistItemState.Skipped : ChecklistItemState.Pending;

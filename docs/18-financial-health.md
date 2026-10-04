@@ -49,7 +49,8 @@ public enum HealthClassification { Excellent, Good, Attention, Critical, Insuffi
 
 - Renda = 0 → indicadores com divisão pela renda ficam `InsufficientData` (nunca "infinito").
 - Limite total = 0 → `CreditCardUtilization` não se aplica (sem cartão).
-- **Histórico:** o snapshot mensal (`financial_snapshots`) guarda os 8 valores, permitindo gráfico de evolução por indicador.
+- **Histórico:** o snapshot mensal (`financial_snapshots`, tipo `Monthly`) guarda os 8 valores, permitindo gráfico de evolução por indicador.
+- **Implementação (T-201, 2026-10-04):** `FinancialHealthEngine` 1.0; meses considerados são os fechados com algum lançamento (o mês anterior ao cadastro não puxa a média para baixo); "Sobra prevista no mês" = lançamentos do mês por competência + recorrências e parcelas de dívidas ainda não lançadas; a reserva usa o valor informado no diagnóstico até existirem contas/metas de reserva (T-203). Job diário grava um fechamento por mês, com data no último dia do mês fechado.
 
 Ações possíveis (catálogo inicial): `SavingsRate` crítico → revisar categorias não essenciais e assinaturas; `DebtServiceRatio` crítico → abrir Planejador de Dívidas / avaliar renegociação; `CreditCardUtilization` alto → reduzir compras parceladas novas; `EmergencyFundCoverage` baixo → criar meta de reserva; `BudgetAdherence` baixo → ajustar orçamento à realidade (sugestão por mediana).
 
