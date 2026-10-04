@@ -119,10 +119,10 @@ else
             }
             else
             {
-                <ul class="bud-list">
+                <ul class="bud-list bud-list--tiles">
                     @foreach (var item in _view.Items)
                     {
-                        <li @key="item.ItemId" class="bud @(item.ParentItemId is null ? null : "bud--sub")">
+                        <li @key="item.ItemId" class="bud bud--@ToneOf(item.State) @(item.ParentItemId is null ? null : "bud--sub")">
                             <span class="txn__icon" style="--txn-color: @item.Color" aria-hidden="true">@(string.IsNullOrEmpty(item.CategoryName) ? "?" : item.CategoryName[..1].ToUpperInvariant())</span>
                             <div class="bud__main">
                                 <div class="bud__head">

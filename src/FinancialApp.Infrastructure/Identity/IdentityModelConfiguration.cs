@@ -13,6 +13,7 @@ internal static class IdentityModelConfiguration
         {
             user.ToTable("users", Schemas.Identity);
             user.Property(u => u.FullName).HasMaxLength(ApplicationUser.FullNameMaxLength);
+            user.Property(u => u.ThemePreference).HasMaxLength(ApplicationUser.ThemePreferenceMaxLength);
         });
         builder.Entity<IdentityRole<Guid>>().ToTable("roles", Schemas.Identity);
         builder.Entity<IdentityUserRole<Guid>>().ToTable("user_roles", Schemas.Identity);

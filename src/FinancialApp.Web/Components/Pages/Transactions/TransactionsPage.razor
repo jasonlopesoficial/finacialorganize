@@ -118,7 +118,10 @@ else
     }
     else
     {
-        <section class="card txn-list" aria-label="Lista de lançamentos">
+        <section class="card txn-list txn-list--dense" aria-label="Lista de lançamentos">
+            <div class="txn-head" aria-hidden="true">
+                <span></span><span>Descrição</span><span>Categoria</span><span>Conta</span><span class="txn-head__num">Valor</span><span></span>
+            </div>
             @foreach (var day in _page.Items.GroupBy(i => i.Date))
             {
                 <div class="txn-day" @key="day.Key">
@@ -169,6 +172,8 @@ else
                                         }
                                     </span>
                                 </span>
+                                <span class="txn__col txn__col--cat">@CategoryText(item)</span>
+                                <span class="txn__col txn__col--acct">@(item.CreditCardName is { } colCard && item.Type != TransactionType.CardPayment ? $"Cartão {colCard}" : item.AccountName)</span>
                                 <span class="txn__value">
                                     <strong><MoneyText Value="item.SignedAmount" ShowTone="@(item.Type != TransactionType.Transfer)" ShowPlusSign="@(item.SignedAmount > 0)" /></strong>
                                     <span class="status-badge status-badge--@StatusClass(item)">@StatusText(item)</span>

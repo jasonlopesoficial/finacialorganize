@@ -12,6 +12,7 @@
 @inject ICommandHandler<SkipChecklistItemCommand, Result> SkipItem
 @inject ICommandHandler<DismissChecklistCommand, Result> DismissChecklist
 @inject TimeProvider Clock
+@inject IQueryHandler<FinancialApp.Application.Debts.GetDebtsQuery, Result<FinancialApp.Application.Debts.DebtsOverview>> GetDebts
 
 <PageTitle>Início · FinancialApp</PageTitle>
 
@@ -89,6 +90,29 @@ else
             <button class="btn-link" @onclick="DismissAsync">Ocultar checklist</button>
         </section>
     }
+
+    <nav class="kpi-strip" aria-label="Indicadores">
+        <a class="kpi-tab kpi-tab--selected" href="contas">
+            <span class="kpi-tab__label">Saldo</span>
+            <span class="kpi-tab__value"><Icon Name="wallet" Size="16" /><MoneyText Value="_view.AvailableBalance" /></span>
+        </a>
+        <a class="kpi-tab" href="lancamentos">
+            <span class="kpi-tab__label">Receitas</span>
+            <span class="kpi-tab__value"><Icon Name="income" Size="16" /><MoneyText Value="_view.MonthIncome" /></span>
+        </a>
+        <a class="kpi-tab" href="lancamentos">
+            <span class="kpi-tab__label">Despesas</span>
+            <span class="kpi-tab__value"><Icon Name="expense" Size="16" /><MoneyText Value="_view.MonthExpense" /></span>
+        </a>
+        <a class="kpi-tab" href="fluxo-de-caixa">
+            <span class="kpi-tab__label">Resultado do mês</span>
+            <span class="kpi-tab__value"><Icon Name="spark" Size="16" /><MoneyText Value="_view.MonthIncome - _view.MonthExpense" ShowTone="true" ShowPlusSign="true" /></span>
+        </a>
+        <a class="kpi-tab" href="dividas">
+            <span class="kpi-tab__label">Dívidas</span>
+            <span class="kpi-tab__value"><Icon Name="debt" Size="16" />@if (_debts is { } debtTotals) { <MoneyText Value="debtTotals.TotalBalance" /> } else { <span>—</span> }</span>
+        </a>
+    </nav>
 
     <div class="home-grid">
         <section class="home-hero" aria-labelledby="balance-title">
@@ -195,32 +219,6 @@ else
             }
         </section>
 
-        <section class="home-kpis" aria-label="Resumo do mês">
-            <div class="kpi">
-                <span class="kpi__icon kpi__icon--positive"><Icon Name="income" Size="20" /></span>
-                <span class="kpi__label">Receitas do mês</span>
-                <strong class="kpi__value"><MoneyText Value="_view.MonthIncome" /></strong>
-            </div>
-            <div class="kpi">
-                <span class="kpi__icon kpi__icon--negative"><Icon Name="expense" Size="20" /></span>
-                <span class="kpi__label">Despesas do mês</span>
-                <strong class="kpi__value"><MoneyText Value="_view.MonthExpense" /></strong>
-            </div>
-            <div class="kpi">
-                <span class="kpi__icon"><Icon Name="spark" Size="20" /></span>
-                <span class="kpi__label">Resultado</span>
-                <strong class="kpi__value"><MoneyText Value="_view.MonthIncome - _view.MonthExpense" ShowTone="true" ShowPlusSign="true" /></strong>
-            </div>
-            @if (_view.Forecast is { } kpiForecast)
-            {
-                <div class="kpi">
-                    <span class="kpi__icon kpi__icon--info"><Icon Name="calendar" Size="20" /></span>
-                    <span class="kpi__label">Previsto no mês</span>
-                    <strong class="kpi__value"><MoneyText Value="kpiForecast.ExpectedIncome - kpiForecast.ExpectedExpense" ShowTone="true" ShowPlusSign="true" /></strong>
-                </div>
-            }
-            <p class="kpi-note">Por competência, pagas e pendentes. <a href="lancamentos">ver lançamentos</a></p>
-        </section>
 
         @if (_view.Forecast?.NextDeficitDate is { } deficitDate)
         {
@@ -238,6 +236,33 @@ else
                     <p>Veja o que provoca o aperto e quando ele passa.</p>
                 </div>
                 <a class="btn btn--small" href="fluxo-de-caixa">Ver fluxo de caixa</a>
+            </section>
+        }
+
+        @if (_debts is { Active.Count: > 0 } debts)
+        {
+            <section class="card home-debts" aria-labelledby="debts-title">
+                <div class="panel-head">
+                    <h2 id="debts-title">Detalhes das dívidas</h2>
+                    <a href="dividas" class="panel-head__link">ver todas</a>
+                </div>
+                <div class="debt-chips">
+                    @foreach (var debt in debts.Active.Take(4))
+                    {
+                        <a class="debt-chip @(debt.IsDelinquent ? "debt-chip--late" : null)" href="@($"dividas/{debt.Id}")">
+                            <span class="debt-chip__head">
+                                <span class="debt-chip__name">@debt.Creditor</span>
+                                <Icon Name="chevron-right" Size="16" />
+                            </span>
+                            <HeroAmount Value="debt.CurrentBalance" Class="debt-chip__amount" />
+                            <span class="debt-chip__meta">
+                                @(debt.MonthlyPayment > 0m ? $"{MoneyFormatter.Format(debt.MonthlyPayment)}/mês" : "sem parcela")
+                                @(debt.NextDueDate is { } due ? $" · vence {due:dd/MM}" : null)
+                            </span>
+                        </a>
+                    }
+                </div>
+                <p class="field-hint">Total devido <MoneyText Value="debts.TotalBalance" /> · parcelas <MoneyText Value="debts.TotalMonthlyPayments" /> por mês</p>
             </section>
         }
 
@@ -339,18 +364,17 @@ else
                         <span class="budget-total__pct">@Percent(used)</span>
                     }
                 </p>
-                <ul class="budget-bars">
+                <div class="budget-tiles">
                     @foreach (var item in _view.Budget.TopItems)
                     {
-                        <li>
-                            <span class="budget-bars__head">
-                                <span>@item.CategoryName</span>
-                                <span class="budget-bars__pct budget-bars__pct--@ToneOf(item.State)">@Percent(item.UsedPercent)@(item.State == BudgetItemState.Exceeded ? " · estourado" : null)</span>
-                            </span>
-                            <span class="budget-bars__track"><span class="budget-bars__fill budget-bars__fill--@ToneOf(item.State)" style="width: @(Bar(item.UsedPercent).ToString("0.#", CultureInfo.InvariantCulture))%"></span></span>
-                        </li>
+                        <a class="budget-tile budget-tile--@ToneOf(item.State)" href="orcamento">
+                            <span class="budget-tile__name">@item.CategoryName</span>
+                            <strong class="budget-tile__value"><MoneyText Value="item.Actual" /></strong>
+                            <span class="budget-tile__meta">de <MoneyText Value="item.Planned" /></span>
+                            <span class="budget-tile__pct">@Percent(item.UsedPercent)@(item.State == BudgetItemState.Exceeded ? " · estourado" : null)</span>
+                        </a>
                     }
-                </ul>
+                </div>
             }
         </section>
 
@@ -380,6 +404,7 @@ else
     private static readonly CultureInfo PtBr = CultureInfo.GetCultureInfo("pt-BR");
 
     private DashboardView? _view;
+    private FinancialApp.Application.Debts.DebtsOverview? _debts;
 
     private string Greeting
     {
@@ -399,6 +424,8 @@ else
     {
         var result = await GetDashboard.Handle(new GetDashboardQuery(), CancellationToken.None);
         _view = result.IsSuccess ? result.Value : null;
+        var debts = await GetDebts.Handle(new FinancialApp.Application.Debts.GetDebtsQuery(), CancellationToken.None);
+        _debts = debts.IsSuccess ? debts.Value : null;
     }
 
     private async Task SkipAsync(ChecklistItem item)

@@ -1,3 +1,4 @@
+using FinancialApp.Web.Theming;
 using System.Globalization;
 using FinancialApp.Application;
 using FinancialApp.Infrastructure;
@@ -95,6 +96,7 @@ app.UseHttpsRedirection();
 
 app.UseAuthentication();
 app.UseAuthorization();
+app.UseThemePreference();
 app.UseMiddleware<TenantResolutionMiddleware>();
 app.UseRateLimiter();
 app.UseAntiforgery();
@@ -120,6 +122,7 @@ app.MapGet("/privacy/exports/{exportId:guid}", async (Guid exportId, string? tok
 
 app.MapApi().MapTenancyEndpoints().MapAccountsEndpoints().MapCategoriesEndpoints().MapTransactionsEndpoints().MapCardsEndpoints().MapRecurringEndpoints().MapBudgetsEndpoints().MapDashboardEndpoints().MapCashFlowEndpoints().MapDebtsEndpoints().MapOnboardingEndpoints().MapImportsEndpoints();
 app.MapPaymentWebhooks();
+app.MapThemePreference();
 app.MapJobs();
 app.MapStaticAssets();
 app.MapAccountEndpoints();

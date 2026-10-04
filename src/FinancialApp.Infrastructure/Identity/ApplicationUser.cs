@@ -23,6 +23,11 @@ public sealed class ApplicationUser : IdentityUser<Guid>
     /// <summary>Pedido de exclusão (FIN-093): acesso bloqueado na hora; dados eliminados após a carência.</summary>
     public DateTimeOffset? DeletionRequestedAt { get; set; }
 
+    public const int ThemePreferenceMaxLength = 10;
+
+    /// <summary>Tema escolhido ("dark" ou "light"); nulo usa o padrão (escuro). Vale em todos os aparelhos da pessoa.</summary>
+    public string? ThemePreference { get; set; }
+
     /// <summary>Quando os dados pessoais foram anonimizados e os financeiros eliminados.</summary>
     public DateTimeOffset? PurgedAt { get; set; }
 }

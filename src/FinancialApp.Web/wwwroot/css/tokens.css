@@ -29,6 +29,9 @@
   --color-hero-2: #0e6b5c;
   --color-hero-text: #ffffff;
   --color-hero-muted: #a9d6c8;
+  --hero-glow: rgb(61 214 166 / 32%);
+  --chart-grid: #eef3f1;
+  --chart-track: #e6ecea;
 
   /* Superfícies e texto */
   --color-surface: #ffffff;
@@ -102,44 +105,57 @@
 }
 
 /*
- * Tema claro é o padrão (decisão do produto, 2026-10-03): não segue o modo escuro do sistema operacional.
- * A paleta escura fica pronta para um seletor de tema futuro: basta pôr data-theme="dark" no <html>.
+ * Tema escuro "sálvia" (padrão desde 2026-10-04): grafite com verde-sálvia acinzentado e um verde vivo só nos
+ * pontos ativos. O tema claro acima continua disponível pela preferência da pessoa (html[data-theme="light"]).
+ * O servidor sempre define data-theme; a preferência do sistema operacional nunca é usada.
  */
 :root[data-theme="dark"] {
   color-scheme: dark;
-  --color-primary: #45c9a0;
-  --color-primary-hover: #63d6b2;
-  --color-primary-soft: rgb(69 201 160 / 14%);
-  --color-primary-contrast: #062019;
-  --color-accent: #45c9a0;
-  --color-accent-strong: #63d6b2;
-  --color-hero: #0f3a32;
-  --color-hero-2: #145e50;
-  --color-hero-muted: #9fcfc0;
-  --color-surface: #131f1c;
-  --color-surface-muted: #182723;
-  --color-background: #0b1513;
-  --color-border: #22312d;
-  --color-border-strong: #33463f;
-  --color-text: #e6efec;
-  --color-text-muted: #9aaca7;
-  --color-nav: #0f1a18;
-  --color-nav-text: #b9cdc7;
-  --color-nav-muted: #7f9a93;
-  --color-nav-active: #63d6b2;
-  --color-nav-active-bg: rgb(69 201 160 / 13%);
-  --color-nav-hover: rgb(255 255 255 / 5%);
-  --color-nav-border: #1c2a27;
-  --color-positive: #5fcf93;
-  --color-positive-soft: rgb(95 207 147 / 14%);
-  --color-negative: #f08a75;
-  --color-negative-soft: rgb(240 138 117 / 14%);
-  --color-warning: #e7b450;
-  --color-warning-soft: rgb(231 180 80 / 14%);
-  --color-info: #82acec;
-  --color-info-soft: rgb(130 172 236 / 14%);
-  --color-focus: #82acec;
-  --shadow-1: 0 1px 2px rgb(0 0 0 / 40%);
+
+  --color-primary: #8cc2a8;
+  --color-primary-hover: #a6d4bd;
+  --color-primary-soft: rgb(140 194 168 / 14%);
+  --color-primary-contrast: #10201a;
+  --color-accent: #7fd18b;
+  --color-accent-strong: #9be0a5;
+
+  --color-hero: #26322e;
+  --color-hero-2: #34463f;
+  --color-hero-text: #f1f5f3;
+  --color-hero-muted: #b3c6bd;
+  --hero-glow: rgb(140 194 168 / 22%);
+
+  --color-surface: #212628;
+  --color-surface-muted: #2a3033;
+  --color-background: #181c1e;
+  --color-border: #2f3639;
+  --color-border-strong: #3f484b;
+  --color-text: #e8edea;
+  --color-text-muted: #98a5a0;
+
+  --color-nav: #131719;
+  --color-nav-text: #a3b0ab;
+  --color-nav-muted: #6c7a75;
+  --color-nav-active: #9fd8b5;
+  --color-nav-active-bg: rgb(140 194 168 / 12%);
+  --color-nav-hover: rgb(255 255 255 / 4%);
+  --color-nav-border: #1e2325;
+
+  --color-positive: #7fd18b;
+  --color-positive-soft: rgb(127 209 139 / 13%);
+  --color-negative: #ef8f7f;
+  --color-negative-soft: rgb(239 143 127 / 13%);
+  --color-warning: #e6c06a;
+  --color-warning-soft: rgb(230 192 106 / 13%);
+  --color-info: #8fb6e8;
+  --color-info-soft: rgb(143 182 232 / 13%);
+  --color-focus: #9fd8b5;
+
+  --chart-grid: rgb(255 255 255 / 7%);
+  --chart-track: rgb(255 255 255 / 9%);
+
+  --shadow-1: 0 1px 2px rgb(0 0 0 / 35%), 0 4px 14px rgb(0 0 0 / 18%);
   --shadow-2: 0 18px 48px rgb(0 0 0 / 50%);
-  --shadow-hero: 0 18px 40px rgb(0 0 0 / 45%);
+  --shadow-hero: 0 16px 36px rgb(0 0 0 / 40%);
+  --shadow-focus: 0 0 0 3px rgb(159 216 181 / 28%);
 }

@@ -1,12 +1,20 @@
 <!DOCTYPE html>
-<html lang="pt-BR">
+<html lang="pt-BR" data-theme="@Theme">
 
 <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <base href="/" />
     <ResourcePreloader />
-    <link rel="stylesheet" href="@Assets["_content/Syncfusion.Blazor.Themes/fluent2.css"]" />
+    @* Tema do Syncfusion acompanha o do app (trocar de tema recarrega a página). *@
+    @if (Theme == FinancialApp.Web.Theming.ThemePreferences.Light)
+    {
+        <link rel="stylesheet" href="@Assets["_content/Syncfusion.Blazor.Themes/fluent2.css"]" />
+    }
+    else
+    {
+        <link rel="stylesheet" href="@Assets["_content/Syncfusion.Blazor.Themes/fluent2-dark.css"]" />
+    }
     <link rel="stylesheet" href="@Assets["css/tokens.css"]" />
     <link rel="stylesheet" href="@Assets["app.css"]" />
     <link rel="stylesheet" href="@Assets["css/theme.css"]" />
@@ -34,6 +42,8 @@
 @code {
     [CascadingParameter]
     private HttpContext? HttpContext { get; set; }
+
+    private string Theme => FinancialApp.Web.Theming.ThemePreferences.Resolve(HttpContext);
 
     // Páginas com [ExcludeFromInteractiveRouting] (conta/Identity) rodam em Static SSR: precisam do HttpContext
     // para cookies de autenticação. As demais são Interactive Server.

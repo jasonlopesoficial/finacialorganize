@@ -9,8 +9,8 @@
   gap: var(--space-2);
   padding: var(--space-1) var(--space-3);
   border-radius: var(--radius-pill);
-  background: #1b1f2a;
-  color: #e7eaf2;
+  background: var(--color-info-soft);
+  color: var(--color-info);
   font-size: var(--font-size-xs);
   font-weight: var(--font-weight-bold);
 }
@@ -89,7 +89,7 @@
   grid-row: span 1;
   justify-content: start;
   background:
-    radial-gradient(120% 120% at 100% 0%, rgb(61 214 166 / 30%), transparent 60%),
+    radial-gradient(120% 120% at 100% 0%, var(--hero-glow), transparent 60%),
     linear-gradient(140deg, var(--color-hero-2), var(--color-hero) 75%);
   color: var(--color-hero-text);
   box-shadow: var(--shadow-hero);
@@ -267,11 +267,11 @@
   cursor: pointer;
 }
 
-/* Menu escuro da administração: bloco do usuário no mesmo tom. */
-.admin-sidebar .sidebar__user {
+/* Menu escuro da administração (tema claro): bloco do usuário no mesmo tom. */
+:root:not([data-theme="dark"]) .admin-sidebar .sidebar__user {
   background: rgb(255 255 255 / 6%);
 }
 
-.admin-sidebar .sidebar__account {
+:root:not([data-theme="dark"]) .admin-sidebar .sidebar__account {
   color: #c4c9d6;
 }

@@ -301,7 +301,7 @@ input[type="radio"] {
 
 .card.totals > div:first-child {
   background:
-    radial-gradient(120% 120% at 100% 0%, rgb(61 214 166 / 30%), transparent 60%),
+    radial-gradient(120% 120% at 100% 0%, var(--hero-glow), transparent 60%),
     linear-gradient(140deg, var(--color-hero-2), var(--color-hero) 75%);
   color: var(--color-hero-text);
   box-shadow: var(--shadow-hero);
@@ -935,7 +935,7 @@ section.empty-state h2 {
 }
 
 /* Administração: menu escuro para nunca confundir com o app do cliente. */
-.sidebar.admin-sidebar {
+:root:not([data-theme="dark"]) .sidebar.admin-sidebar {
   --color-nav: #1b1f2a;
   --color-nav-text: #c4c9d6;
   --color-nav-muted: #8790a3;
@@ -945,7 +945,7 @@ section.empty-state h2 {
   --color-nav-border: #1b1f2a;
 }
 
-.sidebar.admin-sidebar .brand__name {
+:root:not([data-theme="dark"]) .sidebar.admin-sidebar .brand__name {
   color: #ffffff;
 }
 
@@ -1315,4 +1315,69 @@ section.empty-state h2 {
   .e-toast-container .e-toast.app-toast {
     width: auto !important;
   }
+}
+
+/* ---------- Gráficos Syncfusion nos dois temas (cores fixas dos componentes trocadas por tokens) ---------- */
+.e-chart path[id*="MajorGridLine"] {
+  stroke: var(--chart-grid) !important;
+}
+
+.e-chart path[id*="AxisLine"] {
+  stroke: var(--color-border) !important;
+}
+
+.e-circulargauge path[id*="_Range_"] {
+  fill: var(--chart-track) !important;
+}
+
+.strategy-chart .e-chart text {
+  fill: var(--color-text) !important;
+}
+
+/* ---------- Botão de tema ---------- */
+.theme-toggle {
+  margin: 0;
+}
+
+.theme-toggle__button {
+  display: inline-grid;
+  place-items: center;
+  min-width: 2.5rem;
+  height: 2.5rem;
+  padding: 0 var(--space-2);
+  border: 0;
+  border-radius: var(--radius-pill);
+  background: var(--color-surface);
+  box-shadow: var(--shadow-1);
+  color: var(--color-text-muted);
+  font: inherit;
+  font-size: var(--font-size-sm);
+  font-weight: var(--font-weight-strong);
+  cursor: pointer;
+}
+
+.theme-toggle__button:hover {
+  color: var(--color-text);
+}
+
+.theme-toggle__button > span {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+:root[data-theme="dark"] .theme-toggle__when-light,
+:root:not([data-theme="dark"]) .theme-toggle__when-dark {
+  display: none !important;
+}
+
+.theme-toggle__button--flat {
+  min-width: 0;
+  height: auto;
+  padding: 0;
+  background: none;
+  box-shadow: none;
+  color: var(--color-primary);
+  text-decoration: underline;
+  text-underline-offset: 0.18em;
 }

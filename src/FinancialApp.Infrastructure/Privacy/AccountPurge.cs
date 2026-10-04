@@ -158,6 +158,7 @@ public sealed partial class AccountPurgeJob(
         user.PhoneNumber = null;
         user.TwoFactorEnabled = false;
         user.LastWorkspaceId = null;
+        user.ThemePreference = null;
         user.SecurityStamp = Guid.NewGuid().ToString("N");
         user.PurgedAt = now;
         await db.SaveChangesAsync(ct);

@@ -595,7 +595,7 @@
   padding: var(--space-6);
   border-radius: calc(var(--radius-card) + 4px);
   background:
-    radial-gradient(120% 90% at 100% 0%, rgb(61 214 166 / 30%), transparent 55%),
+    radial-gradient(120% 90% at 100% 0%, var(--hero-glow), transparent 55%),
     linear-gradient(140deg, var(--color-hero-2), var(--color-hero) 70%);
   color: var(--color-hero-text);
   box-shadow: var(--shadow-hero);
@@ -1748,7 +1748,7 @@
   padding: var(--space-6);
   border-radius: calc(var(--radius-card) + 4px);
   background:
-    radial-gradient(120% 90% at 100% 0%, rgb(61 214 166 / 30%), transparent 55%),
+    radial-gradient(120% 90% at 100% 0%, var(--hero-glow), transparent 55%),
     linear-gradient(140deg, var(--color-hero-2), var(--color-hero) 70%);
   color: var(--color-hero-text);
   box-shadow: var(--shadow-hero);
@@ -2036,4 +2036,174 @@
 .spending .donut-center strong {
   font-size: 0.9375rem;
   letter-spacing: -0.02em;
+}
+
+/* ---------- Orçamento em blocos (tingidos pelo estado) ---------- */
+.bud-list--tiles {
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 15rem), 1fr));
+  gap: var(--space-3);
+}
+
+.bud-list--tiles .bud {
+  --tile: var(--color-primary);
+  position: relative;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: start;
+  margin: 0;
+  padding: var(--space-4);
+  border-radius: 16px;
+  background: color-mix(in srgb, var(--tile) 14%, var(--color-surface));
+}
+
+.bud-list--tiles .bud:hover {
+  background: color-mix(in srgb, var(--tile) 22%, var(--color-surface));
+}
+
+.bud-list--tiles .bud--warning {
+  --tile: var(--color-warning);
+}
+
+.bud-list--tiles .bud--negative {
+  --tile: var(--color-negative);
+}
+
+.bud-list--tiles .bud--sub {
+  padding-left: var(--space-4);
+}
+
+.bud-list--tiles .bud__head {
+  display: grid;
+  gap: 2px;
+}
+
+.bud-list--tiles .bud__numbers strong {
+  font-size: var(--font-size-lg);
+  font-weight: var(--font-weight-black);
+}
+
+.bud-list--tiles .bud__track {
+  background: color-mix(in srgb, var(--tile) 20%, transparent);
+}
+
+.bud-list--tiles .bud__foot {
+  display: grid;
+  gap: 2px;
+}
+
+.bud-list--tiles .txn__actions {
+  position: absolute;
+  top: var(--space-2);
+  right: var(--space-2);
+  opacity: 0.6;
+}
+
+.bud-list--tiles .bud:hover .txn__actions,
+.bud-list--tiles .txn__actions:focus-within {
+  opacity: 1;
+}
+
+/* ---------- Lançamentos em tabela densa (computador) ---------- */
+.txn-head,
+.txn__col {
+  display: none;
+}
+
+@media (min-width: 1100px) {
+  .txn-list--dense {
+    padding-top: 0;
+  }
+
+  .txn-list--dense .txn-head,
+  .txn-list--dense .txn {
+    display: grid;
+    grid-template-columns: 2rem minmax(0, 1fr) minmax(0, 13rem) minmax(0, 9rem) 14rem 7.5rem;
+    align-items: center;
+    gap: var(--space-3);
+  }
+
+  .txn-list--dense .txn-head {
+    position: sticky;
+    top: var(--topbar-height);
+    z-index: 2;
+    margin: 0 calc(-1 * var(--space-5));
+    padding: var(--space-3) var(--space-5);
+    border-bottom: 1px solid var(--color-border);
+    background: var(--color-surface);
+    border-radius: var(--radius-card) var(--radius-card) 0 0;
+    font-size: var(--font-size-xs);
+    font-weight: var(--font-weight-bold);
+    color: var(--color-text-muted);
+  }
+
+  .txn-head__num {
+    text-align: right;
+  }
+
+  .txn-list--dense .txn-day__head {
+    padding: var(--space-3) 0 var(--space-1);
+    font-size: var(--font-size-xs);
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+  }
+
+  .txn-list--dense .txn-day + .txn-day {
+    margin-top: 0;
+  }
+
+  .txn-list--dense .txn-day__items {
+    gap: 0;
+  }
+
+  .txn-list--dense .txn {
+    padding: var(--space-2) var(--space-2);
+    border-radius: 10px;
+    border-bottom: 1px solid var(--color-border);
+  }
+
+  .txn-list--dense .txn:last-child {
+    border-bottom-color: transparent;
+  }
+
+  .txn-list--dense .txn__icon {
+    width: 2rem;
+    height: 2rem;
+    font-size: var(--font-size-xs);
+  }
+
+  .txn-list--dense .txn__icon .icon {
+    width: 16px;
+    height: 16px;
+  }
+
+  .txn-list--dense .txn__meta {
+    display: none;
+  }
+
+  .txn-list--dense .txn__title {
+    font-size: var(--font-size-sm);
+  }
+
+  .txn-list--dense .txn__col {
+    display: block;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-size: var(--font-size-sm);
+    color: var(--color-text-muted);
+  }
+
+  .txn-list--dense .txn__value {
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    gap: var(--space-2);
+  }
+
+  .txn-list--dense .txn__value strong {
+    font-size: var(--font-size-sm);
+  }
+}
+
+.bud-list--tiles .bud__head {
+  padding-right: 4.5rem;
 }

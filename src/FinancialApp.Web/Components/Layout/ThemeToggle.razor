@@ -1,0 +1,26 @@
+@inject NavigationManager Navigation
+
+@*
+    Alterna entre o tema escuro (padrão) e o claro. O servidor inverte o tema vigente, grava na conta e no cookie e
+    recarrega a página (os componentes do Syncfusion também trocam de tema). Ícone e texto mudam só por CSS
+    (html[data-theme]), então funciona igual em páginas interativas e estáticas.
+*@
+<form method="post" action="preferencias/tema" class="theme-toggle" data-enhance="false">
+    <AntiforgeryToken />
+    <input type="hidden" name="theme" value="toggle" />
+    <input type="hidden" name="returnUrl" value="@ReturnUrl" />
+    <button type="submit" class="theme-toggle__button @Class" aria-label="Alternar tema claro ou escuro" title="Alternar tema">
+        <span class="theme-toggle__when-dark"><Icon Name="sun" Size="18" />@if (ShowLabel) { <span>Tema claro</span> }</span>
+        <span class="theme-toggle__when-light"><Icon Name="moon" Size="18" />@if (ShowLabel) { <span>Tema escuro</span> }</span>
+    </button>
+</form>
+
+@code {
+    [Parameter]
+    public bool ShowLabel { get; set; }
+
+    [Parameter]
+    public string? Class { get; set; }
+
+    private string ReturnUrl => "/" + Navigation.ToBaseRelativePath(Navigation.Uri);
+}
