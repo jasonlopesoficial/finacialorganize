@@ -1306,3 +1306,195 @@
     text-align: left;
   }
 }
+
+/* ---------- Ícones de ação: variante de perigo ---------- */
+.icon-button--danger:hover {
+  color: var(--color-negative) !important;
+}
+
+/* ---------- Recorrências ---------- */
+.rec-group + .rec-group {
+  margin-top: var(--space-4);
+}
+
+.rec--inactive {
+  opacity: 0.6;
+}
+
+.rec__next {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+  margin-top: var(--space-1);
+}
+
+.rec__next .chip {
+  font-size: 0.6875rem;
+  padding: 0 var(--space-2);
+}
+
+.rec .txn__actions {
+  gap: 0;
+}
+
+/* ---------- Fluxo de caixa ---------- */
+.cash-alert {
+  margin-bottom: var(--space-5);
+}
+
+.cash-alert > div {
+  font-size: var(--font-size-sm);
+}
+
+.cash-alert strong {
+  display: block;
+  margin-bottom: var(--space-1);
+}
+
+.cash-day__balance {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  font-size: var(--font-size-xs);
+  font-weight: var(--font-weight-strong);
+}
+
+.cash-day__balance .money {
+  font-size: var(--font-size-sm);
+  font-weight: var(--font-weight-black);
+}
+
+/* ---------- Categorias ---------- */
+.category-card {
+  padding-top: var(--space-4);
+}
+
+.category-tree__group {
+  padding: 0;
+  border-bottom: 0;
+}
+
+.category-tree__group + .category-tree__group {
+  border-top: 1px solid var(--color-border);
+}
+
+.category-tree__group summary,
+.category-tree__leaf {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-2);
+  margin: 0 calc(-1 * var(--space-2));
+  border-radius: 14px;
+  list-style: none;
+  cursor: pointer;
+}
+
+.category-tree__leaf {
+  cursor: default;
+  padding-left: calc(var(--space-2) + 1.5rem);
+}
+
+.category-tree__group summary:hover {
+  background: var(--color-surface-muted);
+}
+
+.category-tree__group summary::before {
+  content: "";
+  flex: none;
+  width: 1.25rem;
+  height: 1.25rem;
+  background: currentColor;
+  color: var(--color-text-muted);
+  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m9 6 6 6-6 6'/%3E%3C/svg%3E") center / contain no-repeat;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m9 6 6 6-6 6'/%3E%3C/svg%3E") center / contain no-repeat;
+  transition: transform 0.15s;
+}
+
+.category-tree__group details[open] > summary {
+  background: var(--color-surface-muted);
+}
+
+.category-row {
+  flex: 1;
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: center;
+  gap: var(--space-3);
+  padding: 0;
+  min-width: 0;
+}
+
+.category-row__icon {
+  width: 2.5rem;
+  height: 2.5rem;
+}
+
+.category-row--child .category-row__icon {
+  width: 2rem;
+  height: 2rem;
+  font-size: var(--font-size-xs);
+}
+
+.category-row__name {
+  flex: 1;
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+
+.category-row__title {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: var(--font-weight-bold);
+}
+
+.category-row--child .category-row__title {
+  font-weight: var(--font-weight-strong);
+}
+
+.category-row__meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  font-size: var(--font-size-xs);
+  color: var(--color-text-muted);
+}
+
+.category-row__meta:empty {
+  display: none;
+}
+
+.category-row .txn__actions {
+  gap: 0;
+}
+
+.category-tree__children {
+  display: grid;
+  gap: 2px;
+  margin: var(--space-1) 0 var(--space-3);
+  padding-left: calc(var(--space-8) + var(--space-2));
+}
+
+.category-tree__children > li {
+  padding: var(--space-1) var(--space-2);
+  margin: 0 calc(-1 * var(--space-2));
+  border-radius: 12px;
+}
+
+.category-tree__children > li:hover {
+  background: var(--color-surface-muted);
+}
+
+@media (max-width: 639px) {
+  .category-tree__children {
+    padding-left: var(--space-4);
+  }
+
+  .category-row .txn__actions .icon-button {
+    width: 2rem;
+    height: 2rem;
+  }
+}

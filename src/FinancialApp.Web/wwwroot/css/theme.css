@@ -1169,3 +1169,9 @@ section.empty-state h2 {
 .e-dlg-content .app-select__backdrop {
   display: none;
 }
+
+/* Gráficos do Syncfusion: textos SVG na fonte do app (o padrão cai em serifada). */
+.e-chart text {
+  font-family: var(--font-family) !important;
+  fill: var(--color-text-muted);
+}

@@ -67,71 +67,87 @@ else
         <p class="field-hint">Somente recorrências ativas. Valores estimados (ex.: energia) são confirmados ao pagar.</p>
     </section>
 
-    <section class="card table-scroll" aria-labelledby="recurring-title">
-        <div class="row-between">
-            <h2 id="recurring-title">Cadastradas</h2>
-            <div class="checkbox-field">
-                <input type="checkbox" id="show-ended" checked="@_showEnded" @onchange="ToggleEndedAsync" />
-                <label for="show-ended">Mostrar encerradas</label>
-            </div>
+    <div class="panel-head section-head">
+        <h2 id="recurring-title">Cadastradas</h2>
+        <div class="checkbox-field">
+            <input type="checkbox" id="show-ended" checked="@_showEnded" @onchange="ToggleEndedAsync" />
+            <label for="show-ended">Mostrar encerradas</label>
         </div>
-        <table class="data-table data-table--stack">
-            <thead>
-                <tr>
-                    <th scope="col">Descrição</th>
-                    <th scope="col">Quando</th>
-                    <th scope="col">Próximas</th>
-                    <th scope="col">Onde</th>
-                    <th scope="col" class="numeric">Valor</th>
-                    <th scope="col">Situação</th>
-                    @if (_overview.CanManage)
-                    {
-                        <th scope="col"><span class="visually-hidden">Ações</span></th>
-                    }
-                </tr>
-            </thead>
-            <tbody>
-                @foreach (var item in _overview.Items)
+    </div>
+
+    @foreach (var (type, title) in new[] { (TransactionType.Expense, "Despesas fixas"), (TransactionType.Income, "Receitas fixas") })
+    {
+        var items = _overview.Items.Where(i => i.Type == type).ToList();
+        if (items.Count == 0)
+        {
+            continue;
+        }
+
+        <section class="card txn-list rec-group" aria-label="@title">
+            <h3 class="txn-day__head"><span>@title</span><span>@items.Count</span></h3>
+            <ul class="txn-day__items">
+                @foreach (var item in items)
                 {
-                    <tr @key="item.Id" class="@(item.Status != RecurringStatus.Active ? "is-archived" : null)">
-                        <td data-label="Descrição">
-                            @item.Description
-                            @if (item.IsEstimatedAmount)
+                    <li @key="item.Id" class="txn rec @(item.Status != RecurringStatus.Active ? "rec--inactive" : null)">
+                        <span class="txn__icon" style="--txn-color: @(type == TransactionType.Income ? "#13804f" : "#c2410c")" aria-hidden="true">
+                            <Icon Name="repeat" Size="20" />
+                        </span>
+                        <span class="txn__main">
+                            <span class="txn__title">
+                                @item.Description
+                                @if (item.IsEstimatedAmount)
+                                {
+                                    <span class="tag">estimado</span>
+                                }
+                            </span>
+                            <span class="txn__meta">
+                                <span>@item.Schedule@(item.EndDate is { } end ? $" até {end:dd/MM/yyyy}" : item.MaxOccurrences is { } max ? $", {max} vezes" : null)</span>
+                                <span aria-hidden="true">·</span>
+                                <span>@item.SourceName</span>
+                                @if (item.CategoryName is not null)
+                                {
+                                    <span aria-hidden="true">·</span>
+                                    <span>@item.CategoryName</span>
+                                }
+                            </span>
+                            @if (item.NextOccurrences.Count > 0)
                             {
-                                <span class="tag">estimado</span>
+                                <span class="rec__next" aria-label="Próximas ocorrências">
+                                    @foreach (var date in item.NextOccurrences)
+                                    {
+                                        <span class="chip">@date.ToString("dd/MM")</span>
+                                    }
+                                </span>
                             }
-                        </td>
-                        <td data-label="Quando">@item.Schedule@(item.EndDate is { } end ? $" até {end:dd/MM/yyyy}" : item.MaxOccurrences is { } max ? $", {max} vezes" : null)</td>
-                        <td class="nowrap" data-label="Próximas">@(item.NextOccurrences.Count == 0 ? "—" : string.Join(", ", item.NextOccurrences.Select(d => d.ToString("dd/MM"))))</td>
-                        <td data-label="Onde">@item.SourceName</td>
-                        <td class="numeric" data-label="Valor"><MoneyText Value="item.Type == TransactionType.Income ? item.Amount : -item.Amount" ShowTone="true" ShowPlusSign="@(item.Type == TransactionType.Income)" /></td>
-                        <td data-label="Situação"><span class="status-badge status-badge--@(item.Status == RecurringStatus.Active ? "ok" : "muted")">@StatusText(item.Status)</span></td>
+                        </span>
+                        <span class="txn__value">
+                            <strong><MoneyText Value="item.Type == TransactionType.Income ? item.Amount : -item.Amount" ShowTone="true" ShowPlusSign="@(item.Type == TransactionType.Income)" /></strong>
+                            <span class="status-badge status-badge--@(item.Status == RecurringStatus.Active ? "ok" : "muted")">@StatusText(item.Status)</span>
+                        </span>
                         @if (_overview.CanManage)
                         {
-                            <td class="data-table__actions">
-                                <span class="row-actions">
-                                    @if (item.Status != RecurringStatus.Ended)
+                            <span class="txn__actions row-actions">
+                                @if (item.Status != RecurringStatus.Ended)
+                                {
+                                    <button class="icon-button" @onclick="() => OpenEdit(item)" aria-label="@($"Editar {item.Description}")" title="Editar"><Icon Name="edit" Size="18" /></button>
+                                    @if (item.Status == RecurringStatus.Active)
                                     {
-                                        <button class="btn btn--small" @onclick="() => OpenEdit(item)" aria-label="@($"Editar {item.Description}")">Editar</button>
-                                        @if (item.Status == RecurringStatus.Active)
-                                        {
-                                            <button class="btn btn--small" @onclick="() => PauseAsync(item)" aria-label="@($"Pausar {item.Description}")">Pausar</button>
-                                        }
-                                        else
-                                        {
-                                            <button class="btn btn--small" @onclick="() => ResumeAsync(item)" aria-label="@($"Retomar {item.Description}")">Retomar</button>
-                                        }
-                                        <button class="btn btn--small" @onclick="() => OpenEnd(item)" aria-label="@($"Encerrar {item.Description}")">Encerrar</button>
+                                        <button class="icon-button" @onclick="() => PauseAsync(item)" aria-label="@($"Pausar {item.Description}")" title="Pausar"><Icon Name="pause" Size="18" /></button>
                                     }
-                                    <button class="btn btn--small" @onclick="() => _deleting = item" aria-label="@($"Excluir {item.Description}")">Excluir</button>
-                                </span>
-                            </td>
+                                    else
+                                    {
+                                        <button class="icon-button" @onclick="() => ResumeAsync(item)" aria-label="@($"Retomar {item.Description}")" title="Retomar"><Icon Name="play" Size="18" /></button>
+                                    }
+                                    <button class="icon-button" @onclick="() => OpenEnd(item)" aria-label="@($"Encerrar {item.Description}")" title="Encerrar"><Icon Name="stop" Size="18" /></button>
+                                }
+                                <button class="icon-button icon-button--danger" @onclick="() => _deleting = item" aria-label="@($"Excluir {item.Description}")" title="Excluir"><Icon Name="trash" Size="18" /></button>
+                            </span>
                         }
-                    </tr>
+                    </li>
                 }
-            </tbody>
-        </table>
-    </section>
+            </ul>
+        </section>
+    }
 }
 
 <SfDialog Width="min(560px, 94vw)" IsModal="true" ShowCloseIcon="true" CloseOnEscape="true" @bind-Visible="_formOpen">

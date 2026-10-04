@@ -37,7 +37,9 @@ else
 
     @if (_view.FirstDeficit is { } deficit)
     {
-        <div class="status-message status-message--error" role="alert">
+        <div class="alert-card cash-alert" role="alert">
+            <span class="alert-card__icon" aria-hidden="true"><Icon Name="shield" Size="22" /></span>
+            <div>
             @if (deficit.StartDate == _view.AsOf && deficit.TriggerAmount == 0m)
             {
                 <strong>Seu saldo disponível já está negativo hoje (<MoneyText Value="deficit.BalanceAtStart" />).</strong>
@@ -52,6 +54,7 @@ else
                 @(" ")<span>Volta a ficar positivo em @recovery.ToString("dd/MM", PtBr).</span>
             }
             @(" ")<span>O menor saldo previsto é <MoneyText Value="deficit.LowestBalance" /> em @deficit.LowestBalanceDate.ToString("dd/MM", PtBr).</span>
+            </div>
         </div>
     }
 
@@ -78,19 +81,27 @@ else
         <h2 id="chart-title">Saldo projetado dia a dia</h2>
         @if (_chartLicensed)
         {
-            <SfChart Height="320px" Width="100%">
-                <ChartPrimaryXAxis ValueType="Syncfusion.Blazor.Charts.ValueType.DateTime" LabelFormat="dd/MM" IntervalType="IntervalType.Days" />
+            <SfChart Height="320px" Width="100%" Background="transparent">
+                <ChartArea><ChartAreaBorder Width="0" /></ChartArea>
+                <ChartPrimaryXAxis ValueType="Syncfusion.Blazor.Charts.ValueType.DateTime" LabelFormat="dd/MM" IntervalType="IntervalType.Days">
+                    <ChartAxisMajorGridLines Width="0" />
+                    <ChartAxisLineStyle Width="1" Color="#e3eae7" />
+                    <ChartAxisMajorTickLines Width="0" />
+                </ChartPrimaryXAxis>
                 <ChartPrimaryYAxis LabelFormat="C0" Minimum="@_yMin" Maximum="@_yMax" Interval="@_yInterval">
+                    <ChartAxisMajorGridLines Width="1" Color="#eef3f1" DashArray="4,4" />
+                    <ChartAxisLineStyle Width="0" />
+                    <ChartAxisMajorTickLines Width="0" />
                     @if (_yMin < 0)
                     {
                         <ChartStriplines>
-                            <ChartStripline Start="@_yMin" End="0" Color="#dc2626" Opacity="0.08" />
+                            <ChartStripline Start="@_yMin" End="0" Color="#c03a26" Opacity="0.07" />
                         </ChartStriplines>
                     }
                 </ChartPrimaryYAxis>
                 <ChartTooltipSettings Enable="true" Header="" Format="${point.x}: <b>${point.y}</b>" />
                 <ChartSeriesCollection>
-                    <ChartSeries DataSource="@_points" XName="@nameof(ChartPoint.Date)" YName="@nameof(ChartPoint.Balance)" Type="ChartSeriesType.StepLine" Width="2" Fill="#1f6f5c" Name="Saldo" />
+                    <ChartSeries DataSource="@_points" XName="@nameof(ChartPoint.Date)" YName="@nameof(ChartPoint.Balance)" Type="ChartSeriesType.StepLine" Width="3" Fill="#0e6b5c" Name="Saldo" />
                 </ChartSeriesCollection>
             </SfChart>
             <p class="field-hint">@(_yMin < 0 ? "A faixa vermelha marca a área abaixo de zero. " : "")Passe o mouse sobre a linha para ver o saldo de cada dia.</p>
@@ -139,7 +150,7 @@ else
         <p class="field-hint">Projeção baseada nos lançamentos, recorrências e faturas cadastrados. Não é uma garantia: valores e datas podem mudar. Motor @_view.EngineVersion.</p>
     </section>
 
-    <section class="card cash-flow__section" aria-labelledby="events-title">
+    <section class="card cash-flow__section txn-list" aria-labelledby="events-title">
         <h2 id="events-title">Movimentos previstos</h2>
         @if (_view.Events.Count == 0)
         {
@@ -147,25 +158,28 @@ else
         }
         else
         {
-            <div class="table-scroll">
-                <table class="data-table data-table--stack">
-                    <thead>
-                        <tr><th scope="col">Data</th><th scope="col">Descrição</th><th scope="col">Origem</th><th scope="col" class="numeric">Valor</th><th scope="col" class="numeric">Saldo no dia</th></tr>
-                    </thead>
-                    <tbody>
-                        @foreach (var item in _view.Events)
+            @foreach (var day in _view.Events.GroupBy(e => e.Date))
+            {
+                <div class="txn-day">
+                    <h3 class="txn-day__head">
+                        <span>@DayLabel(day.Key)</span>
+                        <span class="cash-day__balance">Saldo no dia <MoneyText Value="_closing[day.Key]" ShowTone="true" /></span>
+                    </h3>
+                    <ul class="txn-day__items">
+                        @foreach (var item in day)
                         {
-                            <tr>
-                                <td class="nowrap" data-label="Data">@item.Date.ToString("dd/MM", PtBr)</td>
-                                <td data-label="Descrição">@item.Description</td>
-                                <td data-label="Origem"><span class="status-badge @CertaintyClass(item.Certainty)">@KindLabel(item.Kind)</span></td>
-                                <td class="numeric nowrap" data-label="Valor"><MoneyText Value="item.Signed" ShowTone="true" ShowPlusSign="true" /></td>
-                                <td class="numeric nowrap" data-label="Saldo no dia"><MoneyText Value="_closing[item.Date]" ShowTone="true" /></td>
-                            </tr>
+                            <li class="txn txn--compact">
+                                <span class="txn__icon" style="--txn-color: @(item.Signed >= 0m ? "#13804f" : "#c2410c")" aria-hidden="true"><Icon Name="@KindIcon(item.Kind)" Size="20" /></span>
+                                <span class="txn__main">
+                                    <span class="txn__title">@item.Description</span>
+                                    <span class="txn__meta"><span class="status-badge @CertaintyClass(item.Certainty)">@KindLabel(item.Kind)</span></span>
+                                </span>
+                                <span class="txn__value"><strong><MoneyText Value="item.Signed" ShowTone="true" ShowPlusSign="true" /></strong></span>
+                            </li>
                         }
-                    </tbody>
-                </table>
-            </div>
+                    </ul>
+                </div>
+            }
         }
     </section>
 }
@@ -247,6 +261,27 @@ else
         ExplanationOperator.Equals => "=",
         _ => string.Empty,
     };
+
+    private static string KindIcon(CashFlowEventKind kind) => kind switch
+    {
+        CashFlowEventKind.Salary or CashFlowEventKind.OtherIncome => "income",
+        CashFlowEventKind.RecurringBill => "repeat",
+        CashFlowEventKind.CardInvoice => "card",
+        CashFlowEventKind.LoanInstallment or CashFlowEventKind.DebtPayment => "debt",
+        CashFlowEventKind.GoalContribution => "target",
+        _ => "receipt",
+    };
+
+    private string DayLabel(DateOnly day)
+    {
+        if (day == _view!.AsOf)
+        {
+            return "Hoje";
+        }
+
+        var text = day.ToString("dddd, d 'de' MMMM", PtBr);
+        return char.ToUpper(text[0], PtBr) + text[1..];
+    }
 
     private static string KindLabel(CashFlowEventKind kind) => kind switch
     {

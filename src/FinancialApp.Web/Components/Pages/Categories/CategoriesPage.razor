@@ -53,7 +53,7 @@ else
     }
     else
     {
-        <section class="card" aria-labelledby="categories-title">
+        <section class="card category-card" aria-labelledby="categories-title">
             <div class="row-between">
                 <h2 id="categories-title">@(_kind == CategoryKind.Expense ? "Categorias de despesa" : "Categorias de receita")</h2>
                 <div class="checkbox-field">
@@ -74,7 +74,7 @@ else
                                 <ul class="category-tree__children">
                                     @foreach (var child in category.Children)
                                     {
-                                        <li>@CategoryRow(child, isChild: true)</li>
+                                        <li>@CategoryRow(child, isChild: true, category.ExpenseClass)</li>
                                     }
                                 </ul>
                             </details>
@@ -196,40 +196,43 @@ else
     // Valor textual explícito: o Blazor omite o valor de atributos booleanos, e aria-pressed precisa de "true"/"false".
     private string Pressed(CategoryKind kind) => _kind == kind ? "true" : "false";
 
-    private RenderFragment CategoryRow(CategoryNode category, bool isChild) => __builder =>
+    private RenderFragment CategoryRow(CategoryNode category, bool isChild, ExpenseClass? parentClass = null) => __builder =>
     {
-        <div class="category-row @(category.Archived ? "is-archived" : null)">
+        <div class="category-row @(category.Archived ? "is-archived" : null) @(isChild ? "category-row--child" : null)">
+            <span class="txn__icon category-row__icon" style="--txn-color: @category.Color" aria-hidden="true">@(string.IsNullOrEmpty(category.Name) ? "?" : category.Name[..1].ToUpperInvariant())</span>
             <span class="category-row__name">
-                <span class="account-dot" style="background-color: @category.Color" aria-hidden="true"></span>
-                @category.Name
-                @if (!isChild && category.Children.Count > 0)
-                {
-                    <span class="category-row__count">(@category.Children.Count)</span>
-                }
-                @if (category.ExpenseClass is { } expenseClass)
-                {
-                    <span class="tag">@ClassName(expenseClass)</span>
-                }
-                @if (category.Archived)
-                {
-                    <span class="tag">Arquivada</span>
-                }
+                <span class="category-row__title">@category.Name</span>
+                <span class="category-row__meta">
+                    @if (!isChild && category.Children.Count > 0)
+                    {
+                        <span>@category.Children.Count @(category.Children.Count == 1 ? "subcategoria" : "subcategorias")</span>
+                    }
+                    @* Na subcategoria, a classe só aparece quando difere da principal. *@
+                    @if (category.ExpenseClass is { } expenseClass && (!isChild || expenseClass != parentClass))
+                    {
+                        <span class="tag">@ClassName(expenseClass)</span>
+                    }
+                    @if (category.Archived)
+                    {
+                        <span class="tag">Arquivada</span>
+                    }
+                </span>
             </span>
             @if (_overview!.CanManage)
             {
-                <span class="row-actions">
+                <span class="txn__actions row-actions">
                     @if (!category.Archived)
                     {
                         @if (!isChild)
                         {
-                            <button class="btn btn--small" @onclick="() => OpenCreate(category)" aria-label="@($"Nova subcategoria em {category.Name}")">+ Subcategoria</button>
+                            <button class="icon-button" @onclick="() => OpenCreate(category)" @onclick:preventDefault="true" aria-label="@($"Nova subcategoria em {category.Name}")" title="Nova subcategoria"><Icon Name="plus" Size="18" /></button>
                         }
-                        <button class="btn btn--small" @onclick="() => OpenEdit(category)" aria-label="@($"Editar {category.Name}")">Editar</button>
-                        <button class="btn btn--small" @onclick="() => OpenArchive(category)" aria-label="@($"Arquivar {category.Name}")">Arquivar</button>
+                        <button class="icon-button" @onclick="() => OpenEdit(category)" @onclick:preventDefault="true" aria-label="@($"Editar {category.Name}")" title="Editar"><Icon Name="edit" Size="18" /></button>
+                        <button class="icon-button" @onclick="() => OpenArchive(category)" @onclick:preventDefault="true" aria-label="@($"Arquivar {category.Name}")" title="Arquivar"><Icon Name="archive" Size="18" /></button>
                     }
                     else
                     {
-                        <button class="btn btn--small" @onclick="() => UnarchiveAsync(category)" aria-label="@($"Reativar {category.Name}")">Reativar</button>
+                        <button class="icon-button" @onclick="() => UnarchiveAsync(category)" @onclick:preventDefault="true" aria-label="@($"Reativar {category.Name}")" title="Reativar"><Icon Name="restore" Size="18" /></button>
                     }
                 </span>
             }
