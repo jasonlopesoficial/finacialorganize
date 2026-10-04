@@ -1,0 +1,114 @@
+# Produção no VPS (ADR-016): Caddy (HTTPS automático) → app → PostgreSQL só na rede interna.
+# Uso no servidor (pasta /opt/financialapp):  ./scripts/deploy.sh <versão>
+# Variáveis em .env (permissão 600, fora do repositório): ver .env.production.example.
+
+name: financialapp
+
+services:
+  proxy:
+    image: caddy:2
+    container_name: financialapp-proxy
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    environment:
+      DOMAIN: ${DOMAIN:?Defina DOMAIN}
+      ACME_EMAIL: ${ACME_EMAIL:?Defina ACME_EMAIL}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+      - caddy-config:/config
+    depends_on:
+      app:
+        condition: service_started
+    networks:
+      - edge
+
+  app:
+    image: ${IMAGE_REPOSITORY:?Defina IMAGE_REPOSITORY}:${APP_VERSION:?Defina APP_VERSION}
+    container_name: financialapp-app
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      ASPNETCORE_ENVIRONMENT: Production
+      ASPNETCORE_HTTP_PORTS: "8080"
+      AllowedHosts: ${DOMAIN}
+      App__PublicBaseUrl: https://${DOMAIN}
+      ConnectionStrings__Default: "Host=postgres;Port=5432;Database=${POSTGRES_DB};Username=${POSTGRES_USER};Password=${POSTGRES_PASSWORD};GSS Encryption Mode=Disable"
+      Database__MigrateOnStartup: "false"
+      # Só o Caddy (rede edge) pode informar IP e protocolo originais.
+      Proxy__KnownNetworks: 10.88.0.0/24
+      DataProtection__CertificatePath: /run/secrets/dataprotection.pfx
+      DataProtection__CertificatePassword: ${DATAPROTECTION_CERT_PASSWORD:?Defina DATAPROTECTION_CERT_PASSWORD}
+      SYNCFUSION_LICENSE_KEY: ${SYNCFUSION_LICENSE_KEY:-}
+      PLATFORM_ADMIN_EMAILS: ${PLATFORM_ADMIN_EMAILS:-}
+      PLATFORM_SUPPORT_EMAILS: ${PLATFORM_SUPPORT_EMAILS:-}
+      Payments__Provider: ${Payments__Provider:-Stripe}
+      Payments__Stripe__SecretKey: ${Payments__Stripe__SecretKey:-}
+      Payments__Stripe__PublishableKey: ${Payments__Stripe__PublishableKey:-}
+      Payments__Stripe__WebhookSecret: ${Payments__Stripe__WebhookSecret:-}
+      Payments__Stripe__PriceId: ${Payments__Stripe__PriceId:-}
+      Email__Provider: ${Email__Provider:-Smtp}
+      Email__From: ${Email__From:-}
+      Email__Smtp__Host: ${Email__Smtp__Host:-}
+      Email__Smtp__Port: ${Email__Smtp__Port:-587}
+      Email__Smtp__Username: ${Email__Smtp__Username:-}
+      Email__Smtp__Password: ${Email__Smtp__Password:-}
+      Email__Smtp__Security: ${Email__Smtp__Security:-StartTls}
+      OTEL_SERVICE_NAME: financialapp-web
+    volumes:
+      - ./secrets/dataprotection.pfx:/run/secrets/dataprotection.pfx:ro
+    read_only: true
+    tmpfs:
+      - /tmp
+    networks:
+      edge:
+        ipv4_address: 10.88.0.10
+      data:
+
+  postgres:
+    image: postgres:17
+    container_name: financialapp-db
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:?Defina POSTGRES_DB}
+      POSTGRES_USER: ${POSTGRES_USER:?Defina POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Defina POSTGRES_PASSWORD}
+    # Sem "ports": o banco nunca fica exposto fora do servidor.
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+    networks:
+      - data
+
+  # Migrações como passo explícito do deploy: docker compose --profile tools run --rm migrator
+  migrator:
+    image: ${IMAGE_REPOSITORY}-migrator:${APP_VERSION}
+    profiles: ["tools"]
+    depends_on:
+      postgres:
+        condition: service_healthy
+    command: ["--connection", "Host=postgres;Port=5432;Database=${POSTGRES_DB};Username=${POSTGRES_USER};Password=${POSTGRES_PASSWORD};GSS Encryption Mode=Disable"]
+    networks:
+      - data
+
+networks:
+  edge:
+    ipam:
+      config:
+        - subnet: 10.88.0.0/24
+  data:
+    internal: true
+
+volumes:
+  postgres-data:
+  caddy-data:
+  caddy-config:

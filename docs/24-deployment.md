@@ -1,6 +1,6 @@
 # 24 — Implantação, Ambientes e CI/CD
 
-> Cloud ainda **não definida** (decisão D7 em [`ANALYSIS.md`](ANALYSIS.md)). Este documento é container-first e neutro de fornecedor.
+> Hospedagem decidida em 2026-10-03: **VPS KVM da Hostinger em São Paulo** com Docker Compose ([ADR-016](adr/ADR-016-hostinger-vps.md)). Arquivos de produção em `deploy/`; roteiro de implantação nas seções 10 a 13.
 
 ## 1. Ambientes
 | Ambiente | Finalidade | Dados | Gateway de pagamento | E-mail |
@@ -26,10 +26,8 @@ Regras: cada ambiente com banco, secrets e chaves de Data Protection próprios; 
 | `POSTGRES_PORT` | `5432` | porta exposta no host |
 | `ConnectionStrings__Default` | `Host=postgres;Port=5432;Database=financialapp;Username=financialapp;Password=change-me` | conexão da aplicação |
 | `SYNCFUSION_LICENSE_KEY` | *(vazio)* | chave Syncfusion |
-| `Payments__Provider` | `Fake` | `Fake` \| `MercadoPago` \| `Stripe` |
-| `Payments__MercadoPago__AccessToken` | *(vazio)* | somente sandbox em Staging |
-| `Payments__MercadoPago__PublicKey` | *(vazio)* | chave pública para tokenização no navegador |
-| `Payments__MercadoPago__WebhookSecret` | *(vazio)* | validação de assinatura do webhook (NEEDS VALIDATION do mecanismo) |
+| `Payments__Provider` | `Fake` | `Fake` \| `Stripe` (ADR-015) |
+| `Payments__Stripe__*` | *(vazio)* | chaves, segredo do webhook e preço — ver [13 §16](13-subscription-billing.md) |
 | `Email__Provider` | `Smtp` | provedor (D8) |
 | `Email__Smtp__Host` / `__Port` | `mailpit` / `1025` | SMTP local |
 | `Email__From` | `nao-responda@exemplo.local` | remetente |
@@ -106,13 +104,47 @@ Observações: CodeQL e secret scanning dependem do plano do GitHub para reposit
 - Rotação de secrets documentada (gateway, e-mail, Syncfusion, banco).
 - Atualização mensal de patches do runtime .NET e da imagem base.
 
-## 10. Decisões pendentes
-| ID | Tema | Opções |
-|---|---|---|
-| D7 | Cloud | Azure (App Service/Container Apps + Azure Database for PostgreSQL), AWS (ECS/App Runner + RDS), VPS + Docker |
-| D9 | Error tracking | Sentry, Application Insights, Seq |
-| — | Registry de imagens | GHCR, ACR, ECR |
-| — | Dockerfile × SDK container publish | ver §3 |
+## 10. Produção no VPS (ADR-016) — roteiro da primeira implantação
+
+Arquivos: `deploy/docker-compose.prod.yml` (Caddy → app → PostgreSQL interno), `deploy/Caddyfile`, `deploy/.env.production.example`, `deploy/scripts/*.sh`, `.github/workflows/deploy.yml`.
+
+1. **Servidor:** VPS KVM Ubuntu LTS em São Paulo (2 vCPU, 8 GB). Como root: `./deploy/scripts/bootstrap-server.sh "<chave pública SSH do deploy>"` — Docker oficial, firewall só 22/80/443, SSH só por chave, fail2ban, atualizações automáticas, usuário `deploy` e pasta `/opt/financialapp`.
+2. **DNS:** registros A do domínio e do `www` apontando para o IP do VPS (o Caddy emite o certificado na primeira subida).
+3. **Configuração:** copiar `deploy/.env.production.example` para `/opt/financialapp/.env` (`chmod 600`) e preencher. Senhas com `openssl rand -base64 32`.
+4. **Certificado das chaves de proteção de dados:** `./scripts/make-dataprotection-cert.sh` no servidor; copiar a senha para o `.env`. **Guardar o `.pfx` e a senha também fora do servidor** (cofre de senhas): sem eles, um backup restaurado não lê cookies nem dados protegidos.
+5. **Frase-senha dos backups:** `openssl rand -base64 32 > /opt/financialapp/secrets/backup.passphrase` (`chmod 600`), com cópia no cofre. Configurar o destino externo no rclone (`rclone config`) e preencher `BACKUP_REMOTE`.
+6. **Registro de imagens:** no servidor, `docker login ghcr.io` com um token só de leitura de pacotes (ou tornar os pacotes públicos).
+7. **GitHub:** ambiente `production` com aprovação manual (Settings → Environments) e segredos `DEPLOY_HOST`, `DEPLOY_USER` (`deploy`), `DEPLOY_SSH_KEY` (chave privada) e `DEPLOY_KNOWN_HOSTS` (`ssh-keyscan <host>`).
+8. **Backup diário:** `crontab -e` do usuário `deploy`: `30 4 * * * cd /opt/financialapp && ./scripts/backup.sh daily >> backups/backup.log 2>&1`.
+9. **Primeiro deploy:** rodar o workflow `deploy` manualmente (Actions → deploy → Run workflow) ou, no servidor, `./scripts/deploy.sh <versão>`.
+
+Cada deploy faz: backup pré-deploy → `pull` das imagens → migrações (imagem `-migrator`, pacote do EF Core) → subida da app e do proxy → checagem de `/health/ready`. A aplicação nunca migra sozinha (`Database:MigrateOnStartup=false`).
+
+## 11. Backup e restauração
+
+- `scripts/backup.sh`: `pg_dump -Fc` direto para `gpg --symmetric --cipher-algo AES256` (o dump nunca fica em texto puro no disco), cópia ao destino externo com `rclone`, retenção local de 7 dias e remota de 30 (ajustáveis no `.env`).
+- `scripts/restore.sh <arquivo> [contêiner] [banco]`: decifra e aplica com `pg_restore --clean`. No banco de produção exige `CONFIRM_PRODUCTION_RESTORE=sim` e a app parada.
+- **Ensaio de restauração (2026-10-04):** backup do banco local, restauração em um PostgreSQL descartável e comparação da contagem de linhas das 57 tabelas — **idênticas**. Repetir a cada trimestre e após mudanças grandes de esquema, registrando a data aqui.
+- Snapshots do VPS (painel da Hostinger) como camada adicional, não substituem o backup externo.
+
+## 12. Segurança da produção (implementado)
+
+- **Proxy:** `Proxy__KnownNetworks` faz a app confiar nos cabeçalhos `X-Forwarded-For/Proto` só da rede do Caddy; o limite de tentativas usa o IP real e o redirecionamento HTTPS usa a porta 443.
+- **Data Protection:** chaves no PostgreSQL cifradas com o certificado (`DataProtection__CertificatePath`); a app **não sobe** em Staging/Production sem ele.
+- **Contêiner da app:** sistema de arquivos só leitura (`/tmp` em memória), usuário não root, banco em rede interna sem porta publicada.
+- `AllowedHosts` = domínio; HSTS de 1 ano; logs do EF Core e do Hangfire só a partir de aviso (sem SQL nos logs).
+- **Ensaio geral local (2026-10-04)** com o compose de produção: migrador em banco vazio (45 tabelas), `/health/ready` saudável, HTTP→HTTPS pelo Caddy, páginas sem laço de redirecionamento e WebSocket do Blazor aceito pelo proxy (101).
+
+## 13. Pendências do ambiente (dependem do responsável)
+
+| Item | Situação |
+|---|---|
+| Contratar o VPS em São Paulo | Pendente |
+| Domínio (depende do nome comercial) | Pendente |
+| Destino externo do backup (S3 compatível, Backblaze B2 etc.) | Pendente |
+| Repositório no GitHub + segredos do deploy | Pendente (o projeto ainda não tem remoto) |
+| Licença Syncfusion de produção (D3) e provedor de e-mail (D8) | Pendentes |
+| Error tracking (D9: Sentry, Seq…) | Opcional, não bloqueia |
 
 ## Lições de build da imagem (2026-10-02)
 

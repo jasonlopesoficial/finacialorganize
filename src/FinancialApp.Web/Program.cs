@@ -75,6 +75,12 @@ if (!string.IsNullOrWhiteSpace(syncfusionLicense))
     Syncfusion.Licensing.SyncfusionLicenseProvider.RegisterLicense(syncfusionLicense);
 }
 
+// Primeiro de tudo: com proxy configurado (Proxy:KnownNetworks), IP e esquema reais valem para o resto do pipeline.
+if (!string.IsNullOrWhiteSpace(app.Configuration["Proxy:KnownNetworks"]))
+{
+    app.UseForwardedHeaders();
+}
+
 app.UseMiddleware<CorrelationIdMiddleware>();
 app.UseSecurityHeaders();
 

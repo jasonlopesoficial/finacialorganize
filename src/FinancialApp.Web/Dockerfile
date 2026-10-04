@@ -23,6 +23,19 @@ RUN find /app/publish/wwwroot/_content/Syncfusion.Blazor.Themes -type f ! -name 
 # Guarda contra regressão: sem o script do Blazor, nenhuma página interativa funciona.
 RUN ls /app/publish/wwwroot/_framework/blazor.web*.js > /dev/null
 
+# Migrações como passo separado do deploy (ADR-016): pacote executável do EF Core, nunca aplicado na subida da app.
+FROM build AS migrations
+COPY dotnet-tools.json ./
+RUN dotnet tool restore \
+ && dotnet ef migrations bundle -p src/FinancialApp.Infrastructure -s src/FinancialApp.Infrastructure -o /app/efbundle --force
+
+# Imagem de migração: docker run --rm <imagem>:migrations --connection "<string de conexão>"
+FROM mcr.microsoft.com/dotnet/aspnet:10.0 AS migrator
+WORKDIR /app
+COPY --from=migrations /app/efbundle .
+USER $APP_UID
+ENTRYPOINT ["./efbundle"]
+
 FROM mcr.microsoft.com/dotnet/aspnet:10.0 AS final
 WORKDIR /app
 ENV ASPNETCORE_HTTP_PORTS=8080 \

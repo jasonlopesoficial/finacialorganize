@@ -1,3 +1,4 @@
+using Microsoft.AspNetCore.HttpOverrides;
 using System.Globalization;
 using System.Threading.RateLimiting;
 using FinancialApp.Infrastructure.Persistence;
@@ -29,11 +30,42 @@ public static class SecurityExtensions
             o.IncludeSubDomains = true;
         });
 
-        // Chaves no PostgreSQL: sobrevivem a deploys e são compartilhadas entre instâncias.
-        // Criptografia das chaves em repouso (certificado/KMS) depende da nuvem (D7) — NEEDS VALIDATION.
-        builder.Services.AddDataProtection()
+        // Chaves no PostgreSQL: sobrevivem a deploys e são compartilhadas entre instâncias. Em produção (ADR-016) as
+        // chaves ficam cifradas em repouso com um certificado X.509 montado no contêiner (DataProtection:CertificatePath).
+        var dataProtection = builder.Services.AddDataProtection()
             .SetApplicationName(ApplicationName)
             .PersistKeysToDbContext<AppDbContext>();
+        var certificatePath = builder.Configuration["DataProtection:CertificatePath"];
+        if (!string.IsNullOrWhiteSpace(certificatePath))
+        {
+            var certificate = System.Security.Cryptography.X509Certificates.X509CertificateLoader.LoadPkcs12FromFile(
+                certificatePath, builder.Configuration["DataProtection:CertificatePassword"]);
+            dataProtection.ProtectKeysWithCertificate(certificate);
+        }
+        else if ((builder.Environment.IsProduction() || builder.Environment.IsStaging()) && builder.Configuration.GetValue("DataProtection:RequireCertificate", true))
+        {
+            // Produção sem certificado deixaria as chaves de cookies e antiforgery em texto puro no banco.
+            throw new InvalidOperationException("Defina DataProtection:CertificatePath (e DataProtection:CertificatePassword) em Staging/Production.");
+        }
+
+        // Atrás do Caddy (ADR-016): IP e protocolo originais vêm nos cabeçalhos X-Forwarded-*. Só se confia na rede
+        // interna dos contêineres; sem isso o limite de tentativas veria todos os acessos como o IP do proxy.
+        if (!string.IsNullOrWhiteSpace(builder.Configuration["Proxy:KnownNetworks"]))
+        {
+            // O HTTPS termina no proxy (porta pública 443); o redirecionamento HTTP→HTTPS aponta para ela.
+            builder.Services.AddHttpsRedirection(options => options.HttpsPort = 443);
+        }
+
+        builder.Services.Configure<ForwardedHeadersOptions>(options =>
+        {
+            options.ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto;
+            options.KnownIPNetworks.Clear();
+            options.KnownProxies.Clear();
+            foreach (var network in (builder.Configuration["Proxy:KnownNetworks"] ?? string.Empty).Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+            {
+                options.KnownIPNetworks.Add(System.Net.IPNetwork.Parse(network));
+            }
+        });
 
         builder.Services.AddRateLimiter(options =>
         {

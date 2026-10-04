@@ -1,0 +1,96 @@
+# Deploy no VPS (ADR-016): depois do CI verde na main (ou manual), publica as imagens no GitHub Container Registry
+# e atualiza o servidor por SSH com deploy/scripts/deploy.sh (backup → migrações → subida → saúde).
+# O ambiente "production" deve exigir aprovação manual (Settings → Environments). Segredos em docs/24-deployment.md §10.
+name: deploy
+
+on:
+  workflow_run:
+    workflows: [ci]
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  packages: write
+
+concurrency:
+  group: deploy-production
+  cancel-in-progress: false
+
+jobs:
+  images:
+    if: github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    outputs:
+      version: ${{ steps.meta.outputs.version }}
+      repository: ${{ steps.meta.outputs.repository }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
+
+      - id: meta
+        name: Nome e versão das imagens
+        run: |
+          echo "repository=ghcr.io/${GITHUB_REPOSITORY,,}/financialapp-web" >> "$GITHUB_OUTPUT"
+          echo "version=$(git rev-parse --short=12 HEAD)" >> "$GITHUB_OUTPUT"
+
+      - uses: docker/setup-buildx-action@v4
+
+      - uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Imagem da aplicação
+        uses: docker/build-push-action@v7
+        with:
+          context: .
+          file: src/FinancialApp.Web/Dockerfile
+          target: final
+          push: true
+          tags: ${{ steps.meta.outputs.repository }}:${{ steps.meta.outputs.version }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+      - name: Imagem de migração
+        uses: docker/build-push-action@v7
+        with:
+          context: .
+          file: src/FinancialApp.Web/Dockerfile
+          target: migrator
+          push: true
+          tags: ${{ steps.meta.outputs.repository }}-migrator:${{ steps.meta.outputs.version }}
+          cache-from: type=gha
+
+  deploy:
+    needs: images
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    environment: production
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
+
+      - name: Chave SSH
+        run: |
+          install -d -m 700 ~/.ssh
+          echo "${{ secrets.DEPLOY_SSH_KEY }}" > ~/.ssh/id_deploy
+          chmod 600 ~/.ssh/id_deploy
+          echo "${{ secrets.DEPLOY_KNOWN_HOSTS }}" > ~/.ssh/known_hosts
+
+      - name: Atualiza arquivos de deploy no servidor
+        run: |
+          scp -i ~/.ssh/id_deploy deploy/docker-compose.prod.yml deploy/Caddyfile \
+            "${{ secrets.DEPLOY_USER }}@${{ secrets.DEPLOY_HOST }}:/opt/financialapp/"
+          scp -i ~/.ssh/id_deploy deploy/scripts/*.sh \
+            "${{ secrets.DEPLOY_USER }}@${{ secrets.DEPLOY_HOST }}:/opt/financialapp/scripts/"
+
+      - name: Deploy da versão
+        run: |
+          ssh -i ~/.ssh/id_deploy "${{ secrets.DEPLOY_USER }}@${{ secrets.DEPLOY_HOST }}" \
+            "cd /opt/financialapp && chmod +x scripts/*.sh && ./scripts/deploy.sh ${{ needs.images.outputs.version }}"

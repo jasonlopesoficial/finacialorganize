@@ -47,3 +47,10 @@ secrets.json
 uploads/
 *.log
 logs/
+
+# Deploy (ADR-016): segredos, backups e .env do servidor nunca entram no repositório.
+deploy/.env
+deploy/secrets/
+deploy/backups/
+*.pfx
+*.dump.gpg

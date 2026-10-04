@@ -1,0 +1,20 @@
+# HTTPS automático (Let's Encrypt) e WebSockets do Blazor Server sem configuração extra (ADR-016).
+{
+	email {$ACME_EMAIL}
+}
+
+{$DOMAIN} {
+	encode zstd gzip
+	reverse_proxy financialapp-app:8080 {
+		# Conexões do Blazor (SignalR) são longas: sem limite de leitura no proxy.
+		flush_interval -1
+	}
+	log {
+		output stdout
+		format json
+	}
+}
+
+www.{$DOMAIN} {
+	redir https://{$DOMAIN}{uri} permanent
+}

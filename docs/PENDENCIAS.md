@@ -8,7 +8,7 @@
 |---|---|---|
 | ~~D1 Gateway de pagamento~~ | **Decidido em 2026-10-03: Stripe** (ADR-015) | Adaptador implementado (docs/13 §16). Falta: chaves de teste, preço de R$ 19,90 e segredo de webhook no `.env` local para homologar (T-058), depois staging (T-151) |
 | **D3 Licença Syncfusion** | Licença Community (gratuita, conferir elegibilidade) ou paga | Gráficos do fluxo de caixa e do planejador de dívidas (ocultos sem `SYNCFUSION_LICENSE_KEY`); uso em produção |
-| ~~D7 Nuvem e hospedagem~~ | **Decidido em 2026-10-03: VPS KVM Hostinger em São Paulo** (ADR-016) | Falta: contratar o VPS (São Paulo), domínio, destino do backup fora do servidor (T-158) |
+| ~~D7 Nuvem e hospedagem~~ | **Decidido em 2026-10-03: VPS KVM Hostinger em São Paulo** (ADR-016) | Infraestrutura pronta e ensaiada localmente (T-158, roteiro em `docs/24-deployment.md` §10). Falta: contratar o VPS (São Paulo), domínio, destino do backup fora do servidor e repositório no GitHub com os segredos do deploy |
 | **D8 Provedor de e-mail** | Ex.: SES, SendGrid, Postmark | Envio real (confirmação, senha, convites, alertas, exportação). Hoje Mailpit local (T-152) |
 | **Nome comercial e marca** | Nome, domínio e identidade definitiva | Página de vendas, e-mails e telas usam o codinome "FinancialApp" e uma marca provisória (trocar em `BrandInfo` e `BrandMark`) |
 | **Convite aos testadores** | Quando e quem (T-098) | Marco MVP-α com usuários reais |
