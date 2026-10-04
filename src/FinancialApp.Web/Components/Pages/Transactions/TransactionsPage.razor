@@ -39,12 +39,7 @@
     }
 </div>
 
-@if (_message is not null)
-{
-    <div class="status-message @(_message.IsError ? "status-message--error" : "status-message--success")" role="@(_message.IsError ? "alert" : "status")">
-        <strong>@(_message.IsError ? "Atenção:" : "Pronto:")</strong> @_message.Text
-    </div>
-}
+<PageMessage Content="_message" />
 
 @if (_page is null)
 {
@@ -248,11 +243,11 @@ else
                 <div class="form-grid">
                     <div class="form-field">
                         <label for="txn-amount">Valor</label>
-                        <input id="txn-amount" @bind="_form.Amount" @bind:event="oninput" inputmode="decimal" placeholder="0,00" />
+                        <MoneyInput Id="txn-amount" @bind-Value="_form.Amount" />
                     </div>
                     <div class="form-field">
                         <label for="txn-date">@(_form.Paid ? "Data" : "Vencimento")</label>
-                        <InputDate id="txn-date" @bind-Value="_form.Date" />
+                        <SfDatePicker TValue="DateOnly" ID="txn-date" @bind-Value="_form.Date" Format="dd/MM/yyyy" Placeholder="dd/mm/aaaa" ShowClearButton="false" CssClass="date-input" DayHeaderFormat="DayHeaderFormats.Narrow" />
                     </div>
                 </div>
                 @if (_form.EditingId is null && !_form.IsCard)
@@ -306,7 +301,7 @@ else
                         <div class="form-stack">
                             <div class="form-field">
                                 <label for="txn-competence">Competência (mês a que se refere)</label>
-                                <InputDate id="txn-competence" @bind-Value="_form.CompetenceDate" />
+                                <SfDatePicker TValue="DateOnly?" ID="txn-competence" @bind-Value="_form.CompetenceDate" Format="dd/MM/yyyy" Placeholder="Igual à data" CssClass="date-input" DayHeaderFormat="DayHeaderFormats.Narrow" />
                                 <span class="field-hint">Ex.: salário de setembro recebido em 5/10. Vazio = mesma data.</span>
                             </div>
                             <div class="form-field">

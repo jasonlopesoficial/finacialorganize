@@ -1,0 +1,22 @@
+@implements IDisposable
+@inject ToastService Toasts
+
+<SfToast @ref="_toast" Timeout="4000" ShowProgressBar="true" ShowCloseButton="true" NewestOnTop="true" CssClass="app-toast" Width="360px">
+    <ToastPosition X="Right" Y="Bottom" />
+</SfToast>
+
+@code {
+    private SfToast? _toast;
+
+    protected override void OnInitialized() => Toasts.Shown += OnShown;
+
+    private void OnShown(string text) => _ = InvokeAsync(async () =>
+    {
+        if (_toast is not null)
+        {
+            await _toast.ShowAsync(new ToastModel { Title = "Pronto", Content = text, Icon = "app-toast__icon", CssClass = "app-toast" });
+        }
+    });
+
+    public void Dispose() => Toasts.Shown -= OnShown;
+}

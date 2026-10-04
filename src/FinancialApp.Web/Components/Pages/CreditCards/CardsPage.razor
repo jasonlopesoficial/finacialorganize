@@ -23,12 +23,7 @@
     }
 </div>
 
-@if (_message is not null)
-{
-    <div class="status-message @(_message.IsError ? "status-message--error" : "status-message--success")" role="@(_message.IsError ? "alert" : "status")">
-        <strong>@(_message.IsError ? "Atenção:" : "Pronto:")</strong> @_message.Text
-    </div>
-}
+<PageMessage Content="_message" />
 
 @if (_overview is null)
 {
@@ -126,7 +121,7 @@ else
                     </div>
                     <div class="form-field">
                         <label for="card-limit">Limite</label>
-                        <InputText id="card-limit" @bind-Value="_form.Limit" inputmode="decimal" placeholder="0,00" />
+                        <MoneyInput Id="card-limit" @bind-Value="_form.Limit" />
                     </div>
                 </div>
                 <div class="form-grid">

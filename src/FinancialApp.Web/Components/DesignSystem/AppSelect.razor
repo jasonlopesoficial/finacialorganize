@@ -36,7 +36,8 @@
             {
                 <div class="app-select__search">
                     <Icon Name="search" Size="16" />
-                    <input @ref="_search" type="search" placeholder="Buscar…" aria-label="Buscar opção" autocomplete="off"
+                    @* form="…" inexistente: o campo não pertence ao formulário em volta, então Enter não o envia. *@
+                    <input @ref="_search" type="search" form="app-select-no-form" placeholder="Buscar…" aria-label="Buscar opção" autocomplete="off"
                            @bind="_filter" @bind:event="oninput" />
                 </div>
             }

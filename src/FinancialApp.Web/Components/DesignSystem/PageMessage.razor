@@ -1,0 +1,28 @@
+@inject ToastService Toasts
+
+@*
+    Mensagem de resultado de uma ação: sucesso vira aviso flutuante (SfToast); erro fica na página, em destaque.
+*@
+@if (Content is { IsError: true } error)
+{
+    <div class="status-message status-message--error" role="alert">
+        <strong>Atenção:</strong> @error.Text
+    </div>
+}
+
+@code {
+    private StatusMessageContent? _shown;
+
+    [Parameter]
+    public StatusMessageContent? Content { get; set; }
+
+    protected override void OnParametersSet()
+    {
+        // Cada mensagem de sucesso aparece uma vez, mesmo que a página renderize de novo.
+        if (Content is { IsError: false } success && !ReferenceEquals(success, _shown))
+        {
+            _shown = success;
+            Toasts.Show(success.Text);
+        }
+    }
+}

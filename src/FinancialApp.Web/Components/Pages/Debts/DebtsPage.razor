@@ -32,12 +32,7 @@
     }
 </div>
 
-@if (_message is not null)
-{
-    <div class="status-message @(_message.IsError ? "status-message--error" : "status-message--success")" role="@(_message.IsError ? "alert" : "status")">
-        <strong>@(_message.IsError ? "Atenção:" : "Pronto:")</strong> @_message.Text
-    </div>
-}
+<PageMessage Content="_message" />
 
 @if (_overview is null)
 {
@@ -224,7 +219,7 @@ else
                 {
                     <div class="form-field">
                         <label for="debt-balance">Saldo devedor hoje</label>
-                        <InputText id="debt-balance" @bind-Value="_form.Balance" inputmode="decimal" placeholder="0,00" />
+                        <MoneyInput Id="debt-balance" @bind-Value="_form.Balance" />
                         <span class="field-hint">Quanto falta pagar hoje, como aparece no extrato ou no app do credor.</span>
                     </div>
                 }
@@ -252,11 +247,11 @@ else
                 <div class="form-grid">
                     <div class="form-field">
                         <label for="debt-installment">Valor da parcela</label>
-                        <InputText id="debt-installment" @bind-Value="_form.Installment" inputmode="decimal" placeholder="0,00" />
+                        <MoneyInput Id="debt-installment" @bind-Value="_form.Installment" />
                     </div>
                     <div class="form-field">
                         <label for="debt-minimum">Pagamento mínimo (se não houver parcela)</label>
-                        <InputText id="debt-minimum" @bind-Value="_form.Minimum" inputmode="decimal" placeholder="0,00" />
+                        <MoneyInput Id="debt-minimum" @bind-Value="_form.Minimum" />
                     </div>
                 </div>
                 <div class="form-grid">
@@ -323,11 +318,11 @@ else
                 <div class="form-grid">
                     <div class="form-field">
                         <label for="pay-amount">Valor pago</label>
-                        <InputText id="pay-amount" @bind-Value="_payment.Amount" inputmode="decimal" placeholder="0,00" />
+                        <MoneyInput Id="pay-amount" @bind-Value="_payment.Amount" />
                     </div>
                     <div class="form-field">
                         <label for="pay-date">Data</label>
-                        <InputDate id="pay-date" @bind-Value="_payment.Date" max="@_overview?.Today.ToString("yyyy-MM-dd")" />
+                        <SfDatePicker TValue="DateOnly" ID="pay-date" @bind-Value="_payment.Date" Max="@MaxDate" Format="dd/MM/yyyy" Placeholder="dd/mm/aaaa" ShowClearButton="false" CssClass="date-input" DayHeaderFormat="DayHeaderFormats.Narrow" />
                     </div>
                 </div>
                 <div class="form-grid">
@@ -337,7 +332,7 @@ else
                     </div>
                     <div class="form-field">
                         <label for="pay-interest">Desse valor, quanto foi juros?</label>
-                        <InputText id="pay-interest" @bind-Value="_payment.Interest" inputmode="decimal" placeholder="Opcional" />
+                        <MoneyInput Id="pay-interest" @bind-Value="_payment.Interest" Placeholder="Opcional" />
                     </div>
                 </div>
                 <p class="field-hint">Com os juros informados, o saldo cai só pela amortização. Sem eles, cai pelo valor pago e fica marcado como estimado.</p>
@@ -366,11 +361,11 @@ else
                 }
                 <div class="form-field">
                     <label for="balance-value">Saldo devedor</label>
-                    <InputText id="balance-value" @bind-Value="_balance.Value" inputmode="decimal" placeholder="0,00" />
+                    <MoneyInput Id="balance-value" @bind-Value="_balance.Value" />
                 </div>
                 <div class="form-field">
                     <label for="balance-date">Data do saldo</label>
-                    <InputDate id="balance-date" @bind-Value="_balance.Date" max="@_overview?.Today.ToString("yyyy-MM-dd")" />
+                    <SfDatePicker TValue="DateOnly" ID="balance-date" @bind-Value="_balance.Date" Max="@MaxDate" Format="dd/MM/yyyy" Placeholder="dd/mm/aaaa" ShowClearButton="false" CssClass="date-input" DayHeaderFormat="DayHeaderFormats.Narrow" />
                 </div>
                 <p class="field-hint">Use o valor do extrato. O histórico guarda o saldo anterior.</p>
                 <div class="row-actions">
@@ -383,6 +378,8 @@ else
 </SfDialog>
 
 @code {
+    private DateTime MaxDate => (_overview?.Today ?? DateOnly.MaxValue).ToDateTime(TimeOnly.MinValue);
+
     private static readonly List<SelectOption<DebtType>> TypeOptions = [.. DebtTexts.Types.Select(t => new SelectOption<DebtType>(t, DebtTexts.TypeName(t)))];
 
     private static readonly List<SelectOption<RatePeriod>> PeriodOptions = [new(RatePeriod.Monthly, "ao mês"), new(RatePeriod.Yearly, "ao ano")];

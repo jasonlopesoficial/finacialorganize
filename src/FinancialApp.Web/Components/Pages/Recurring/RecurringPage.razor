@@ -31,12 +31,7 @@
     }
 </div>
 
-@if (_message is not null)
-{
-    <div class="status-message @(_message.IsError ? "status-message--error" : "status-message--success")" role="@(_message.IsError ? "alert" : "status")">
-        <strong>@(_message.IsError ? "Atenção:" : "Pronto:")</strong> @_message.Text
-    </div>
-}
+<PageMessage Content="_message" />
 
 @if (_overview is null)
 {
@@ -174,7 +169,7 @@ else
                 <div class="form-grid">
                     <div class="form-field">
                         <label for="rec-amount">Valor</label>
-                        <input id="rec-amount" @bind="_form.Amount" @bind:event="oninput" inputmode="decimal" placeholder="0,00" />
+                        <MoneyInput Id="rec-amount" @bind-Value="_form.Amount" />
                     </div>
                     <div class="checkbox-field checkbox-field--inline">
                         <InputCheckbox id="rec-estimated" @bind-Value="_form.Estimated" />
@@ -198,7 +193,7 @@ else
                     </div>
                     <div class="form-field">
                         <label for="rec-start">Primeira vez em</label>
-                        <InputDate id="rec-start" @bind-Value="_form.StartDate" />
+                        <SfDatePicker TValue="DateOnly" ID="rec-start" @bind-Value="_form.StartDate" Format="dd/MM/yyyy" Placeholder="dd/mm/aaaa" ShowClearButton="false" CssClass="date-input" DayHeaderFormat="DayHeaderFormats.Narrow" />
                     </div>
                 </div>
                 @if (_form.Frequency == RecurrenceFrequency.Custom)
@@ -224,7 +219,7 @@ else
                 {
                     <div class="form-field">
                         <label for="rec-end-date">Última vez até</label>
-                        <InputDate id="rec-end-date" @bind-Value="_form.EndDate" />
+                        <SfDatePicker TValue="DateOnly?" ID="rec-end-date" @bind-Value="_form.EndDate" Format="dd/MM/yyyy" Placeholder="dd/mm/aaaa" CssClass="date-input" DayHeaderFormat="DayHeaderFormats.Narrow" />
                     </div>
                 }
                 else if (_form.Ending == EndingKind.Count)
@@ -252,7 +247,7 @@ else
                 <p>"@_ending?.Description" deixa de ser prevista depois desta data. Pendentes posteriores são canceladas; as pagas ficam.</p>
                 <div class="form-field">
                     <label for="end-date">Última ocorrência até</label>
-                    <input id="end-date" type="date" @bind="_endDate" />
+                    <SfDatePicker TValue="DateOnly" ID="end-date" @bind-Value="_endDate" Format="dd/MM/yyyy" Placeholder="dd/mm/aaaa" ShowClearButton="false" CssClass="date-input" DayHeaderFormat="DayHeaderFormats.Narrow" />
                 </div>
                 <div class="row-actions">
                     <button type="submit" class="btn btn--primary" disabled="@_busy">Encerrar</button>

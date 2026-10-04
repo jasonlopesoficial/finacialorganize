@@ -1,0 +1,72 @@
+@using System.Globalization
+@using System.Linq.Expressions
+@using Syncfusion.Blazor.Inputs
+
+@*
+    Campo de valor em reais (SfNumericTextBox): formata "R$ 1.234,56" ao sair do campo e aceita só números.
+    Mantém o contrato de texto dos formulários (o valor continua sendo uma string pt-BR que o servidor valida com
+    MoneyFormatter), então nenhuma regra de validação muda.
+*@
+<SfNumericTextBox TValue="decimal?" ID="@Id" Value="_number" ValueChanged="OnChangedAsync" Format="c2" Currency="BRL" Decimals="2"
+                  ValidateDecimalOnType="true" ShowSpinButton="false" Min="@(AllowNegative ? null : 0m)" Placeholder="@Placeholder"
+                  CssClass="@($"money-input {(IsInvalid ? "invalid" : null)}")" Enabled="@(!Disabled)" />
+
+@code {
+    private static readonly CultureInfo PtBr = CultureInfo.GetCultureInfo("pt-BR");
+    private decimal? _number;
+    private string? _lastText;
+    private FieldIdentifier? _field;
+
+    [CascadingParameter]
+    private EditContext? EditContext { get; set; }
+
+    [Parameter]
+    public string? Id { get; set; }
+
+    [Parameter]
+    public string? Value { get; set; }
+
+    [Parameter]
+    public EventCallback<string> ValueChanged { get; set; }
+
+    [Parameter]
+    public Expression<Func<string>>? ValueExpression { get; set; }
+
+    [Parameter]
+    public string Placeholder { get; set; } = "R$ 0,00";
+
+    /// <summary>Saldos podem ser negativos (cheque especial); valores de lançamento, não.</summary>
+    [Parameter]
+    public bool AllowNegative { get; set; }
+
+    [Parameter]
+    public bool Disabled { get; set; }
+
+    private bool IsInvalid => _field is { } fieldId && EditContext is { } context && context.GetValidationMessages(fieldId).Any();
+
+    protected override void OnParametersSet()
+    {
+        if (ValueExpression is not null && EditContext is not null)
+        {
+            _field = FieldIdentifier.Create(ValueExpression);
+        }
+
+        // Só reinterpreta quando o texto veio de fora (não do próprio campo), para não brigar com a digitação.
+        if (Value != _lastText)
+        {
+            _lastText = Value;
+            _number = MoneyFormatter.TryParse(Value, out var parsed) ? parsed : null;
+        }
+    }
+
+    private async Task OnChangedAsync(decimal? value)
+    {
+        _number = value;
+        _lastText = value is { } number ? number.ToString("0.##", PtBr) : string.Empty;
+        await ValueChanged.InvokeAsync(_lastText);
+        if (_field is { } changed)
+        {
+            EditContext?.NotifyFieldChanged(changed);
+        }
+    }
+}

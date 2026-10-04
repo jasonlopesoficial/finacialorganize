@@ -116,7 +116,7 @@ else
         <h2 id="explain-title">Como chegamos nesse resultado?</h2>
         <div class="form-field form-field--inline">
             <label for="explain-on">Saldo previsto em</label>
-            <input id="explain-on" type="date" min="@_view.AsOf.ToString("yyyy-MM-dd")" max="@_view.HorizonEnd.ToString("yyyy-MM-dd")" value="@_view.ExplainedDate.ToString("yyyy-MM-dd")" @onchange="ExplainAsync" />
+            <SfDatePicker TValue="DateOnly" ID="explain-on" Value="_view.ExplainedDate" ValueChanged="ExplainAsync" Min="@_view.AsOf.ToDateTime(TimeOnly.MinValue)" Max="@_view.HorizonEnd.ToDateTime(TimeOnly.MinValue)" Format="dd/MM/yyyy" Placeholder="dd/mm/aaaa" ShowClearButton="false" CssClass="date-input" DayHeaderFormat="DayHeaderFormats.Narrow" />
         </div>
         <dl class="summary-list explanation">
             @foreach (var line in _view.Explanation)
@@ -213,13 +213,10 @@ else
         await LoadAsync();
     }
 
-    private async Task ExplainAsync(Microsoft.AspNetCore.Components.ChangeEventArgs args)
+    private async Task ExplainAsync(DateOnly date)
     {
-        if (DateOnly.TryParse(args.Value?.ToString(), CultureInfo.InvariantCulture, out var date))
-        {
-            _explainOn = date;
-            await LoadAsync();
-        }
+        _explainOn = date;
+        await LoadAsync();
     }
 
     private async Task LoadAsync()

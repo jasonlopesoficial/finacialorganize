@@ -7,6 +7,7 @@
 @using FinancialApp.Domain.Engines.Budget
 @using FinancialApp.Domain.Onboarding
 @using FinancialApp.Web.Components.Pages.CreditCards
+@using Syncfusion.Blazor.Charts
 @inject IQueryHandler<GetDashboardQuery, Result<DashboardView>> GetDashboard
 @inject ICommandHandler<SkipChecklistItemCommand, Result> SkipItem
 @inject ICommandHandler<DismissChecklistCommand, Result> DismissChecklist
@@ -109,9 +110,28 @@ else
                         Previsto para o fim do mês: <strong><MoneyText Value="heroForecast.ProjectedEndOfMonthBalance" /></strong>
                     </p>
                 }
-                @if (TrendValues is { Count: > 1 } trend)
+                @if (_view.BalanceTrend is { Count: > 1 } trend)
                 {
-                    <Sparkline Values="trend" Class="home-hero__spark" Label="@TrendLabel" />
+                    <div class="home-hero__spark" role="img" aria-label="@TrendLabel">
+                        <SfChart Height="96px" Width="100%" Background="transparent">
+                            <ChartArea><ChartAreaBorder Width="0" /></ChartArea>
+                            <ChartMargin Left="0" Right="0" Top="6" Bottom="0" />
+                            <ChartPrimaryXAxis ValueType="Syncfusion.Blazor.Charts.ValueType.DateTime" Visible="false" />
+                            <ChartPrimaryYAxis Visible="false" RangePadding="ChartRangePadding.Additional" />
+                            <ChartTooltipSettings Enable="true" Header="" Format="${point.x}: <b>${point.y}</b>" Fill="#ffffff">
+                                <ChartTooltipTextStyle Color="#0b3b33" FontWeight="600" />
+                            </ChartTooltipSettings>
+                            <ChartCrosshairSettings Enable="true" LineType="LineType.Vertical">
+                                <ChartCrosshairLine Color="rgba(255,255,255,0.35)" Width="1" />
+                            </ChartCrosshairSettings>
+                            <ChartSeriesCollection>
+                                <ChartSeries DataSource="@TrendPoints" XName="@nameof(TrendPoint.Date)" YName="@nameof(TrendPoint.Balance)" Type="ChartSeriesType.Area" Fill="#3dd6a6" Opacity="0.28">
+                                    <ChartSeriesBorder Width="2.5" Color="#3dd6a6" />
+                                    <ChartSeriesAnimation Enable="true" Duration="900" />
+                                </ChartSeries>
+                            </ChartSeriesCollection>
+                        </SfChart>
+                    </div>
                     <p class="home-hero__caption">Saldo projetado nos próximos 30 dias · projeção, não garantia</p>
                 }
             }
@@ -141,8 +161,25 @@ else
             else
             {
                 <div class="spending">
-                    <Donut Slices="@spending.Select(s => (s.Color, s.Amount)).ToList()" Label="@SpendingLabel(spending)"
-                           CenterTop="Total" CenterValue="@CompactMoney(spending.Sum(s => s.Amount))" Class="spending__donut" />
+                    <div class="spending__donut" role="img" aria-label="@SpendingLabel(spending)">
+                        <SfAccumulationChart Height="150px" Width="150px" Background="transparent" EnableAnimation="true">
+                            <AccumulationChartTooltipSettings Enable="true" Format="${point.x}: <b>${point.y}</b>" />
+                            <AccumulationChartLegendSettings Visible="false" />
+                            <AccumulationChartSeriesCollection>
+                                <AccumulationChartSeries DataSource="@SpendingPoints(spending)" XName="@nameof(SpendingPoint.Name)" YName="@nameof(SpendingPoint.Amount)"
+                                                         PointColorMapping="@nameof(SpendingPoint.Color)" InnerRadius="68%" Radius="100%" Explode="true" ExplodeOffset="6%">
+                                    <AccumulationChartSeriesBorder Width="2" Color="#ffffff" />
+                                </AccumulationChartSeries>
+                            </AccumulationChartSeriesCollection>
+                            <AccumulationChartAnnotations>
+                                <AccumulationChartAnnotation X="50%" Y="50%" Region="Regions.Series">
+                                    <ContentTemplate>
+                                        <div class="donut-center"><span>Total</span><strong>@CompactMoney(spending.Sum(s => s.Amount))</strong></div>
+                                    </ContentTemplate>
+                                </AccumulationChartAnnotation>
+                            </AccumulationChartAnnotations>
+                        </SfAccumulationChart>
+                    </div>
                     <ul class="legend">
                         @foreach (var item in spending)
                         {
@@ -376,7 +413,14 @@ else
         await LoadAsync();
     }
 
-    private IReadOnlyList<decimal>? TrendValues => _view?.BalanceTrend?.Select(p => p.Balance).ToList();
+    private List<TrendPoint> TrendPoints => [.. _view!.BalanceTrend!.Select(p => new TrendPoint(p.Date.ToDateTime(TimeOnly.MinValue), (double)p.Balance))];
+
+    private static List<SpendingPoint> SpendingPoints(IReadOnlyList<SpendingSlice> spending) =>
+        [.. spending.Select(s => new SpendingPoint(s.Name, (double)s.Amount, s.Color))];
+
+    private sealed record TrendPoint(DateTime Date, double Balance);
+
+    private sealed record SpendingPoint(string Name, double Amount, string Color);
 
     private string TrendLabel
     {

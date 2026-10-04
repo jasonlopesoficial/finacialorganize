@@ -1,8 +1,37 @@
 @using FinancialApp.Application.Debts
 @using FinancialApp.Domain.Engines.Debt
+@using Syncfusion.Blazor.Charts
 
 <section class="card cash-flow__section" aria-label="@Title">
     <h2>@Title</h2>
+    <div class="strategy-chart" role="img" aria-label="@ChartLabel">
+        <p class="strategy-chart__title">Juros totais por estratégia</p>
+        <SfChart Height="@($"{60 + 52 * View.Scenarios.Count}px")" Width="100%" Background="transparent">
+            <ChartArea><ChartAreaBorder Width="0" /></ChartArea>
+            <ChartMargin Left="12" Right="16" />
+            <ChartPrimaryXAxis ValueType="Syncfusion.Blazor.Charts.ValueType.Category" MaximumLabelWidth="160" EnableTrim="false">
+                <ChartAxisMajorGridLines Width="0" />
+                <ChartAxisMajorTickLines Width="0" />
+                <ChartAxisLineStyle Width="0" />
+            </ChartPrimaryXAxis>
+            <ChartPrimaryYAxis LabelFormat="C0" Minimum="0">
+                <ChartAxisMajorGridLines Width="1" Color="#eef3f1" DashArray="4,4" />
+                <ChartAxisLineStyle Width="0" />
+                <ChartAxisMajorTickLines Width="0" />
+            </ChartPrimaryYAxis>
+            <ChartTooltipSettings Enable="true" Header="" Format="${point.x}: <b>${point.y}</b> de juros" />
+            <ChartSeriesCollection>
+                <ChartSeries DataSource="@Bars" XName="@nameof(StrategyBar.Label)" YName="@nameof(StrategyBar.Interest)" PointColorMapping="@nameof(StrategyBar.Color)" Type="ChartSeriesType.Bar" ColumnWidth="0.6">
+                    <ChartCornerRadius TopRight="8" BottomRight="8" />
+                    <ChartMarker>
+                        <ChartDataLabel Visible="true" Position="Syncfusion.Blazor.Charts.LabelPosition.Outer" Format="C0">
+                            <ChartDataLabelFont FontWeight="700" Color="#10201c" />
+                        </ChartDataLabel>
+                    </ChartMarker>
+                </ChartSeries>
+            </ChartSeriesCollection>
+        </SfChart>
+    </div>
     <div class="table-scroll">
         <table class="data-table data-table--stack">
             <thead>
@@ -67,4 +96,14 @@
 
     [Parameter, EditorRequired]
     public string Title { get; set; } = string.Empty;
+
+    /// <summary>Menos juros em verde forte; só os mínimos em cinza; as demais em menta.</summary>
+    private List<StrategyBar> Bars => [.. View.Scenarios.Select(s => new StrategyBar(
+        s.Label,
+        (double)s.TotalInterest,
+        s.Strategy == View.LowestInterest ? "#0e6b5c" : s.Strategy == DebtStrategyKind.MinimumOnly ? "#94a3b8" : "#3dd6a6"))];
+
+    private string ChartLabel => "Juros totais: " + string.Join("; ", View.Scenarios.Select(s => $"{s.Label} {MoneyFormatter.Format(s.TotalInterest)}"));
+
+    private sealed record StrategyBar(string Label, double Interest, string Color);
 }

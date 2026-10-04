@@ -17,12 +17,7 @@
 
 <PageHeader Title="Assinatura" Subtitle="Plano mensal · R$ 19,90 por espaço financeiro" />
 
-@if (_message is not null)
-{
-    <div class="status-message @(_message.IsError ? "status-message--error" : "status-message--success")" role="@(_message.IsError ? "alert" : "status")">
-        <strong>@(_message.IsError ? "Atenção:" : "Pronto:")</strong> @_message.Text
-    </div>
-}
+<PageMessage Content="_message" />
 
 @if (_view is null)
 {

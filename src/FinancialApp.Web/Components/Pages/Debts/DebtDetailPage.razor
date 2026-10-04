@@ -14,12 +14,7 @@
 
 <p><a href="dividas">‹ Dívidas</a></p>
 
-@if (_message is not null)
-{
-    <div class="status-message @(_message.IsError ? "status-message--error" : "status-message--success")" role="@(_message.IsError ? "alert" : "status")">
-        <strong>@(_message.IsError ? "Atenção:" : "Pronto:")</strong> @_message.Text
-    </div>
-}
+<PageMessage Content="_message" />
 
 @if (_detail is null)
 {
@@ -111,7 +106,7 @@ else
         {
             <div class="form-field form-field--inline cash-flow__section">
                 <label for="delinquent-since">Em atraso desde (opcional)</label>
-                <input id="delinquent-since" type="date" max="@_detail.Today.ToString("yyyy-MM-dd")" value="@debt.DelinquentSinceOverride?.ToString("yyyy-MM-dd")" @onchange="SetDelinquencyAsync" />
+                <SfDatePicker TValue="DateOnly?" ID="delinquent-since" Value="debt.DelinquentSinceOverride" ValueChanged="SaveDelinquencyAsync" Max="@_detail.Today.ToDateTime(TimeOnly.MinValue)" Format="dd/MM/yyyy" Placeholder="dd/mm/aaaa" CssClass="date-input" DayHeaderFormat="DayHeaderFormats.Narrow" />
                 @if (debt.DelinquentSinceOverride is not null)
                 {
                     <button class="btn btn--small" @onclick="() => SaveDelinquencyAsync(null)">Voltar ao cálculo automático</button>
@@ -218,9 +213,6 @@ else
         _message = result.IsSuccess ? StatusMessageContent.Success("Pagamento desfeito e saldo restaurado.") : StatusMessageContent.Error(result.Error.Message);
         await LoadAsync();
     }
-
-    private Task SetDelinquencyAsync(Microsoft.AspNetCore.Components.ChangeEventArgs args) =>
-        SaveDelinquencyAsync(DateOnly.TryParse(args.Value?.ToString(), System.Globalization.CultureInfo.InvariantCulture, out var date) ? date : null);
 
     private async Task SaveDelinquencyAsync(DateOnly? since)
     {

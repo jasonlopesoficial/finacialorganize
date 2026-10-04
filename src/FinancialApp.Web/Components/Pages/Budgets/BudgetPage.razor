@@ -7,6 +7,7 @@
 @using FinancialApp.Domain.Common
 @using FinancialApp.Domain.Engines.Budget
 @using Syncfusion.Blazor.Popups
+@using Syncfusion.Blazor.CircularGauge
 @inject IQueryHandler<GetBudgetQuery, Result<BudgetView>> GetBudget
 @inject IQueryHandler<GetCategoriesQuery, Result<CategoriesOverview>> GetCategories
 @inject ICommandHandler<CreateBudgetCommand, Result<int>> CreateBudget
@@ -20,12 +21,7 @@
     <PageHeader Title="Orçamento" Subtitle="Quanto você planeja gastar por categoria no mês" />
 </div>
 
-@if (_message is not null)
-{
-    <div class="status-message @(_message.IsError ? "status-message--error" : "status-message--success")" role="@(_message.IsError ? "alert" : "status")">
-        <strong>@(_message.IsError ? "Atenção:" : "Pronto:")</strong> @_message.Text
-    </div>
-}
+<PageMessage Content="_message" />
 
 @if (_view is null)
 {
@@ -64,9 +60,32 @@ else
         <section class="budget-hero" aria-label="Resumo do orçamento">
             @if (_view.TotalUsedPercent is { } total)
             {
-                <div class="budget-hero__ring">
-                    <Donut Slices="@RingSlices(total, BudgetEngine.StateOf(total))" Label="@($"{Percent(total)} do planejado usado")"
-                           CenterTop="usado" CenterValue="@Percent(total)" Class="budget-ring" />
+                <div class="budget-hero__ring" role="img" aria-label="@($"{Percent(total)} do planejado usado")">
+                    <SfCircularGauge Height="150px" Width="150px" Background="transparent" EnablePointerDrag="false">
+                        <CircularGaugeAxes>
+                            <CircularGaugeAxis Minimum="0" Maximum="100" StartAngle="0" EndAngle="360" Radius="100%">
+                                <CircularGaugeAxisLineStyle Width="0" />
+                                <CircularGaugeAxisLabelStyle><CircularGaugeAxisLabelFont Size="0px" /></CircularGaugeAxisLabelStyle>
+                                <CircularGaugeAxisMajorTicks Height="0" />
+                                <CircularGaugeAxisMinorTicks Height="0" />
+                                <CircularGaugeRanges>
+                                    <CircularGaugeRange Start="0" End="100" Color="#e6ecea" StartWidth="16" EndWidth="16" Radius="100%" />
+                                </CircularGaugeRanges>
+                                <CircularGaugePointers>
+                                    <CircularGaugePointer Type="PointerType.RangeBar" Value="@Bar(total)" Color="@ColorOf(BudgetEngine.StateOf(total))" PointerWidth="16" Radius="100%" RoundedCornerRadius="8">
+                                        <CircularGaugePointerAnimation Enable="true" Duration="1200" />
+                                    </CircularGaugePointer>
+                                </CircularGaugePointers>
+                                <CircularGaugeAnnotations>
+                                    <CircularGaugeAnnotation Angle="0" Radius="0%" ZIndex="1">
+                                        <ContentTemplate>
+                                            <div class="gauge-center"><small>usado</small><strong>@Percent(total)</strong></div>
+                                        </ContentTemplate>
+                                    </CircularGaugeAnnotation>
+                                </CircularGaugeAnnotations>
+                            </CircularGaugeAxis>
+                        </CircularGaugeAxes>
+                    </SfCircularGauge>
                 </div>
             }
             <div class="budget-hero__figures">
@@ -143,7 +162,7 @@ else
                     </div>
                     <div class="form-field">
                         <label for="new-planned">Planejado</label>
-                        <input id="new-planned" @bind="_newPlanned" inputmode="decimal" placeholder="0,00" />
+                        <MoneyInput Id="new-planned" @bind-Value="_newPlanned" />
                     </div>
                     <button type="submit" class="btn btn--primary" disabled="@_busy">Adicionar</button>
                 </form>
@@ -182,7 +201,7 @@ else
             <form class="form-stack" @onsubmit="SaveEditAsync" @onsubmit:preventDefault>
                 <div class="form-field">
                     <label for="edit-planned">@_editing?.CategoryName</label>
-                    <input id="edit-planned" @bind="_editPlanned" inputmode="decimal" />
+                    <MoneyInput Id="edit-planned" @bind-Value="_editPlanned" />
                 </div>
                 <div class="row-actions">
                     <button type="submit" class="btn btn--primary" disabled="@_busy">Salvar</button>
@@ -346,13 +365,6 @@ else
         BudgetItemState.Warning or BudgetItemState.Attention => "warning",
         _ => "positive",
     };
-
-    /// <summary>Anel do resumo: parte usada (na cor do estado) e o que resta do planejado.</summary>
-    private static IReadOnlyList<(string Color, decimal Value)> RingSlices(decimal usedPercent, BudgetItemState state)
-    {
-        var used = Math.Min(Math.Max(usedPercent, 0m), 100m);
-        return [(ColorOf(state), used), ("#e6ecea", 100m - used)];
-    }
 
     private static string ColorOf(BudgetItemState state) => state switch
     {

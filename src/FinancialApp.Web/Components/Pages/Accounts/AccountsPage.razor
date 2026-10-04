@@ -22,12 +22,7 @@
     }
 </div>
 
-@if (_message is not null)
-{
-    <div class="status-message @(_message.IsError ? "status-message--error" : "status-message--success")" role="@(_message.IsError ? "alert" : "status")">
-        <strong>@(_message.IsError ? "Atenção:" : "Pronto:")</strong> @_message.Text
-    </div>
-}
+<PageMessage Content="_message" />
 
 @if (_overview is null)
 {
@@ -133,13 +128,13 @@ else
                 </div>
                 <div class="form-field">
                     <label for="account-balance">Saldo em @_form.InitialBalanceDate.ToString("dd/MM/yyyy")</label>
-                    <InputText id="account-balance" @bind-Value="_form.InitialBalance" inputmode="decimal" placeholder="0,00" />
+                    <MoneyInput Id="account-balance" @bind-Value="_form.InitialBalance" AllowNegative="true" />
                     <span class="field-hint">Pode ser negativo (cheque especial). Ex.: 1.250,00 ou -300,00.</span>
                     <ValidationMessage For="() => _form.InitialBalance" />
                 </div>
                 <div class="form-field">
                     <label for="account-date">Data do saldo</label>
-                    <InputDate id="account-date" @bind-Value="_form.InitialBalanceDate" />
+                    <SfDatePicker TValue="DateOnly" ID="account-date" @bind-Value="_form.InitialBalanceDate" Format="dd/MM/yyyy" Placeholder="dd/mm/aaaa" ShowClearButton="false" CssClass="date-input" DayHeaderFormat="DayHeaderFormats.Narrow" />
                     <span class="field-hint">Lançamentos pagos antes desta data são considerados já incluídos no saldo.</span>
                 </div>
                 <fieldset class="color-picker">
@@ -193,7 +188,7 @@ else
                     <p>Saldo calculado de "@account.Name": <strong><MoneyText Value="account.CurrentBalance" /></strong></p>
                     <div class="form-field">
                         <label for="adjust-balance">Saldo real hoje (como está no banco)</label>
-                        <input id="adjust-balance" @bind="_adjustValue" inputmode="decimal" placeholder="0,00" />
+                        <MoneyInput Id="adjust-balance" @bind-Value="_adjustValue" AllowNegative="true" />
                         <span class="field-hint">A diferença vira um lançamento "Ajuste de saldo", pago hoje, que não entra nos relatórios de gastos e receitas.</span>
                     </div>
                     <div class="row-actions">

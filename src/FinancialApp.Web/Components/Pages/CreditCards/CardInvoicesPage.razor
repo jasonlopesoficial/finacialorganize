@@ -16,12 +16,7 @@
 
 <p class="back-link"><a href="cartoes"><span aria-hidden="true">‹</span> Cartões</a></p>
 
-@if (_message is not null)
-{
-    <div class="status-message @(_message.IsError ? "status-message--error" : "status-message--success")" role="@(_message.IsError ? "alert" : "status")">
-        <strong>@(_message.IsError ? "Atenção:" : "Pronto:")</strong> @_message.Text
-    </div>
-}
+<PageMessage Content="_message" />
 
 @if (_view is null)
 {
@@ -152,12 +147,12 @@ else
                 </div>
                 <div class="form-field">
                     <label for="pay-amount">Valor</label>
-                    <input id="pay-amount" @bind="_payAmount" inputmode="decimal" />
+                    <MoneyInput Id="pay-amount" @bind-Value="_payAmount" />
                     <span class="field-hint">Pode pagar uma parte; o restante continua na fatura.</span>
                 </div>
                 <div class="form-field">
                     <label for="pay-date">Data do pagamento</label>
-                    <input id="pay-date" type="date" @bind="_payDate" />
+                    <SfDatePicker TValue="DateOnly" ID="pay-date" @bind-Value="_payDate" Format="dd/MM/yyyy" Placeholder="dd/mm/aaaa" ShowClearButton="false" CssClass="date-input" DayHeaderFormat="DayHeaderFormats.Narrow" />
                 </div>
                 <p class="field-hint">O pagamento sai da conta, mas não conta como despesa: as compras já foram contadas quando aconteceram.</p>
                 <div class="row-actions">

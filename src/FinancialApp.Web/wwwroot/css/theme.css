@@ -1175,3 +1175,144 @@ section.empty-state h2 {
   font-family: var(--font-family) !important;
   fill: var(--color-text-muted);
 }
+
+/* ---------- Campos do Syncfusion (data e valor) no visual dos demais ---------- */
+.e-input-group.date-input,
+.e-input-group.money-input,
+.e-input-group.e-control-wrapper.date-input,
+.e-input-group.e-control-wrapper.money-input {
+  min-height: 2.5rem;
+  box-sizing: border-box;
+  border: 1px solid var(--color-border-strong) !important;
+  border-radius: var(--radius-input) !important;
+  background: var(--color-surface) !important;
+  font-family: var(--font-family) !important;
+  transition: border-color 0.15s, box-shadow 0.15s;
+}
+
+.e-input-group.date-input::before,
+.e-input-group.date-input::after,
+.e-input-group.money-input::before,
+.e-input-group.money-input::after {
+  display: none !important;
+}
+
+.e-input-group.date-input input.e-input,
+.e-input-group.money-input input.e-input {
+  min-height: 2.375rem !important;
+  padding: 0 var(--space-3) !important;
+  font-family: var(--font-family) !important;
+  font-size: var(--font-size-md) !important;
+  color: var(--color-text) !important;
+  background: transparent !important;
+}
+
+.e-input-group.money-input input.e-input {
+  font-variant-numeric: tabular-nums;
+  font-weight: var(--font-weight-strong);
+}
+
+.e-input-group.date-input.e-input-focus,
+.e-input-group.money-input.e-input-focus {
+  border-color: var(--color-focus) !important;
+  box-shadow: var(--shadow-focus) !important;
+}
+
+.e-input-group.money-input.invalid {
+  border-color: var(--color-negative) !important;
+}
+
+.e-input-group.date-input .e-input-group-icon {
+  margin-right: var(--space-1);
+  border-radius: 8px;
+  color: var(--color-primary) !important;
+}
+
+/* Calendário aberto */
+.e-datepicker.e-popup-wrapper,
+.e-datepicker .e-calendar {
+  border: 0 !important;
+  border-radius: 16px !important;
+  box-shadow: var(--shadow-2) !important;
+  font-family: var(--font-family) !important;
+}
+
+.e-calendar .e-content td.e-selected span.e-day,
+.e-calendar .e-content td.e-selected:hover span.e-day {
+  background: var(--color-primary) !important;
+  color: #ffffff !important;
+}
+
+.e-calendar .e-content td.e-today span.e-day {
+  border-color: var(--color-primary) !important;
+  color: var(--color-primary) !important;
+}
+
+.e-calendar .e-footer-container .e-today {
+  color: var(--color-primary) !important;
+}
+
+.e-calendar .e-content td:hover span.e-day,
+.e-calendar .e-content td.e-focused-date span.e-day {
+  background: var(--color-primary-soft) !important;
+  color: var(--color-primary) !important;
+}
+
+.e-calendar .e-content td.e-today.e-selected span.e-day {
+  color: #ffffff !important;
+}
+
+/* ---------- Avisos flutuantes (SfToast) ---------- */
+.e-toast-container.app-toast .e-toast,
+.e-toast-container .e-toast.app-toast {
+  border: 0 !important;
+  border-radius: 16px !important;
+  background: var(--color-hero) !important;
+  box-shadow: var(--shadow-2) !important;
+  font-family: var(--font-family) !important;
+}
+
+.e-toast-container.app-toast .e-toast-title,
+.e-toast-container .e-toast.app-toast .e-toast-title {
+  color: var(--color-accent) !important;
+  font-weight: var(--font-weight-bold) !important;
+  font-size: var(--font-size-sm) !important;
+}
+
+.e-toast-container.app-toast .e-toast-content,
+.e-toast-container .e-toast.app-toast .e-toast-content {
+  color: #ffffff !important;
+  font-size: var(--font-size-sm) !important;
+}
+
+.e-toast-container.app-toast .e-toast-close-icon,
+.e-toast-container .e-toast.app-toast .e-toast-close-icon {
+  color: var(--color-hero-muted) !important;
+}
+
+.e-toast-container.app-toast .e-toast-progress,
+.e-toast-container .e-toast.app-toast .e-toast-progress {
+  background: var(--color-accent) !important;
+  height: 3px !important;
+}
+
+.app-toast__icon {
+  display: inline-block;
+  width: 1.5rem;
+  height: 1.5rem;
+  border-radius: 50%;
+  background: var(--color-accent) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%230b3b33' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m5 12 5 5 9-10'/%3E%3C/svg%3E") center / 60% no-repeat;
+}
+
+/* Celular: acima da barra inferior. */
+@media (max-width: 1023px) {
+  .e-toast-container.e-toast-bottom-right {
+    bottom: calc(var(--bottombar-height) + env(safe-area-inset-bottom, 0px) + 0.5rem) !important;
+    right: 0.5rem !important;
+    left: 0.5rem !important;
+  }
+
+  .e-toast-container .e-toast.app-toast {
+    width: auto !important;
+  }
+}

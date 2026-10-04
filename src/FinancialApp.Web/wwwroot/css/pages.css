@@ -1974,3 +1974,66 @@
   background: var(--color-surface);
   color: var(--color-text);
 }
+
+/* ---------- Gráficos Syncfusion no app ---------- */
+.gauge-center {
+  display: grid;
+  justify-items: center;
+  line-height: 1.1;
+  font-family: var(--font-family);
+}
+
+.gauge-center small {
+  font-size: var(--font-size-xs);
+  color: var(--color-text-muted);
+}
+
+.gauge-center strong {
+  font-size: 1.375rem;
+  font-weight: 800;
+  color: var(--color-text);
+}
+
+.budget-hero__ring {
+  display: grid;
+  place-items: center;
+  width: auto;
+  padding: var(--space-2);
+}
+
+.strategy-chart {
+  margin-bottom: var(--space-4);
+  padding: var(--space-3) var(--space-3) 0;
+  border-radius: 16px;
+  background: var(--color-surface-muted);
+}
+
+.strategy-chart__title {
+  margin: 0;
+  font-size: var(--font-size-sm);
+  font-weight: var(--font-weight-bold);
+  color: var(--color-text-muted);
+}
+
+.spending__donut {
+  display: grid;
+  place-items: center;
+}
+
+.home-hero__spark {
+  height: auto;
+  margin-inline: calc(-1 * var(--space-2));
+}
+
+.home-hero__spark .e-chart text {
+  fill: var(--color-hero-text);
+}
+
+.spending .donut-center span {
+  font-size: 0.6875rem;
+}
+
+.spending .donut-center strong {
+  font-size: 0.9375rem;
+  letter-spacing: -0.02em;
+}

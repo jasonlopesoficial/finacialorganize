@@ -28,6 +28,9 @@
     <PackageReference Include="Syncfusion.Blazor.ProgressBar" />
     <PackageReference Include="Syncfusion.Blazor.Charts" />
     <PackageReference Include="Syncfusion.Blazor.Grid" />
+    <PackageReference Include="Syncfusion.Blazor.Calendars" />
+    <PackageReference Include="Syncfusion.Blazor.Inputs" />
+    <PackageReference Include="Syncfusion.Blazor.CircularGauge" />
   </ItemGroup>
 
 </Project>
