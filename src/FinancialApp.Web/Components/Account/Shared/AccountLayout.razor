@@ -12,12 +12,45 @@
         <div class="account-aside__pitch">
             <p class="account-aside__eyebrow">@BrandInfo.Tagline</p>
             <p class="account-aside__title">Saiba onde está o seu dinheiro, para onde ele vai e o que fazer a seguir.</p>
-            <ul class="account-aside__list">
-                <li><Icon Name="trend" /> Fluxo de caixa projetado, com aviso antes do saldo ficar negativo</li>
-                <li><Icon Name="debt" /> Plano para sair das dívidas, comparando estratégias</li>
-                <li><Icon Name="family" /> Finanças da família, cada pessoa com o próprio login</li>
-            </ul>
         </div>
+
+        @* Prévia ilustrativa do app (valores de exemplo, decorativa). *@
+        <div class="preview" aria-hidden="true">
+            <div class="preview__hero">
+                <span class="preview__label">Saldo disponível</span>
+                <span class="preview__amount">R$ 4.280<small>,00</small></span>
+                <svg class="preview__spark" viewBox="0 0 200 48" preserveAspectRatio="none">
+                    <defs>
+                        <linearGradient id="preview-fill" x1="0" y1="0" x2="0" y2="1">
+                            <stop offset="0%" stop-color="#3dd6a6" stop-opacity="0.45" />
+                            <stop offset="100%" stop-color="#3dd6a6" stop-opacity="0" />
+                        </linearGradient>
+                    </defs>
+                    <path d="M0,34 L22,30 L44,32 L66,18 L88,22 L110,14 L132,20 L154,10 L176,12 L200,6 L200,48 L0,48 Z" fill="url(#preview-fill)" />
+                    <path d="M0,34 L22,30 L44,32 L66,18 L88,22 L110,14 L132,20 L154,10 L176,12 L200,6" fill="none" stroke="#3dd6a6" stroke-width="2.5" stroke-linejoin="round" />
+                </svg>
+                <span class="preview__actions"><span>Despesa</span><span>Receita</span><span>Futuro</span></span>
+            </div>
+            <div class="preview__card preview__card--donut">
+                <svg viewBox="0 0 42 42" class="preview__donut">
+                    <circle cx="21" cy="21" r="15.9" fill="none" stroke="#e6ecea" stroke-width="7" />
+                    <circle cx="21" cy="21" r="15.9" fill="none" stroke="#0e6b5c" stroke-width="7" stroke-dasharray="38 62" stroke-dashoffset="25" />
+                    <circle cx="21" cy="21" r="15.9" fill="none" stroke="#3dd6a6" stroke-width="7" stroke-dasharray="24 76" stroke-dashoffset="87" />
+                    <circle cx="21" cy="21" r="15.9" fill="none" stroke="#f5a524" stroke-width="7" stroke-dasharray="16 84" stroke-dashoffset="63" />
+                </svg>
+                <span><strong>Gastos do mês</strong><small>Moradia, mercado, transporte</small></span>
+            </div>
+            <div class="preview__card preview__card--tip">
+                <span class="preview__tip-icon"><Icon Name="check" Size="16" /></span>
+                <span><strong>Sem aperto até o fim do mês</strong><small>Projeção pelo que está cadastrado</small></span>
+            </div>
+        </div>
+
+        <ul class="account-aside__list">
+            <li><Icon Name="trend" /> Aviso antes do saldo ficar negativo</li>
+            <li><Icon Name="debt" /> Plano para sair das dívidas</li>
+            <li><Icon Name="family" /> Família com logins separados</li>
+        </ul>
         <p class="account-aside__foot"><Icon Name="lock" Size="16" /> Não pedimos senha de banco. Seus dados ficam só no seu espaço.</p>
     </aside>
 

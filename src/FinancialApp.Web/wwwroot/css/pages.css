@@ -1882,3 +1882,95 @@
     overflow-wrap: anywhere;
   }
 }
+
+/* ---------- Telas de entrada (cadastro, login, senha) ---------- */
+.account-card h1 {
+  margin: 0 0 var(--space-2);
+  font-size: 1.875rem;
+  font-weight: var(--font-weight-black);
+  letter-spacing: -0.03em;
+}
+
+.account-card .page-intro {
+  margin-bottom: var(--space-6);
+  font-size: var(--font-size-md);
+}
+
+.account-card .form-stack {
+  gap: var(--space-4);
+}
+
+.account-card .form-field input:not([type="checkbox"]):not([type="radio"]),
+.manage__body .form-field input:not([type="checkbox"]):not([type="radio"]) {
+  min-height: 2.875rem;
+  padding: 0 var(--space-4);
+  border-radius: 14px;
+  background: var(--color-surface-muted);
+  border-color: transparent;
+}
+
+.account-card .form-field input:not([type="checkbox"]):not([type="radio"]):hover {
+  border-color: var(--color-border-strong);
+}
+
+.account-card .form-field input:focus-visible,
+.manage__body .form-field input:focus-visible {
+  background: var(--color-surface);
+}
+
+.account-card .btn--block {
+  min-height: 3.125rem;
+  margin-top: var(--space-2);
+  font-size: var(--font-size-md);
+}
+
+.account-card .account-links {
+  margin-top: var(--space-6);
+  padding-top: var(--space-5);
+  border-top: 1px solid var(--color-border);
+}
+
+.account-card .account-links a {
+  font-weight: var(--font-weight-bold);
+}
+
+.account-card .checkbox-field {
+  font-size: var(--font-size-sm);
+}
+
+.account-card .status-message {
+  border-width: 1px 1px 1px 4px;
+}
+
+/* Mostrar/ocultar senha (wwwroot/js/password-toggle.js) */
+.password-field {
+  position: relative;
+  display: block;
+}
+
+.password-field > input {
+  width: 100%;
+  padding-right: 3rem !important;
+}
+
+.password-field__toggle {
+  position: absolute;
+  top: 50%;
+  right: var(--space-2);
+  display: grid;
+  place-items: center;
+  width: 2.25rem;
+  height: 2.25rem;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: none;
+  color: var(--color-text-muted);
+  cursor: pointer;
+  transform: translateY(-50%);
+}
+
+.password-field__toggle:hover {
+  background: var(--color-surface);
+  color: var(--color-text);
+}
