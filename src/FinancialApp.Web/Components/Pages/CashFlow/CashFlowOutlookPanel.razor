@@ -1,0 +1,150 @@
+@using System.Globalization
+@using FinancialApp.Application.CashFlow
+@using Syncfusion.Blazor.Charts
+
+@* Projeção mês a mês (T-205, FIN-067): resumo, gráfico de entradas, saídas e saldo, tabela densa e premissas. *@
+
+@if (View.FirstDeficit is { } deficit)
+{
+    <div class="alert-card cash-alert" role="alert">
+        <span class="alert-card__icon" aria-hidden="true"><Icon Name="shield" Size="22" /></span>
+        <div>
+            @if (deficit.StartDate == View.AsOf && deficit.TriggerAmount == 0m)
+            {
+                <strong>Seu saldo disponível já está negativo hoje (<MoneyText Value="deficit.BalanceAtStart" />).</strong>
+            }
+            else
+            {
+                <strong>Seu saldo poderá ficar negativo em @deficit.StartDate.ToString("dd/MM/yyyy", PtBr).</strong>
+                @(" ")<span>O evento que provoca isso é <em>@deficit.TriggerDescription</em> (<MoneyText Value="deficit.TriggerAmount" />).</span>
+            }
+            @if (deficit.RecoveryDate is { } recovery)
+            {
+                @(" ")<span>Volta a ficar positivo em @recovery.ToString("dd/MM/yyyy", PtBr).</span>
+            }
+        </div>
+    </div>
+}
+
+<section class="card totals" aria-label="Resumo da projeção mensal">
+    <div>
+        <span class="totals__label">Saldo hoje</span>
+        <strong class="totals__value"><MoneyText Value="View.OpeningBalance" /></strong>
+    </div>
+    <div>
+        <span class="totals__label">Resultado médio por mês</span>
+        <strong class="totals__value"><MoneyText Value="AverageNet" ShowTone="true" ShowPlusSign="true" /></strong>
+    </div>
+    <div>
+        <span class="totals__label">Menor saldo (@View.LowestBalanceDate.ToString("dd/MM/yy", PtBr))</span>
+        <strong class="totals__value"><MoneyText Value="View.LowestBalance" ShowTone="true" /></strong>
+    </div>
+    <div>
+        <span class="totals__label">Em @View.HorizonEnd.ToString("MMMM 'de' yyyy", PtBr)</span>
+        <strong class="totals__value"><MoneyText Value="View.Months[^1].ClosingBalance" ShowTone="true" /></strong>
+    </div>
+</section>
+
+<section class="card cash-flow__section" aria-labelledby="outlook-chart-title">
+    <h2 id="outlook-chart-title">Entradas, saídas e saldo no fim de cada mês</h2>
+    @if (ChartLicensed)
+    {
+        <SfChart Height="340px" Width="100%" Background="transparent">
+            <ChartArea><ChartAreaBorder Width="0" /></ChartArea>
+            <ChartPrimaryXAxis ValueType="Syncfusion.Blazor.Charts.ValueType.Category">
+                <ChartAxisMajorGridLines Width="0" />
+                <ChartAxisMajorTickLines Width="0" />
+            </ChartPrimaryXAxis>
+            <ChartPrimaryYAxis LabelFormat="C0" RangePadding="ChartRangePadding.Round">
+                <ChartAxisMajorGridLines Width="1" DashArray="4,4" />
+                <ChartAxisLineStyle Width="0" />
+                <ChartAxisMajorTickLines Width="0" />
+            </ChartPrimaryYAxis>
+            <ChartTooltipSettings Enable="true" Shared="true" Format="${series.name}: <b>${point.y}</b>" />
+            <ChartLegendSettings Visible="true" Position="LegendPosition.Bottom" />
+            <ChartSeriesCollection>
+                <ChartSeries DataSource="@_points" XName="@nameof(MonthPoint.Label)" YName="@nameof(MonthPoint.Income)" Name="Entradas" Type="ChartSeriesType.Column" Fill="#4fb07e" ColumnWidth="0.7" ColumnSpacing="0.15">
+                    <ChartCornerRadius TopLeft="4" TopRight="4" />
+                </ChartSeries>
+                <ChartSeries DataSource="@_points" XName="@nameof(MonthPoint.Label)" YName="@nameof(MonthPoint.Outflows)" Name="Saídas" Type="ChartSeriesType.Column" Fill="#e07a63" ColumnWidth="0.7" ColumnSpacing="0.15">
+                    <ChartCornerRadius TopLeft="4" TopRight="4" />
+                </ChartSeries>
+                <ChartSeries DataSource="@_points" XName="@nameof(MonthPoint.Label)" YName="@nameof(MonthPoint.Closing)" Name="Saldo no fim do mês" Type="ChartSeriesType.Line" Fill="#6fa8dc" Width="3">
+                    <ChartMarker Visible="true" Width="7" Height="7" />
+                </ChartSeries>
+            </ChartSeriesCollection>
+        </SfChart>
+    }
+    else
+    {
+        <p class="field-hint">O gráfico do Syncfusion precisa de uma chave de licença (variável <code>SYNCFUSION_LICENSE_KEY</code>). Os valores estão na tabela abaixo.</p>
+    }
+</section>
+
+<section class="card cash-flow__section" aria-labelledby="outlook-table-title">
+    <h2 id="outlook-table-title">Mês a mês</h2>
+    <div class="table-scroll outlook-table">
+        <table class="data-table">
+            <thead>
+                <tr>
+                    <th scope="col">Mês</th>
+                    <th scope="col" class="num">Receitas</th>
+                    <th scope="col" class="num">Contas e lançamentos</th>
+                    <th scope="col" class="num">Gastos variáveis</th>
+                    <th scope="col" class="num">Faturas</th>
+                    <th scope="col" class="num">Parcelas</th>
+                    <th scope="col" class="num">Resultado</th>
+                    <th scope="col" class="num">Saldo final</th>
+                </tr>
+            </thead>
+            <tbody>
+                @foreach (var month in View.Months)
+                {
+                    <tr class="@(month.LowestBalance < 0m ? "outlook-table__row--alert" : null)">
+                        <th scope="row">@MonthLabel(month.Month)@(month.Month.Year == View.AsOf.Year && month.Month.Month == View.AsOf.Month ? " (restante)" : null)</th>
+                        <td class="num"><MoneyText Value="month.Income" /></td>
+                        <td class="num"><MoneyText Value="month.Bills" /></td>
+                        <td class="num"><MoneyText Value="month.VariableSpending" /></td>
+                        <td class="num"><MoneyText Value="month.CardInvoices" /></td>
+                        <td class="num"><MoneyText Value="month.Installments" /></td>
+                        <td class="num"><strong><MoneyText Value="month.Net" ShowTone="true" ShowPlusSign="true" /></strong></td>
+                        <td class="num"><strong><MoneyText Value="month.ClosingBalance" ShowTone="true" /></strong></td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+
+    <h3 class="cash-flow__subtitle">Premissas</h3>
+    <ul class="assumptions">
+        @foreach (var assumption in View.Assumptions)
+        {
+            <li>@assumption</li>
+        }
+    </ul>
+    <p class="field-hint">Projeção, não promessa: usa o que está cadastrado hoje e a média dos meses anteriores. Motor @View.EngineVersion.</p>
+</section>
+
+@code {
+    private static readonly CultureInfo PtBr = CultureInfo.GetCultureInfo("pt-BR");
+    private List<MonthPoint> _points = [];
+
+    [Parameter, EditorRequired] public CashFlowOutlookView View { get; set; } = null!;
+
+    [Parameter] public bool ChartLicensed { get; set; }
+
+    private decimal AverageNet => View.Months.Count == 0 ? 0m : Math.Round(View.Months.Average(m => m.Net), 2, MidpointRounding.AwayFromZero);
+
+    protected override void OnParametersSet() =>
+        _points = [.. View.Months.Select(m => new MonthPoint(ShortLabel(m.Month), (double)m.Income, (double)(m.Bills + m.VariableSpending + m.CardInvoices + m.Installments), (double)m.ClosingBalance))];
+
+    private static string MonthLabel(DateOnly month)
+    {
+        var text = month.ToString("MMMM 'de' yyyy", PtBr);
+        return char.ToUpper(text[0], PtBr) + text[1..];
+    }
+
+    private static string ShortLabel(DateOnly month) => month.ToString("MMM/yy", PtBr).Replace(".", string.Empty, StringComparison.Ordinal);
+
+    private sealed record MonthPoint(string Label, double Income, double Outflows, double Closing);
+}

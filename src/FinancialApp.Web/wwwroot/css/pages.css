@@ -2207,3 +2207,28 @@
 .bud-list--tiles .bud__head {
   padding-right: 4.5rem;
 }
+
+/* ---------- Projeção mês a mês (T-205) ---------- */
+.outlook-table {
+  overflow-x: auto;
+}
+
+.outlook-table .data-table {
+  min-width: 52rem;
+}
+
+.outlook-table .num {
+  text-align: right;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.outlook-table th[scope="row"] {
+  text-align: left;
+  font-weight: var(--font-weight-strong);
+  white-space: nowrap;
+}
+
+.outlook-table__row--alert th[scope="row"] {
+  box-shadow: inset 3px 0 0 var(--color-negative);
+}

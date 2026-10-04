@@ -166,6 +166,64 @@ public sealed class CashFlowTests(PostgresFixture db) : IAsyncLifetime
         forecast.ProjectedEndOfMonthBalance.ShouldBe(1700m);
     }
 
+    [Fact]
+    public async Task Fin067_twelve_months_use_the_variable_average_and_ignore_other_workspaces()
+    {
+        await using (var scope = Owner())
+        {
+            await Paid(scope, TransactionType.Expense, "Mercado", 900m, new DateOnly(2026, 11, 20), "expense.alimentacao.supermercado");
+            await Paid(scope, TransactionType.Expense, "Mercado", 1200m, new DateOnly(2026, 12, 20), "expense.alimentacao.supermercado");
+            await Paid(scope, TransactionType.Income, "Freela", 600m, new DateOnly(2026, 12, 22), "income.salario.salario");
+            await Paid(scope, TransactionType.Expense, "Mercado", 1500m, new DateOnly(2027, 1, 20), "expense.alimentacao.supermercado");
+            var card = (await scope.HandleAsync<CreateCreditCardCommand, Result<Guid>>(new CreateCreditCardCommand("Visa Itaú", CardBrand.Visa, 5000m, 3, 10))).Value;
+            (await scope.HandleAsync<CreateCardPurchaseCommand, Result<Guid>>(new CreateCardPurchaseCommand(card, "Geladeira", 3000m, new DateOnly(2026, 12, 15), _categories["expense.moradia.aluguel"], Installments: 10))).IsSuccess.ShouldBeTrue();
+        }
+
+        // Outro workspace do mesmo dono, com gastos que não podem entrar na média.
+        var other = await TestWorkspaces.CreateAsync(db, _owner.Id, "Pessoal");
+        await using (var scope = ActingAs.Scope(_factory, _owner.Id, other.Id))
+        {
+            await scope.HandleAsync<RestoreDefaultCategoriesCommand, Result<int>>(new RestoreDefaultCategoriesCommand());
+            var account = (await scope.HandleAsync<CreateAccountCommand, Result<Guid>>(new CreateAccountCommand("Nubank", AccountType.Checking, 50_000m, new DateOnly(2026, 11, 1)))).Value;
+            await using var read = db.CreateContext(other.Id);
+            var category = await read.Set<Category>().Where(c => c.SystemKey == "expense.alimentacao.supermercado").Select(c => c.Id).SingleAsync(TestContext.Current.CancellationToken);
+            await scope.HandleAsync<CreateTransactionCommand, Result<Guid>>(new CreateTransactionCommand(TransactionType.Expense, "Outro", 30_000m, new DateOnly(2026, 12, 10), true, account, category));
+        }
+
+        _clock.SetUtcNow(new DateTimeOffset(2027, 2, 10, 15, 0, 0, TimeSpan.Zero));
+        await using var owner = Owner();
+        await Recurring(owner, TransactionType.Income, "Salário", 5000m, new DateOnly(2027, 3, 5), _categories["income.salario.salario"]);
+        await Recurring(owner, TransactionType.Expense, "Aluguel", 1800m, new DateOnly(2027, 3, 5), _categories["expense.moradia.aluguel"]);
+
+        var view = (await QueryAsync(owner, new GetCashFlowOutlookQuery(12))).Value;
+
+        view.Baseline.ShouldBe(new VariableBaseline(3, 1200m, 200m), "(900 + 1200 + 1500) / 3; parcelas do cartão e o outro workspace ficam fora");
+        view.OpeningBalance.ShouldBe(2000m - 900m - 1200m + 600m - 1500m);
+        view.HorizonEnd.ShouldBe(new DateOnly(2028, 1, 31));
+        view.Months.Count.ShouldBe(12);
+        view.Months[0].Month.ShouldBe(new DateOnly(2027, 2, 1));
+        view.Months[0].VariableSpending.ShouldBe(0m, "o mês corrente já tem seus gastos lançados");
+        var may = view.Months.Single(m => m.Month == new DateOnly(2027, 5, 1));
+        may.Income.ShouldBe(5200m);
+        may.Bills.ShouldBe(1800m);
+        may.VariableSpending.ShouldBe(1200m);
+        may.CardInvoices.ShouldBe(300m, "parcela da geladeira");
+        may.Net.ShouldBe(1900m);
+        for (var i = 1; i < view.Months.Count; i++)
+        {
+            (view.Months[i].ClosingBalance - view.Months[i - 1].ClosingBalance).ShouldBe(view.Months[i].Net);
+        }
+
+        view.Assumptions[0].ShouldContain("média de 3 mês(es) fechado(s)");
+    }
+
+    /// <summary>Lançamento pago na data (o relógio anda até ela: não se paga no futuro).</summary>
+    private async Task Paid(AsyncServiceScope scope, TransactionType type, string description, decimal amount, DateOnly date, string category)
+    {
+        _clock.SetUtcNow(new DateTimeOffset(date.ToDateTime(new TimeOnly(15, 0)), TimeSpan.Zero));
+        (await scope.HandleAsync<CreateTransactionCommand, Result<Guid>>(new CreateTransactionCommand(type, description, amount, date, true, _itau, _categories[category]))).IsSuccess.ShouldBeTrue();
+    }
+
     private AsyncServiceScope Owner() => ActingAs.Scope(_factory, _owner.Id, _family.Id);
 
     private Task<Result<Guid>> Recurring(AsyncServiceScope scope, TransactionType type, string description, decimal amount, DateOnly start, Guid category) =>

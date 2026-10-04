@@ -31,10 +31,16 @@ public sealed class CashFlowInputBuilder(IAppDbContext db, InvoiceLedger ledger)
 {
     private static readonly RecurrenceEngine Recurrences = new();
 
-    public async Task<(CashFlowInput Input, IReadOnlyList<Assumption> Assumptions)> BuildAsync(Guid workspaceId, DateOnly today, DateOnly horizonEnd, CancellationToken cancellationToken)
+    public async Task<(CashFlowInput Input, IReadOnlyList<Assumption> Assumptions)> BuildAsync(Guid workspaceId, DateOnly today, DateOnly horizonEnd, CancellationToken cancellationToken, VariableBaseline? variable = null)
     {
         var assumptions = new List<Assumption>();
         var events = new List<CashFlowEvent>();
+        if (variable is { MonthsUsed: > 0 })
+        {
+            // Projeção longa (T-205): a partir do mês seguinte, o mês corrente já tem seus gastos lançados.
+            var nextMonth = new DateOnly(today.Year, today.Month, 1).AddMonths(1);
+            events.AddRange(CashFlowOutlook.Estimate(variable, nextMonth, horizonEnd));
+        }
 
         var accounts = await db.Set<Account>().AsNoTracking().Where(a => a.Status == AccountStatus.Active).ToListAsync(cancellationToken);
         var included = accounts.Where(a => a.IncludeInTotal).Select(a => a.Id).ToHashSet();
@@ -176,6 +182,37 @@ public sealed class CashFlowInputBuilder(IAppDbContext db, InvoiceLedger ledger)
     }
 }
 
+/// <summary>Valores sem recorrência nem parcelamento dos meses fechados, para a premissa de variáveis (FIN-067).</summary>
+public sealed class VariableHistory(IAppDbContext db)
+{
+    public async Task<IReadOnlyList<VariableMonth>> ClosedMonthsAsync(DateOnly today, CancellationToken cancellationToken)
+    {
+        var to = new DateOnly(today.Year, today.Month, 1);
+        var from = to.AddMonths(-CashFlowOutlook.BaselineMonths);
+        var debtLinked = db.Set<FinancialApp.Domain.Debts.DebtPayment>().Where(p => p.TransactionId != null).Select(p => p.TransactionId);
+        var rows = await db.Set<Transaction>().AsNoTracking()
+            .Where(t => t.CompetenceDate >= from && t.CompetenceDate < to && t.Status != TransactionStatus.Canceled
+                && (t.Type == TransactionType.Expense || t.Type == TransactionType.Income))
+            .Select(t => new
+            {
+                t.CompetenceDate.Year,
+                t.CompetenceDate.Month,
+                t.Type,
+                Variable = t.RecurringTransactionId == null && t.InstallmentPlanId == null && !debtLinked.Contains(t.Id),
+                Amount = t.Amount.Amount,
+            })
+            .ToListAsync(cancellationToken);
+
+        // Só meses com algum lançamento: o mês anterior ao cadastro não puxa a média para baixo.
+        return [.. rows.GroupBy(r => new DateOnly(r.Year, r.Month, 1))
+            .Select(g => new VariableMonth(
+                g.Key,
+                g.Where(r => r.Variable && r.Type == TransactionType.Expense).Sum(r => r.Amount),
+                g.Where(r => r.Variable && r.Type == TransactionType.Income).Sum(r => r.Amount)))
+            .OrderBy(m => m.Month)];
+    }
+}
+
 public sealed record CashFlowEventView(DateOnly Date, string Description, decimal Signed, CashFlowEventKind Kind, Certainty Certainty);
 
 public sealed record DeficitView(DateOnly StartDate, decimal BalanceAtStart, string TriggerDescription, decimal TriggerAmount, decimal LowestBalance, DateOnly LowestBalanceDate, DateOnly? RecoveryDate);
@@ -233,6 +270,71 @@ public sealed class CashFlowQueryHandler(ITenantContext tenant, CashFlowInputBui
             explainOn,
             [.. explanation.Steps.Select(s => new ExplanationLine(s.Code, s.Label, s.Operator, s.Amount))],
             [.. assumptions.Select(a => a.Description)],
+            result.Version.ToString());
+    }
+}
+
+public sealed record MonthlyOutlookView(DateOnly Month, decimal Income, decimal Bills, decimal VariableSpending, decimal CardInvoices, decimal Installments, decimal Net, decimal ClosingBalance, decimal LowestBalance);
+
+/// <summary>Projeção mês a mês (FIN-067). <c>Baseline</c> mostra a premissa de variáveis usada.</summary>
+public sealed record CashFlowOutlookView(
+    DateOnly AsOf,
+    DateOnly HorizonEnd,
+    decimal OpeningBalance,
+    IReadOnlyList<MonthlyOutlookView> Months,
+    DeficitView? FirstDeficit,
+    decimal LowestBalance,
+    DateOnly LowestBalanceDate,
+    VariableBaseline Baseline,
+    IReadOnlyList<string> Assumptions,
+    string EngineVersion);
+
+/// <summary>Projeção de 6 ou 12 meses: o mês corrente e os seguintes, até o último dia do último mês.</summary>
+[RequiresPermission(Permission.WorkspaceView)]
+public sealed record GetCashFlowOutlookQuery(int Months = 12) : IQuery<Result<CashFlowOutlookView>>;
+
+public sealed class CashFlowOutlookQueryHandler(ITenantContext tenant, CashFlowInputBuilder builder, VariableHistory history, WorkspaceClock workspaceClock)
+    : IQueryHandler<GetCashFlowOutlookQuery, Result<CashFlowOutlookView>>
+{
+    public const int MaxMonths = 12;
+    private static readonly CashFlowEngine Engine = new();
+    private static readonly System.Globalization.CultureInfo PtBr = System.Globalization.CultureInfo.GetCultureInfo("pt-BR");
+
+    public async Task<Result<CashFlowOutlookView>> Handle(GetCashFlowOutlookQuery query, CancellationToken cancellationToken)
+    {
+        var today = await workspaceClock.TodayAsync(cancellationToken);
+        var months = Math.Clamp(query.Months, 1, MaxMonths);
+        var horizonEnd = new DateOnly(today.Year, today.Month, 1).AddMonths(months).AddDays(-1);
+        var baseline = CashFlowOutlook.Baseline(await history.ClosedMonthsAsync(today, cancellationToken));
+        var (input, assumptions) = await builder.BuildAsync(tenant.WorkspaceId, today, horizonEnd, cancellationToken, baseline);
+        var result = Engine.Calculate(input);
+        var projection = result.Value;
+        var deficit = projection.Deficits.FirstOrDefault();
+
+        var notes = new List<string>();
+        if (baseline.MonthsUsed > 0)
+        {
+            notes.Add($"A partir do próximo mês, gastos sem recorrência nem parcelamento seguem a média de {baseline.MonthsUsed} mês(es) fechado(s): {baseline.Spending.ToString("C", PtBr)} por mês"
+                + (baseline.Income > 0m ? $", e receitas variáveis, {baseline.Income.ToString("C", PtBr)} por mês." : "."));
+        }
+        else
+        {
+            notes.Add("Ainda não há um mês fechado com lançamentos: a projeção considera só contas fixas, faturas e parcelas, sem gastos do dia a dia.");
+        }
+
+        notes.AddRange(assumptions.Select(a => a.Description));
+        notes.Add("Aportes em metas e planos de quitação salvos ainda não entram nesta projeção.");
+
+        return new CashFlowOutlookView(
+            today,
+            horizonEnd,
+            input.OpeningBalance,
+            [.. CashFlowOutlook.Months(projection).Select(m => new MonthlyOutlookView(m.Month, m.Income, m.Bills, m.VariableSpending, m.CardInvoices, m.Installments, m.Net, m.ClosingBalance, m.LowestBalance))],
+            deficit is null ? null : new DeficitView(deficit.StartDate, deficit.BalanceAtStart, deficit.TriggerEvent.Description, deficit.TriggerEvent.Amount, deficit.LowestBalance, deficit.LowestBalanceDate, deficit.RecoveryDate),
+            projection.LowestBalance,
+            projection.LowestBalanceDate,
+            baseline,
+            notes,
             result.Version.ToString());
     }
 }

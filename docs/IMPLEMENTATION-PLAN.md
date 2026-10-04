@@ -268,7 +268,7 @@
 | T-202 | V1 | Metas e contribuições | TODO | T-071 | `Domain/Goals/*` | Unit + integração | FIN-068, FIN-069 |
 | T-203 | V1 | Reserva de emergência, ativos/passivos, patrimônio líquido e evolução | TODO | T-201, T-202 | `Domain/NetWorth/*` | Unit + integração | FIN-109–FIN-111 |
 | T-204 | V1 | Plano de Recuperação Financeira + modo recuperação no dashboard | TODO | T-200, T-201, T-203 | `Domain/Engines/Recovery/*` | Unit por etapa | FIN-063, FIN-114 · Gate G2 |
-| T-205 | V1 | Projeção 6/12 meses | TODO | T-100 | `Domain/Engines/CashFlow/*` | Unit | FIN-067 |
+| T-205 | V1 | Projeção 6/12 meses | DONE | T-100 | `Domain/Engines/CashFlow/CashFlowOutlook.cs`, `Application/CashFlow/*`, `Pages/CashFlow/CashFlowOutlookPanel.razor` | Unit + integração | FIN-067 · 2026-10-04: mês a mês (receitas, contas, gastos variáveis, faturas, parcelas, resultado, saldo final) com gráfico e tabela; premissa de variáveis = média dos últimos 3 meses fechados (sem recorrência, parcelamento ou pagamento de dívida), a partir do mês seguinte; API `/cash-flow/outlook?months=6\|12`. Metas e plano de dívida salvo entram com T-202/T-200 |
 | T-206 | V1 | "Posso comprar?" e comparação de cenários | TODO | T-205, T-200 | `Domain/Engines/Simulation/*` | Unit | FIN-107, FIN-108 |
 | T-207 | V1 | `FinancialInsightEngine` básico (variação por categoria, assinaturas) | TODO | T-118, T-201 | `Domain/Engines/Insights/*` | Unit: nenhum número inventado | FIN-073, FIN-074 |
 | T-208 | V1 | Relatórios essenciais e avançados | TODO | T-203 | `Application/Reports/*` | Integração | FIN-076, FIN-077 |

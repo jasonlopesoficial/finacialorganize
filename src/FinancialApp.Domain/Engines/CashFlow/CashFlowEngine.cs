@@ -17,6 +17,12 @@ public enum CashFlowEventKind
     DebtPayment,
     GoalContribution,
     SimulatedPurchase,
+
+    /// <summary>Gasto variável estimado pela média dos últimos meses (projeção longa, T-205).</summary>
+    VariableSpending,
+
+    /// <summary>Receita variável estimada pela média dos últimos meses (projeção longa, T-205).</summary>
+    VariableIncome,
 }
 
 /// <summary>Confiança no evento: confirmado (lançado), esperado (recorrência fixa) ou estimado (valor que varia).</summary>
@@ -195,6 +201,7 @@ public sealed class CashFlowEngine : IFinancialEngine<CashFlowInput, CashFlowPro
                 (CashFlowDirection.Inflow, _) => "Receitas previstas",
                 (_, "CARD_INVOICES") => "Faturas de cartão",
                 (_, "INSTALLMENTS") => "Parcelas de dívidas",
+                (_, "VARIABLE_SPENDING") => "Gastos variáveis estimados",
                 _ => "Contas previstas",
             };
             var names = string.Join(", ", group.Select(e => e.Description).Distinct().Take(5));
@@ -221,6 +228,7 @@ public sealed class CashFlowEngine : IFinancialEngine<CashFlowInput, CashFlowPro
     {
         CashFlowEventKind.CardInvoice => "CARD_INVOICES",
         CashFlowEventKind.LoanInstallment or CashFlowEventKind.DebtPayment => "INSTALLMENTS",
+        CashFlowEventKind.VariableSpending => "VARIABLE_SPENDING",
         _ => "PROJECTED_BILLS",
     };
 }

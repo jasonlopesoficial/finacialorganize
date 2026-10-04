@@ -7,6 +7,7 @@
 @using FinancialApp.Domain.Engines.CashFlow
 @using Syncfusion.Blazor.Charts
 @inject IQueryHandler<GetCashFlowQuery, Result<CashFlowView>> GetCashFlow
+@inject IQueryHandler<GetCashFlowOutlookQuery, Result<CashFlowOutlookView>> GetOutlook
 @inject IConfiguration Configuration
 
 <PageTitle>Fluxo de caixa · FinancialApp</PageTitle>
@@ -20,7 +21,7 @@
     <div class="status-message status-message--error" role="alert"><strong>Atenção:</strong> @_error</div>
 }
 
-@if (_view is null)
+@if (_view is null && _outlook is null)
 {
     <LoadingSkeleton Label="Calculando projeção…" />
 }
@@ -30,10 +31,22 @@ else
         <div class="segmented" role="group" aria-label="Horizonte">
             @foreach (var days in Horizons)
             {
-                <button class="segmented__option" aria-pressed="@(_days == days ? "true" : "false")" @onclick="() => ChangeHorizonAsync(days)">@days dias</button>
+                <button class="segmented__option" aria-pressed="@(_months == 0 && _days == days ? "true" : "false")" @onclick="() => ChangeHorizonAsync(days)">@days dias</button>
+            }
+            @foreach (var months in MonthHorizons)
+            {
+                <button class="segmented__option" aria-pressed="@(_months == months ? "true" : "false")" @onclick="() => ChangeMonthsAsync(months)">@months meses</button>
             }
         </div>
     </div>
+}
+
+@if (_months > 0 && _outlook is not null)
+{
+    <CashFlowOutlookPanel View="_outlook" ChartLicensed="_chartLicensed" />
+}
+else if (_view is not null)
+{
 
     @if (_view.FirstDeficit is { } deficit)
     {
@@ -187,8 +200,11 @@ else
 @code {
     private static readonly CultureInfo PtBr = CultureInfo.GetCultureInfo("pt-BR");
     private static readonly int[] Horizons = [30, 60, 90];
+    private static readonly int[] MonthHorizons = [6, 12];
 
     private CashFlowView? _view;
+    private CashFlowOutlookView? _outlook;
+    private int _months;
     private List<ChartPoint> _points = [];
     private Dictionary<DateOnly, decimal> _closing = [];
     private bool _chartLicensed;
@@ -206,8 +222,23 @@ else
         return LoadAsync();
     }
 
+    private async Task ChangeMonthsAsync(int months)
+    {
+        _months = months;
+        var result = await GetOutlook.Handle(new GetCashFlowOutlookQuery(months), CancellationToken.None);
+        if (result.IsFailure)
+        {
+            _error = result.Error.Message;
+            return;
+        }
+
+        _error = null;
+        _outlook = result.Value;
+    }
+
     private async Task ChangeHorizonAsync(int days)
     {
+        _months = 0;
         _days = days;
         _explainOn = null;
         await LoadAsync();

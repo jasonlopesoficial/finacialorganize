@@ -22,6 +22,7 @@ public static class DependencyInjection
         services.AddScoped<FinancialApp.Application.Recurring.RecurringMaterializer>();
         services.AddScoped<FinancialApp.Application.Budgets.BudgetCalculator>();
         services.AddScoped<FinancialApp.Application.CashFlow.CashFlowInputBuilder>();
+        services.AddScoped<FinancialApp.Application.CashFlow.VariableHistory>();
         services.AddScoped<FinancialApp.Application.CashFlow.CashFlowAlertService>();
         services.AddScoped<FinancialApp.Application.Onboarding.DiagnosisService>();
         services.AddScoped<FinancialApp.Application.Imports.ImportRowBuilder>();
