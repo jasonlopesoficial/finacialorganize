@@ -101,13 +101,7 @@
 </div>
 
 @code {
-    private static readonly NavGroup[] Groups =
-    [
-        new("Visão geral", [new("inicio", "Início", "home", true), new("diagnostico", "Diagnóstico", "compass")]),
-        new("Dia a dia", [new("lancamentos", "Lançamentos", "list"), new("contas", "Contas", "wallet"), new("cartoes", "Cartões", "card"), new("recorrencias", "Recorrências", "repeat"), new("importar", "Importar extrato", "upload")]),
-        new("Planejamento", [new("orcamento", "Orçamento", "pie"), new("fluxo-de-caixa", "Fluxo de caixa", "trend"), new("dividas", "Dívidas", "debt")]),
-        new("Configurações", [new("categorias", "Categorias", "tag"), new("workspace/membros", "Membros", "users"), new("assinatura", "Assinatura", "star")]),
-    ];
+    private static IReadOnlyList<AppNavigation.NavGroup> Groups => AppNavigation.Groups;
 
     private bool _navOpen;
 
@@ -126,11 +120,7 @@
         }
     }
 
-    private static string Initial(string? name) => string.IsNullOrWhiteSpace(name) ? "?" : name.Trim()[..1].ToUpperInvariant();
+    private static string Initial(string? name) => AppNavigation.Initial(name);
 
     public void Dispose() => Navigation.LocationChanged -= OnLocationChanged;
-
-    private sealed record NavItem(string Href, string Label, string Icon, bool Exact = false);
-
-    private sealed record NavGroup(string Title, NavItem[] Items);
 }

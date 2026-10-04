@@ -27,39 +27,43 @@ else
         </div>
     }
 
+    <section class="seats" aria-label="Vagas do espaço">
+        <span class="seats__dots" aria-hidden="true">
+            @for (var i = 0; i < _overview.MaxMembers; i++)
+            {
+                <span class="seats__dot @(i < _overview.Members.Count ? "is-member" : i < _overview.Members.Count + _overview.PendingInvitations.Count ? "is-invited" : null)"></span>
+            }
+        </span>
+        <span><strong>@(_overview.Members.Count + _overview.PendingInvitations.Count) de @_overview.MaxMembers vagas</strong> usadas · @_overview.Members.Count @(_overview.Members.Count == 1 ? "pessoa" : "pessoas") e @_overview.PendingInvitations.Count @(_overview.PendingInvitations.Count == 1 ? "convite" : "convites")</span>
+    </section>
+
     <section class="card" aria-labelledby="members-title">
-        <h2 id="members-title">Quem participa</h2>
-        <table class="data-table data-table--stack">
-            <thead>
-                <tr><th scope="col">Nome</th><th scope="col">Papel</th><th scope="col"><span class="visually-hidden">Ações</span></th></tr>
-            </thead>
-            <tbody>
-                @foreach (var member in _overview.Members)
-                {
-                    <tr>
-                        <td data-label="Nome">@member.DisplayName @(member.IsMe ? "(você)" : null)</td>
-                        <td data-label="Papel">
-                            @if (CanManage(member))
-                            {
-                                <label class="visually-hidden" for="role-@member.MemberId">Papel de @member.DisplayName</label>
-                                <AppSelect TValue="WorkspaceRole" Id="@($"role-{member.MemberId}")" Value="member.Role" Options="RoleOptions"
-                                           ValueChanged="v => ChangeRoleAsync(member, v.ToString())" />
-                            }
-                            else
-                            {
-                                @RoleName(member.Role)
-                            }
-                        </td>
-                        <td class="data-table__actions">
-                            @if (CanManage(member))
-                            {
-                                <button class="btn btn--small" @onclick="() => RemoveAsync(member)">Remover</button>
-                            }
-                        </td>
-                    </tr>
-                }
-            </tbody>
-        </table>
+        <div class="panel-head"><h2 id="members-title">Quem participa</h2></div>
+        <ul class="item-list member-list">
+            @foreach (var member in _overview.Members)
+            {
+                <li class="item-row member">
+                    <span class="avatar member__avatar" aria-hidden="true">@FinancialApp.Web.Components.Layout.AppNavigation.Initial(member.DisplayName)</span>
+                    <span class="item-row__main">
+                        <span class="item-row__title">@member.DisplayName @(member.IsMe ? "(você)" : null)</span>
+                        <span class="item-row__meta">@RelationshipName(member.Relationship) · desde @member.JoinedAt.ToBrasilia().ToString("dd/MM/yyyy")</span>
+                    </span>
+                    <span class="member__role">
+                        @if (CanManage(member))
+                        {
+                            <label class="visually-hidden" for="role-@member.MemberId">Papel de @member.DisplayName</label>
+                            <AppSelect TValue="WorkspaceRole" Id="@($"role-{member.MemberId}")" Value="member.Role" Options="RoleOptions"
+                                       ValueChanged="v => ChangeRoleAsync(member, v.ToString())" />
+                            <button class="icon-button icon-button--danger" @onclick="() => RemoveAsync(member)" aria-label="@($"Remover {member.DisplayName}")" title="Remover"><Icon Name="trash" Size="18" /></button>
+                        }
+                        else
+                        {
+                            <span class="status-badge @(member.Role == WorkspaceRole.Owner ? "status-badge--ok" : "status-badge--muted")">@RoleName(member.Role)</span>
+                        }
+                    </span>
+                </li>
+            }
+        </ul>
     </section>
 
     @if (ManagesMembers)
@@ -67,15 +71,19 @@ else
         @if (_overview.PendingInvitations.Count > 0)
         {
             <section class="card" aria-labelledby="pending-title">
-                <h2 id="pending-title">Convites pendentes</h2>
-                <ul class="plain-list">
+                <div class="panel-head"><h2 id="pending-title">Convites pendentes</h2></div>
+                <ul class="item-list">
                     @foreach (var invitation in _overview.PendingInvitations)
                     {
-                        <li class="row-between">
-                            <span>@invitation.Email · @RoleName(invitation.Role) · expira em @invitation.ExpiresAt.ToBrasilia().ToString("dd/MM")</span>
+                        <li class="item-row invite-row">
+                            <span class="item-row__icon" aria-hidden="true"><Icon Name="bell" Size="20" /></span>
+                            <span class="item-row__main">
+                                <span class="item-row__title">@invitation.Email</span>
+                                <span class="item-row__meta">@RoleName(invitation.Role) · expira em @invitation.ExpiresAt.ToBrasilia().ToString("dd/MM")</span>
+                            </span>
                             <span class="row-actions">
                                 <button class="btn btn--small" @onclick="() => ResendAsync(invitation.InvitationId)">Reenviar</button>
-                                <button class="btn btn--small" @onclick="() => RevokeAsync(invitation.InvitationId)">Cancelar</button>
+                                <button class="btn btn--small btn--danger" @onclick="() => RevokeAsync(invitation.InvitationId)">Cancelar</button>
                             </span>
                         </li>
                     }
@@ -86,13 +94,14 @@ else
         @if (_overview.Type == WorkspaceType.Family)
         {
             <section class="card" aria-labelledby="invite-title">
-                <h2 id="invite-title">Convidar pessoa</h2>
+                <div class="panel-head"><h2 id="invite-title">Convidar pessoa</h2></div>
                 <p class="field-hint">Cada pessoa entra com o próprio login. Nunca compartilhe sua senha.</p>
                 <EditForm Model="_invite" OnValidSubmit="InviteAsync" class="form-stack" FormName="invite-member">
                     <div class="form-field">
                         <label for="invite-email">E-mail</label>
                         <InputText id="invite-email" type="email" @bind-Value="_invite.Email" autocomplete="off" />
                     </div>
+                    <div class="form-grid invite-grid">
                     <div class="form-field">
                         <label for="invite-role">Papel</label>
                         <AppSelect TValue="WorkspaceRole" Id="invite-role" @bind-Value="_invite.Role" Options="RoleOptions" />
@@ -101,7 +110,8 @@ else
                         <label for="invite-relationship">Relação</label>
                         <AppSelect TValue="MemberRelationship" Id="invite-relationship" @bind-Value="_invite.Relationship" Options="RelationshipOptions" />
                     </div>
-                    <button type="submit" class="btn btn--primary" disabled="@_busy">Enviar convite</button>
+                    </div>
+                    <button type="submit" class="btn btn--primary" disabled="@_busy"><Icon Name="bell" Size="18" />Enviar convite</button>
                 </EditForm>
             </section>
         }
@@ -123,6 +133,9 @@ else
     private bool ManagesMembers => _overview?.MyRole is WorkspaceRole.Owner or WorkspaceRole.Admin;
 
     private List<SelectOption<WorkspaceRole>> RoleOptions => [.. AssignableRoles.Select(r => new SelectOption<WorkspaceRole>(r, RoleName(r)))];
+
+    private static string RelationshipName(MemberRelationship relationship) =>
+        relationship == MemberRelationship.Self ? "Titular" : relationship == MemberRelationship.Dependent ? "Dependente" : RelationshipOptions.FirstOrDefault(o => o.Value == relationship)?.Label ?? "Membro";
 
     private static readonly List<SelectOption<MemberRelationship>> RelationshipOptions =
     [

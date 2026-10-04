@@ -1,0 +1,72 @@
+@inherits LayoutComponentBase
+
+@*
+    Shell do app para páginas Static SSR (Minha conta, que precisa do HttpContext do Identity): mesmo menu lateral e
+    barra inferior do MainLayout, sem estado interativo. Sem troca de espaço nem notificações (exigem circuito).
+*@
+<a class="skip-link" href="#main-content">Pular para o conteúdo</a>
+
+<div class="shell shell--static">
+    <aside class="sidebar" aria-label="Menu">
+        <div class="sidebar__brand">
+            <a href="inicio" class="brand">
+                <BrandMark />
+                <span class="brand__name">@BrandInfo.Name</span>
+            </a>
+        </div>
+
+        <nav class="sidebar__nav" aria-label="Navegação principal">
+            @foreach (var group in AppNavigation.Groups)
+            {
+                <p class="sidebar__group">@group.Title</p>
+                <ul>
+                    @foreach (var item in group.Items)
+                    {
+                        <li>
+                            <NavLink href="@item.Href" Match="@(item.Exact ? NavLinkMatch.All : NavLinkMatch.Prefix)" class="sidebar__link">
+                                <Icon Name="@item.Icon" />
+                                <span>@item.Label</span>
+                            </NavLink>
+                        </li>
+                    }
+                </ul>
+            }
+        </nav>
+
+        <AuthorizeView>
+            <Authorized>
+                <div class="sidebar__user">
+                    <a href="Account/Manage" class="sidebar__account sidebar__account--active" title="Minha conta" aria-current="page">
+                        <span class="avatar" aria-hidden="true">@AppNavigation.Initial(context.User.Identity?.Name)</span>
+                        <span class="sidebar__email">@context.User.Identity?.Name</span>
+                    </a>
+                    <form method="post" action="Account/Logout">
+                        <AntiforgeryToken />
+                        <button type="submit" class="icon-button icon-button--nav" aria-label="Sair" title="Sair">
+                            <Icon Name="logout" />
+                        </button>
+                    </form>
+                </div>
+            </Authorized>
+        </AuthorizeView>
+    </aside>
+
+    <div class="shell__main">
+        <header class="topbar">
+            <a href="inicio" class="brand brand--compact topbar__brand" aria-label="@BrandInfo.Name, início"><BrandMark /></a>
+            <a href="inicio" class="topbar__back"><Icon Name="chevron-right" Size="16" Class="icon--flip" />Voltar ao app</a>
+        </header>
+
+        <main id="main-content" class="content" tabindex="-1">
+            @Body
+        </main>
+    </div>
+
+    <nav class="bottombar" aria-label="Atalhos">
+        <a href="inicio" class="bottombar__link"><Icon Name="home" /><span>Início</span></a>
+        <a href="lancamentos" class="bottombar__link"><Icon Name="list" /><span>Lançamentos</span></a>
+        <a href="lancamentos?novo=despesa" class="bottombar__add" aria-label="Novo lançamento"><Icon Name="plus" Size="24" /></a>
+        <a href="fluxo-de-caixa" class="bottombar__link"><Icon Name="trend" /><span>Fluxo</span></a>
+        <a href="Account/Manage" class="bottombar__link active"><Icon Name="user" /><span>Conta</span></a>
+    </nav>
+</div>

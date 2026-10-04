@@ -1,17 +1,21 @@
 @inherits LayoutComponentBase
-@layout AccountLayout
+@layout FinancialApp.Web.Components.Layout.StaticAppLayout
 
-<nav class="manage-nav" aria-label="Minha conta">
-    <NavLink href="Account/Manage" Match="NavLinkMatch.All">Perfil</NavLink>
-    <NavLink href="Account/Manage/TwoFactorAuthentication">Verificação em duas etapas</NavLink>
-    <NavLink href="Account/Manage/ChangePassword">Senha</NavLink>
-    <NavLink href="Account/Manage/Email">E-mail</NavLink>
-    <NavLink href="Account/Manage/Sessions">Sessões</NavLink>
-    <NavLink href="Account/Manage/Privacy">Privacidade</NavLink>
-</nav>
+@* Minha conta dentro do shell do app (menu lateral), com as seções em abas. *@
+<div class="manage">
+    <header class="manage__head">
+        <p class="manage__eyebrow">Minha conta</p>
+        <nav class="manage-tabs" aria-label="Seções da conta">
+            <NavLink href="Account/Manage" Match="NavLinkMatch.All" class="manage-tab"><Icon Name="user" Size="18" />Perfil</NavLink>
+            <NavLink href="Account/Manage/TwoFactorAuthentication" class="manage-tab"><Icon Name="shield" Size="18" />Duas etapas</NavLink>
+            <NavLink href="Account/Manage/ChangePassword" class="manage-tab"><Icon Name="lock" Size="18" />Senha</NavLink>
+            <NavLink href="Account/Manage/Email" class="manage-tab"><Icon Name="bell" Size="18" />E-mail</NavLink>
+            <NavLink href="Account/Manage/Sessions" class="manage-tab"><Icon Name="users" Size="18" />Sessões</NavLink>
+            <NavLink href="Account/Manage/Privacy" class="manage-tab"><Icon Name="spark" Size="18" />Privacidade</NavLink>
+        </nav>
+    </header>
 
-@Body
-
-<div class="account-links">
-    <a href="inicio">Voltar ao painel</a>
+    <div class="card manage__body">
+        @Body
+    </div>
 </div>

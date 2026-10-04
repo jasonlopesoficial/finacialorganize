@@ -3,19 +3,59 @@
 
 <PageTitle>Minha conta · FinancialApp</PageTitle>
 
-<h1>Minha conta</h1>
+<h1 class="visually-hidden">Minha conta</h1>
 <StatusMessage />
 
 @if (_user is not null)
 {
-    <dl class="summary-list">
-        <dt>Nome</dt>
-        <dd>@_user.FullName</dd>
-        <dt>E-mail</dt>
-        <dd>@_user.Email</dd>
-        <dt>Verificação em duas etapas</dt>
-        <dd>@(_twoFactorEnabled ? "Ativada" : "Desativada") · <a href="Account/Manage/TwoFactorAuthentication">Gerenciar</a></dd>
-    </dl>
+    <div class="profile">
+        <span class="profile__avatar" aria-hidden="true">@FinancialApp.Web.Components.Layout.AppNavigation.Initial(_user.FullName)</span>
+        <div class="profile__id">
+            <h2 class="profile__name">@_user.FullName</h2>
+            <p class="profile__email">@_user.Email</p>
+        </div>
+    </div>
+
+    <ul class="settings-list">
+        <li>
+            <a class="settings-item" href="Account/Manage/TwoFactorAuthentication">
+                <span class="settings-item__icon"><Icon Name="shield" Size="20" /></span>
+                <span class="settings-item__text">
+                    <strong>Verificação em duas etapas <span class="status-badge @(_twoFactorEnabled ? "status-badge--ok" : "status-badge--pending")">@(_twoFactorEnabled ? "Ativada" : "Desativada")</span></strong>
+                    <span>Um código do aplicativo autenticador além da senha.</span>
+                </span>
+                <Icon Name="chevron-right" Size="18" Class="settings-item__go" />
+            </a>
+        </li>
+        <li>
+            <a class="settings-item" href="Account/Manage/ChangePassword">
+                <span class="settings-item__icon"><Icon Name="lock" Size="20" /></span>
+                <span class="settings-item__text"><strong>Senha</strong><span>Troque a senha de acesso.</span></span>
+                <Icon Name="chevron-right" Size="18" Class="settings-item__go" />
+            </a>
+        </li>
+        <li>
+            <a class="settings-item" href="Account/Manage/Email">
+                <span class="settings-item__icon"><Icon Name="bell" Size="20" /></span>
+                <span class="settings-item__text"><strong>E-mail</strong><span>@_user.Email</span></span>
+                <Icon Name="chevron-right" Size="18" Class="settings-item__go" />
+            </a>
+        </li>
+        <li>
+            <a class="settings-item" href="Account/Manage/Sessions">
+                <span class="settings-item__icon"><Icon Name="users" Size="20" /></span>
+                <span class="settings-item__text"><strong>Sessões</strong><span>Saia dos outros aparelhos conectados.</span></span>
+                <Icon Name="chevron-right" Size="18" Class="settings-item__go" />
+            </a>
+        </li>
+        <li>
+            <a class="settings-item" href="Account/Manage/Privacy">
+                <span class="settings-item__icon"><Icon Name="spark" Size="20" /></span>
+                <span class="settings-item__text"><strong>Privacidade</strong><span>Exporte seus dados ou exclua a conta.</span></span>
+                <Icon Name="chevron-right" Size="18" Class="settings-item__go" />
+            </a>
+        </li>
+    </ul>
 }
 
 @code {

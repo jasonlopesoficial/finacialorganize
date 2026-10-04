@@ -54,78 +54,81 @@ else if (_view.Status is null)
 }
 else
 {
-    <section class="card" aria-labelledby="status-title">
-        <h2 id="status-title">Situação</h2>
-        <dl class="summary-list">
-            <dt>Estado</dt>
-            <dd><strong>@StatusText(_view.Status.Value)</strong></dd>
+    <section class="plan-hero" aria-labelledby="status-title">
+        <div class="plan-hero__main">
+            <p class="plan-hero__label" id="status-title">Seu plano</p>
+            <p class="plan-hero__name">@BrandInfo.Name mensal</p>
+            <p class="plan-hero__price"><HeroAmount Value="_view.Price" /> <span>/mês por espaço</span></p>
+            <span class="plan-hero__status plan-hero__status--@StatusTone(_view.Status.Value)">@StatusText(_view.Status.Value)</span>
+        </div>
+        <dl class="plan-hero__facts">
             @if (_view.Status == SubscriptionStatus.Trialing)
             {
-                <dt>Gratuito até</dt>
-                <dd>@Date(_view.TrialEndsAt)</dd>
+                <div><dt>Gratuito até</dt><dd>@Date(_view.TrialEndsAt)</dd></div>
             }
             @if (_view.Status == SubscriptionStatus.Canceled)
             {
-                <dt>Acesso até</dt>
-                <dd>@Date(_view.AccessEndsAt)</dd>
+                <div><dt>Acesso até</dt><dd>@Date(_view.AccessEndsAt)</dd></div>
             }
             @if (_view.CanManage && _view.NextBillingAt is not null)
             {
-                <dt>Próxima cobrança</dt>
-                <dd>@Date(_view.NextBillingAt) · <MoneyText Value="_view.Price" /></dd>
+                <div><dt>Próxima cobrança</dt><dd>@Date(_view.NextBillingAt)</dd></div>
             }
             @if (_view.CanManage)
             {
-                <dt>Cartão</dt>
-                <dd>@_view.CardBrand •••• @_view.CardLast4</dd>
+                <div><dt>Cartão</dt><dd>@_view.CardBrand •••• @_view.CardLast4</dd></div>
             }
         </dl>
     </section>
 
-    @if (_view.CanManage && _view.Status is not SubscriptionStatus.Canceled and not SubscriptionStatus.Expired)
-    {
-        <section class="card" aria-labelledby="card-title">
-            <h2 id="card-title">Trocar cartão</h2>
-            <CardChooser @ref="_newCard" FakeCardIndex="1" Legend="Novo cartão" />
-            <button class="btn btn--small" disabled="@_busy" @onclick="UpdateCardAsync">Salvar novo cartão</button>
-        </section>
-    }
+    <div class="billing-grid">
+        @if (_view.CanManage && _view.Status is not SubscriptionStatus.Canceled and not SubscriptionStatus.Expired)
+        {
+            <section class="card" aria-labelledby="card-title">
+                <div class="panel-head"><h2 id="card-title">Trocar cartão</h2></div>
+                <CardChooser @ref="_newCard" FakeCardIndex="1" Legend="Novo cartão" />
+                <button class="btn btn--primary btn--small" disabled="@_busy" @onclick="UpdateCardAsync">Salvar novo cartão</button>
+            </section>
+        }
 
-    @if (_view.CanManage && _view.Payments.Count > 0)
-    {
-        <section class="card" aria-labelledby="payments-title">
-            <h2 id="payments-title">Pagamentos</h2>
-            <table class="data-table data-table--stack">
-                <thead><tr><th scope="col">Data</th><th scope="col">Valor</th><th scope="col">Resultado</th></tr></thead>
-                <tbody>
+        @if (_view.CanManage && _view.Payments.Count > 0)
+        {
+            <section class="card" aria-labelledby="payments-title">
+                <div class="panel-head"><h2 id="payments-title">Pagamentos</h2><span class="panel-head__hint">@_view.Payments.Count</span></div>
+                <ul class="item-list">
                     @foreach (var payment in _view.Payments)
                     {
-                        <tr>
-                            <td data-label="Data">@Date(payment.AttemptedAt)</td>
-                            <td data-label="Valor"><MoneyText Value="payment.Amount" /></td>
-                            <td data-label="Resultado">@(payment.Status == PaymentStatus.Approved ? "Aprovado" : "Recusado")</td>
-                        </tr>
+                        var ok = payment.Status == PaymentStatus.Approved;
+                        <li class="item-row">
+                            <span class="item-row__icon @(ok ? "item-row__icon--positive" : "item-row__icon--negative")" aria-hidden="true"><Icon Name="@(ok ? "check" : "close")" Size="18" /></span>
+                            <span class="item-row__main">
+                                <span class="item-row__title">@(ok ? "Pagamento aprovado" : "Pagamento recusado")</span>
+                                <span class="item-row__meta">@Date(payment.AttemptedAt)</span>
+                            </span>
+                            <MoneyText Value="payment.Amount" />
+                        </li>
                     }
-                </tbody>
-            </table>
-        </section>
-    }
+                </ul>
+            </section>
+        }
+    </div>
 
     @if (_view.CanManage && _view.Status is SubscriptionStatus.Trialing or SubscriptionStatus.Active or SubscriptionStatus.PastDue or SubscriptionStatus.Suspended)
     {
-        <section class="card" aria-labelledby="cancel-title">
+        <section class="card danger-zone" aria-labelledby="cancel-title">
             <h2 id="cancel-title">Cancelar assinatura</h2>
             @if (_confirmCancel)
             {
                 <p>Tem certeza? Você continua com acesso até o fim do período já pago (ou do período gratuito). Seus dados não são apagados.</p>
                 <div class="row-actions">
-                    <button class="btn btn--small" disabled="@_busy" @onclick="CancelAsync">Sim, cancelar</button>
+                    <button class="btn btn--small btn--danger" disabled="@_busy" @onclick="CancelAsync">Sim, cancelar</button>
                     <button class="btn btn--small" @onclick="() => _confirmCancel = false">Manter assinatura</button>
                 </div>
             }
             else
             {
-                <button class="btn btn--small" @onclick="() => _confirmCancel = true">Cancelar assinatura</button>
+                <p class="field-hint">Sem multa. O acesso continua até o fim do período já pago, e seus dados não são apagados.</p>
+                <button class="btn btn--small btn--danger" @onclick="() => _confirmCancel = true">Cancelar assinatura</button>
             }
         </section>
     }
@@ -242,6 +245,13 @@ else
         error is ValidationError validation ? string.Join(" ", validation.Errors.Select(e => e.Message)) : error.Message;
 
     private static string Date(DateTimeOffset? value) => value?.ToBrasilia().ToString("dd/MM/yyyy") ?? "—";
+
+    private static string StatusTone(SubscriptionStatus status) => status switch
+    {
+        SubscriptionStatus.Trialing or SubscriptionStatus.Active => "ok",
+        SubscriptionStatus.PastDue => "warning",
+        _ => "alert",
+    };
 
     internal static string StatusText(SubscriptionStatus status) => status switch
     {
