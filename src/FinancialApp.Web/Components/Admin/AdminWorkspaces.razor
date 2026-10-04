@@ -1,37 +1,104 @@
 @page "/admin/espacos"
+@using Syncfusion.Blazor.Grids
 @inject AdminDirectory Directory
+@inject TimeProvider Clock
+@inject NavigationManager Navigation
 
 <PageTitle>Espaços · Administração</PageTitle>
-<div class="row-between page-heading"><PageHeader Title="Espaços" Subtitle="Situação, membros e assinatura" /></div>
+<div class="row-between page-heading"><PageHeader Title="Espaços" Subtitle="Situação, membros e assinatura. Clique numa linha para ver o espaço" /></div>
 
-<form class="debt-inputs" @onsubmit="SearchAsync" @onsubmit:preventDefault>
-    <div class="form-field"><label for="ws-search">Nome do espaço</label><input id="ws-search" @bind="_term" /></div>
-    <div class="form-field"><button type="submit" class="btn btn--primary">Buscar</button></div>
-</form>
-
-<section class="card table-scroll cash-flow__section" aria-label="Espaços">
-    <table class="data-table data-table--stack">
-        <thead><tr><th scope="col">Nome</th><th scope="col">Tipo</th><th scope="col">Criado</th><th scope="col" class="numeric">Membros</th><th scope="col">Assinatura</th></tr></thead>
-        <tbody>
-            @foreach (var ws in _rows)
-            {
-                <tr>
-                    <td data-label="Nome"><a href="@($"admin/espacos/{ws.Id}")">@ws.Name</a>@(ws.Status == WorkspaceStatus.Active ? null : $" ({AdminTexts.Of(ws.Status)})")</td>
-                    <td data-label="Tipo">@(ws.Type == WorkspaceType.Family ? "Familiar" : "Individual")</td>
-                    <td data-label="Criado" class="nowrap">@DisplayTime.ToBrasilia(ws.CreatedAt).ToString("dd/MM/yyyy")</td>
-                    <td data-label="Membros" class="numeric">@ws.Members</td>
-                    <td data-label="Assinatura">@AdminTexts.Of(ws.Subscription)</td>
-                </tr>
-            }
-        </tbody>
-    </table>
+<section class="card admin-grid-card" aria-label="Espaços">
+    <SfGrid ID="WorkspacesGrid" @ref="_grid" TValue="WorkspaceGridRow" DataSource="@_rows" AllowPaging="true" AllowSorting="true" AllowFiltering="true"
+            AllowExcelExport="true" AllowResizing="true" EnableHover="true" Toolbar="@Toolbar" Height="auto">
+        <GridEvents OnToolbarClick="ToolbarClickAsync" RowSelected="OpenAsync" TValue="WorkspaceGridRow" />
+        <GridFilterSettings Type="FilterType.Excel" />
+        <GridPageSettings PageSize="15" PageSizes="@PageSizes" />
+        <GridSortSettings>
+            <GridSortColumns><GridSortColumn Field="@nameof(WorkspaceGridRow.CreatedAt)" Direction="SortDirection.Descending" /></GridSortColumns>
+        </GridSortSettings>
+        <GridColumns>
+            <GridColumn Field="@nameof(WorkspaceGridRow.Id)" IsPrimaryKey="true" Visible="false" />
+            <GridColumn Field="@nameof(WorkspaceGridRow.Name)" HeaderText="Espaço" MinWidth="220">
+                <Template>
+                    @{ var w = (WorkspaceGridRow)context; }
+                    <span class="grid-person">
+                        <span class="avatar avatar--soft" aria-hidden="true"><Icon Name="@(w.Type == "Familiar" ? "family" : "user")" Size="16" /></span>
+                        <span><strong>@w.Name</strong><small>@w.Type</small></span>
+                    </span>
+                </Template>
+            </GridColumn>
+            <GridColumn Field="@nameof(WorkspaceGridRow.Type)" HeaderText="Tipo" Width="120" />
+            <GridColumn Field="@nameof(WorkspaceGridRow.Status)" HeaderText="Situação" Width="150" />
+            <GridColumn Field="@nameof(WorkspaceGridRow.CreatedAt)" HeaderText="Criado" Type="ColumnType.DateTime" Format="dd/MM/yyyy" Width="130" />
+            <GridColumn Field="@nameof(WorkspaceGridRow.Members)" HeaderText="Membros" TextAlign="TextAlign.Right" Width="110" />
+            <GridColumn Field="@nameof(WorkspaceGridRow.Subscription)" HeaderText="Assinatura" Width="150">
+                <Template>
+                    @{ var w = (WorkspaceGridRow)context; }
+                    <span class="status-badge @w.SubscriptionTone">@w.Subscription</span>
+                </Template>
+            </GridColumn>
+        </GridColumns>
+    </SfGrid>
 </section>
 
 @code {
-    private string? _term;
-    private IReadOnlyList<AdminWorkspaceRow> _rows = [];
+    private static readonly List<object> Toolbar = ["Search", "ExcelExport", "CsvExport"];
+    private static readonly int[] PageSizes = [15, 30, 50, 100];
+    private SfGrid<WorkspaceGridRow>? _grid;
+    private List<WorkspaceGridRow> _rows = [];
 
-    protected override Task OnInitializedAsync() => SearchAsync();
+    protected override async Task OnInitializedAsync()
+    {
+        var rows = await Directory.SearchWorkspacesAsync(null, CancellationToken.None);
+        _rows = [.. rows.Select(w => new WorkspaceGridRow
+        {
+            Id = w.Id,
+            Name = w.Name,
+            Type = w.Type == WorkspaceType.Family ? "Familiar" : "Individual",
+            Status = AdminTexts.Of(w.Status),
+            CreatedAt = DisplayTime.ToBrasilia(w.CreatedAt).DateTime,
+            Members = w.Members,
+            Subscription = w.Subscription is null ? "Sem assinatura" : AdminTexts.Of(w.Subscription),
+            SubscriptionTone = w.Subscription switch
+            {
+                SubscriptionStatus.Active or SubscriptionStatus.Trialing => "status-badge--ok",
+                SubscriptionStatus.PastDue or SubscriptionStatus.Suspended => "status-badge--alert",
+                _ => "status-badge--muted",
+            },
+        })];
+    }
 
-    private async Task SearchAsync() => _rows = await Directory.SearchWorkspacesAsync(_term, CancellationToken.None);
+    private void OpenAsync(RowSelectEventArgs<WorkspaceGridRow> args)
+    {
+        if (args.Data is { } row)
+        {
+            Navigation.NavigateTo($"admin/espacos/{row.Id}");
+        }
+    }
+
+    private async Task ToolbarClickAsync(Syncfusion.Blazor.Navigations.ClickEventArgs args)
+    {
+        var properties = new ExcelExportProperties { FileName = $"espacos-{Clock.GetUtcNow().ToBrasilia():yyyyMMdd}.xlsx" };
+        if (args.Item.Id == "WorkspacesGrid_excelexport")
+        {
+            await _grid!.ExportToExcelAsync(properties);
+        }
+        else if (args.Item.Id == "WorkspacesGrid_csvexport")
+        {
+            properties.FileName = properties.FileName.Replace(".xlsx", ".csv");
+            await _grid!.ExportToCsvAsync(properties);
+        }
+    }
+
+    public sealed class WorkspaceGridRow
+    {
+        public Guid Id { get; init; }
+        public string Name { get; init; } = string.Empty;
+        public string Type { get; init; } = string.Empty;
+        public string Status { get; init; } = string.Empty;
+        public DateTime CreatedAt { get; init; }
+        public int Members { get; init; }
+        public string Subscription { get; init; } = string.Empty;
+        public string SubscriptionTone { get; init; } = string.Empty;
+    }
 }

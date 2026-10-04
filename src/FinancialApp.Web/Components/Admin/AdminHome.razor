@@ -1,8 +1,12 @@
 @page "/admin"
+@using Syncfusion.Blazor.Charts
 @inject AdminDirectory Directory
+@inject IConfiguration Configuration
 
 <PageTitle>Administração · FinancialApp</PageTitle>
-<div class="row-between page-heading"><PageHeader Title="Visão geral" Subtitle="Assinaturas, conversão e saúde da cobrança" /></div>
+<div class="row-between page-heading">
+    <PageHeader Title="Visão geral" Subtitle="Assinaturas, conversão e saúde da cobrança nos últimos 30 dias" />
+</div>
 
 @if (_overview is null)
 {
@@ -10,36 +14,192 @@
 }
 else
 {
-    <section class="card totals" aria-label="Negócio">
-        <div><span class="totals__label">Receita recorrente (MRR)</span><strong class="totals__value"><MoneyText Value="_overview.MonthlyRecurringRevenue" /></strong></div>
-        <div><span class="totals__label">Assinaturas ativas</span><strong class="totals__value">@Count(SubscriptionStatus.Active)</strong></div>
-        <div><span class="totals__label">Em teste</span><strong class="totals__value">@Count(SubscriptionStatus.Trialing)</strong></div>
-        <div><span class="totals__label">Em atraso</span><strong class="totals__value">@(Count(SubscriptionStatus.PastDue) + Count(SubscriptionStatus.Suspended))</strong></div>
-        <p class="field-hint">MRR = soma do preço das assinaturas ativas.</p>
+    <section class="admin-kpis" aria-label="Indicadores">
+        <div class="admin-kpi admin-kpi--hero">
+            <span class="admin-kpi__label">Receita recorrente mensal</span>
+            <HeroAmount Value="_overview.MonthlyRecurringRevenue" Class="admin-kpi__value" />
+            <span class="admin-kpi__hint">@Count(SubscriptionStatus.Active) @(Count(SubscriptionStatus.Active) == 1 ? "assinatura ativa" : "assinaturas ativas")</span>
+        </div>
+        <div class="admin-kpi">
+            <span class="admin-kpi__icon"><Icon Name="users" Size="20" /></span>
+            <span class="admin-kpi__label">Usuários</span>
+            <strong class="admin-kpi__value">@_overview.Users</strong>
+            <span class="admin-kpi__hint">+@_overview.SignupsLast30Days em 30 dias</span>
+        </div>
+        <div class="admin-kpi">
+            <span class="admin-kpi__icon"><Icon Name="star" Size="20" /></span>
+            <span class="admin-kpi__label">Em teste</span>
+            <strong class="admin-kpi__value">@Count(SubscriptionStatus.Trialing)</strong>
+            <span class="admin-kpi__hint">@_overview.TrialsStartedLast30Days iniciados em 30 dias</span>
+        </div>
+        <div class="admin-kpi">
+            <span class="admin-kpi__icon admin-kpi__icon--good"><Icon Name="trend" Size="20" /></span>
+            <span class="admin-kpi__label">Conversão</span>
+            <strong class="admin-kpi__value">@ConversionText</strong>
+            <span class="admin-kpi__hint">@_overview.ConversionsLast30Days de @_overview.TrialsStartedLast30Days testes</span>
+        </div>
+        <div class="admin-kpi">
+            <span class="admin-kpi__icon admin-kpi__icon--bad"><Icon Name="shield" Size="20" /></span>
+            <span class="admin-kpi__label">Em atraso</span>
+            <strong class="admin-kpi__value">@(Count(SubscriptionStatus.PastDue) + Count(SubscriptionStatus.Suspended))</strong>
+            <span class="admin-kpi__hint">@_overview.FailedPaymentsLast30Days pagamentos recusados</span>
+        </div>
     </section>
 
-    <section class="card totals" aria-label="Últimos 30 dias">
-        <div><span class="totals__label">Cadastros (30 dias)</span><strong class="totals__value">@_overview.SignupsLast30Days</strong></div>
-        <div><span class="totals__label">Testes iniciados</span><strong class="totals__value">@_overview.TrialsStartedLast30Days</strong></div>
-        <div><span class="totals__label">Conversões</span><strong class="totals__value">@_overview.ConversionsLast30Days</strong></div>
-        <div><span class="totals__label">Cancelamentos</span><strong class="totals__value">@_overview.CancellationsLast30Days</strong></div>
-        <div><span class="totals__label">Pagamentos recusados</span><strong class="totals__value">@_overview.FailedPaymentsLast30Days</strong></div>
-        <div><span class="totals__label">Perfis concluídos</span><strong class="totals__value">@_overview.OnboardingsCompletedLast30Days</strong></div>
-        <p class="field-hint">Taxa de conversão do período: @(_overview.TrialsStartedLast30Days == 0 ? "—" : $"{100m * _overview.ConversionsLast30Days / _overview.TrialsStartedLast30Days:0.#}%"). Marcos de produto, sem valores financeiros dos clientes.</p>
-    </section>
+    @if (!_chartLicensed)
+    {
+        <p class="field-hint">Os gráficos precisam da chave de licença do Syncfusion (<code>SYNCFUSION_LICENSE_KEY</code>).</p>
+    }
+    else
+    {
+        <div class="admin-charts">
+            <section class="card admin-chart admin-chart--wide" aria-labelledby="activity-title">
+                <div class="panel-head">
+                    <h2 id="activity-title">Atividade diária</h2>
+                    <span class="panel-head__hint">últimos 30 dias</span>
+                </div>
+                <SfChart Height="300px" Width="100%" Background="transparent">
+                    <ChartArea><ChartAreaBorder Width="0" /></ChartArea>
+                    <ChartPrimaryXAxis ValueType="Syncfusion.Blazor.Charts.ValueType.DateTime" LabelFormat="dd/MM" IntervalType="IntervalType.Days" Interval="5" EdgeLabelPlacement="EdgeLabelPlacement.Shift">
+                        <ChartAxisMajorGridLines Width="0" />
+                        <ChartAxisMajorTickLines Width="0" />
+                        <ChartAxisLineStyle Width="1" Color="#e3eae7" />
+                    </ChartPrimaryXAxis>
+                    <ChartPrimaryYAxis Minimum="0" LabelFormat="n0" RangePadding="ChartRangePadding.Round">
+                        <ChartAxisMajorGridLines Width="1" Color="#eef3f1" DashArray="4,4" />
+                        <ChartAxisLineStyle Width="0" />
+                        <ChartAxisMajorTickLines Width="0" />
+                    </ChartPrimaryYAxis>
+                    <ChartTooltipSettings Enable="true" Shared="true" Format="${series.name}: <b>${point.y}</b>" />
+                    <ChartCrosshairSettings Enable="true" LineType="LineType.Vertical" />
+                    <ChartLegendSettings Visible="true" Position="LegendPosition.Bottom" />
+                    <ChartSeriesCollection>
+                        <ChartSeries DataSource="@_activity" XName="@nameof(ActivityPoint.Date)" YName="@nameof(ActivityPoint.Signups)" Name="Cadastros" Type="ChartSeriesType.Area" Fill="#3dd6a6" Opacity="0.25" Width="2.5">
+                            <ChartSeriesBorder Width="2.5" Color="#12a77a" />
+                        </ChartSeries>
+                        <ChartSeries DataSource="@_activity" XName="@nameof(ActivityPoint.Date)" YName="@nameof(ActivityPoint.Trials)" Name="Testes iniciados" Type="ChartSeriesType.Line" Fill="#0e6b5c" Width="2.5" />
+                        <ChartSeries DataSource="@_activity" XName="@nameof(ActivityPoint.Date)" YName="@nameof(ActivityPoint.Conversions)" Name="Conversões" Type="ChartSeriesType.Column" Fill="#2358a0" ColumnWidth="0.5">
+                            <ChartCornerRadius TopLeft="4" TopRight="4" />
+                        </ChartSeries>
+                        <ChartSeries DataSource="@_activity" XName="@nameof(ActivityPoint.Date)" YName="@nameof(ActivityPoint.Cancellations)" Name="Cancelamentos" Type="ChartSeriesType.Column" Fill="#c03a26" ColumnWidth="0.5">
+                            <ChartCornerRadius TopLeft="4" TopRight="4" />
+                        </ChartSeries>
+                    </ChartSeriesCollection>
+                </SfChart>
+            </section>
 
-    <section class="card totals" aria-label="Plataforma">
-        <div><span class="totals__label">Usuários</span><strong class="totals__value">@_overview.Users</strong></div>
-        <div><span class="totals__label">Espaços ativos</span><strong class="totals__value">@_overview.ActiveWorkspaces</strong></div>
-        <div><span class="totals__label">Webhooks com falha</span><strong class="totals__value">@_overview.WebhooksFailed</strong></div>
-        <div><span class="totals__label">Webhooks na fila</span><strong class="totals__value">@_overview.WebhooksPending</strong></div>
-    </section>
+            <section class="card admin-chart" aria-labelledby="status-title">
+                <div class="panel-head"><h2 id="status-title">Assinaturas por situação</h2></div>
+                @if (_statuses.Count == 0)
+                {
+                    <p class="panel-empty">Nenhuma assinatura ainda.</p>
+                }
+                else
+                {
+                    <SfAccumulationChart Height="300px" Width="100%" EnableAnimation="true" Background="transparent">
+                        <AccumulationChartTooltipSettings Enable="true" Format="${point.x}: <b>${point.y}</b>" />
+                        <AccumulationChartLegendSettings Visible="true" Position="LegendPosition.Bottom" />
+                        <AccumulationChartSeriesCollection>
+                            <AccumulationChartSeries DataSource="@_statuses" XName="@nameof(StatusSlice.Label)" YName="@nameof(StatusSlice.Count)" PointColorMapping="@nameof(StatusSlice.Color)"
+                                                     InnerRadius="62%" Radius="85%" StartAngle="0" EndAngle="360">
+                                <AccumulationDataLabelSettings Visible="true" Name="@nameof(StatusSlice.Count)" Position="AccumulationLabelPosition.Inside">
+                                    <AccumulationChartDataLabelFont Color="#ffffff" FontWeight="700" />
+                                </AccumulationDataLabelSettings>
+                            </AccumulationChartSeries>
+                        </AccumulationChartSeriesCollection>
+                        <AccumulationChartAnnotations>
+                            <AccumulationChartAnnotation X="50%" Y="50%" Region="Regions.Series">
+                                <ContentTemplate>
+                                    <div class="donut-center"><strong>@_statuses.Sum(s => s.Count)</strong><span>assinaturas</span></div>
+                                </ContentTemplate>
+                            </AccumulationChartAnnotation>
+                        </AccumulationChartAnnotations>
+                    </SfAccumulationChart>
+                }
+            </section>
+
+            <section class="card admin-chart" aria-labelledby="funnel-title">
+                <div class="panel-head"><h2 id="funnel-title">Funil de conversão</h2><span class="panel-head__hint">30 dias</span></div>
+                <SfAccumulationChart Height="300px" Width="100%" EnableAnimation="true" Background="transparent">
+                    <AccumulationChartTooltipSettings Enable="true" Format="${point.x}: <b>${point.y}</b>" />
+                    <AccumulationChartLegendSettings Visible="true" Position="LegendPosition.Bottom" />
+                    <AccumulationChartSeriesCollection>
+                        <AccumulationChartSeries DataSource="@_funnel" XName="@nameof(StatusSlice.Label)" YName="@nameof(StatusSlice.Count)" PointColorMapping="@nameof(StatusSlice.Color)"
+                                                 Type="AccumulationType.Funnel" Width="75%" Height="80%" NeckWidth="40%" NeckHeight="10%" GapRatio="0.06">
+                            <AccumulationDataLabelSettings Visible="true" Name="@nameof(StatusSlice.Text)" Position="AccumulationLabelPosition.Inside">
+                                <AccumulationChartDataLabelFont Color="#ffffff" FontWeight="700" />
+                            </AccumulationDataLabelSettings>
+                        </AccumulationChartSeries>
+                    </AccumulationChartSeriesCollection>
+                </SfAccumulationChart>
+            </section>
+
+            <section class="card admin-chart admin-health" aria-labelledby="health-title">
+                <div class="panel-head"><h2 id="health-title">Saúde da plataforma</h2></div>
+                <ul class="item-list">
+                    <li class="item-row">
+                        <span class="item-row__icon"><Icon Name="users" Size="20" /></span>
+                        <span class="item-row__main"><span class="item-row__title">Espaços ativos</span><span class="item-row__meta">Individuais e familiares</span></span>
+                        <strong>@_overview.ActiveWorkspaces</strong>
+                    </li>
+                    <li class="item-row">
+                        <span class="item-row__icon"><Icon Name="check" Size="20" /></span>
+                        <span class="item-row__main"><span class="item-row__title">Perfis concluídos</span><span class="item-row__meta">Onboarding em 30 dias</span></span>
+                        <strong>@_overview.OnboardingsCompletedLast30Days</strong>
+                    </li>
+                    <li class="item-row">
+                        <span class="item-row__icon @(_overview.WebhooksFailed > 0 ? "item-row__icon--negative" : "item-row__icon--positive")"><Icon Name="bell" Size="20" /></span>
+                        <span class="item-row__main"><span class="item-row__title">Webhooks</span><span class="item-row__meta">@_overview.WebhooksFailed com falha · @_overview.WebhooksPending na fila</span></span>
+                        <a class="btn btn--small" href="admin/webhooks">Ver</a>
+                    </li>
+                </ul>
+                <p class="field-hint">Marcos de produto e cobrança do SaaS. Nenhum valor financeiro dos clientes aparece aqui.</p>
+            </section>
+        </div>
+    }
 }
 
 @code {
     private AdminOverview? _overview;
+    private List<ActivityPoint> _activity = [];
+    private List<StatusSlice> _statuses = [];
+    private List<StatusSlice> _funnel = [];
+    private bool _chartLicensed;
 
-    protected override async Task OnInitializedAsync() => _overview = await Directory.GetOverviewAsync(CancellationToken.None);
+    protected override async Task OnInitializedAsync()
+    {
+        _chartLicensed = !string.IsNullOrWhiteSpace(Configuration["SYNCFUSION_LICENSE_KEY"]);
+        _overview = await Directory.GetOverviewAsync(CancellationToken.None);
+        var activity = await Directory.GetActivityAsync(30, CancellationToken.None);
+        _activity = [.. activity.Select(a => new ActivityPoint(a.Date.ToDateTime(TimeOnly.MinValue), a.Signups, a.Trials, a.Conversions, a.Cancellations))];
+        _statuses = [.. _overview.SubscriptionsByStatus.Where(s => s.Value > 0).OrderBy(s => s.Key)
+            .Select(s => new StatusSlice(AdminTexts.Of(s.Key), s.Value, StatusColor(s.Key), s.Value.ToString()))];
+        // O funil do Syncfusion desenha o primeiro ponto na base: a etapa mais estreita vem primeiro.
+        _funnel =
+        [
+            new("Conversões", _overview.ConversionsLast30Days, "#0e6b5c", _overview.ConversionsLast30Days.ToString()),
+            new("Testes iniciados", _overview.TrialsStartedLast30Days, "#12a77a", _overview.TrialsStartedLast30Days.ToString()),
+            new("Cadastros", _overview.SignupsLast30Days, "#3dd6a6", _overview.SignupsLast30Days.ToString()),
+        ];
+    }
 
     private int Count(SubscriptionStatus status) => _overview!.SubscriptionsByStatus.GetValueOrDefault(status);
+
+    private string ConversionText => _overview!.TrialsStartedLast30Days == 0
+        ? "—"
+        : $"{100m * _overview.ConversionsLast30Days / _overview.TrialsStartedLast30Days:0.#}%";
+
+    private static string StatusColor(SubscriptionStatus status) => status switch
+    {
+        SubscriptionStatus.Active => "#0e6b5c",
+        SubscriptionStatus.Trialing => "#3dd6a6",
+        SubscriptionStatus.PastDue => "#e0a32e",
+        SubscriptionStatus.Suspended => "#c2410c",
+        SubscriptionStatus.Canceled => "#94a3b8",
+        _ => "#64748b",
+    };
+
+    private sealed record ActivityPoint(DateTime Date, int Signups, int Trials, int Conversions, int Cancellations);
+
+    private sealed record StatusSlice(string Label, int Count, string Color, string Text);
 }

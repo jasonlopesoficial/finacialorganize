@@ -25,8 +25,28 @@
                 <li><a href="inicio" class="sidebar__link"><Icon Name="home" /><span>Voltar ao app</span></a></li>
             </ul>
         </nav>
+        <AuthorizeView>
+            <Authorized>
+                <div class="sidebar__user">
+                    <span class="sidebar__account">
+                        <span class="avatar" aria-hidden="true">@AppNavigation.Initial(context.User.Identity?.Name)</span>
+                        <span class="sidebar__email">@context.User.Identity?.Name</span>
+                    </span>
+                    <form method="post" action="Account/Logout">
+                        <AntiforgeryToken />
+                        <button type="submit" class="icon-button icon-button--nav" aria-label="Sair" title="Sair"><Icon Name="logout" /></button>
+                    </form>
+                </div>
+            </Authorized>
+        </AuthorizeView>
     </aside>
     <div class="shell__main">
+        <header class="topbar admin-topbar">
+            <span class="admin-badge"><Icon Name="shield" Size="16" /> Equipe da plataforma</span>
+            <div class="topbar__actions">
+                <a class="btn btn--small btn--primary" href="inicio"><Icon Name="home" Size="16" />Ir para o app</a>
+            </div>
+        </header>
         <main id="admin-content" class="content" tabindex="-1">
             <AuthorizeView>
                 <Authorized>

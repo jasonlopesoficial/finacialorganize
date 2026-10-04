@@ -31,6 +31,9 @@ public sealed record AdminOverview(
     int WebhooksFailed,
     int WebhooksPending);
 
+/// <summary>Contagens de um dia (fuso de Brasília) para os gráficos da visão geral. Sem valores financeiros dos clientes.</summary>
+public sealed record AdminDailyActivity(DateOnly Date, int Signups, int Trials, int Conversions, int Cancellations);
+
 public sealed record AdminUserRow(Guid Id, string Email, string FullName, DateTimeOffset CreatedAt, bool EmailConfirmed, bool TwoFactorEnabled, bool LockedOut, DateTimeOffset? DeletionRequestedAt, int Workspaces);
 
 public sealed record AdminWorkspaceRow(Guid Id, string Name, WorkspaceType Type, WorkspaceStatus Status, DateTimeOffset CreatedAt, int Members, SubscriptionStatus? Subscription);
@@ -74,6 +77,33 @@ public sealed class AdminDirectory(AppDbContext db, IAuditService audit, Payment
             await db.Set<PaymentEvent>().CountAsync(e => e.ProcessingStatus == PaymentEventProcessing.Pending, ct));
     }
 
+    /// <summary>Limite de linhas das listagens (a grade pagina, ordena e filtra no navegador).</summary>
+    public const int ListLimit = 1000;
+
+    private static readonly TimeZoneInfo Brasilia = TimeZoneInfo.FindSystemTimeZoneById("America/Sao_Paulo");
+
+    /// <summary>Atividade diária dos últimos <paramref name="days"/> dias, incluindo hoje (dias sem eventos vêm zerados).</summary>
+    public async Task<IReadOnlyList<AdminDailyActivity>> GetActivityAsync(int days, CancellationToken ct)
+    {
+        var now = clock.GetUtcNow();
+        var today = DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(now, Brasilia).DateTime);
+        var first = today.AddDays(-(days - 1));
+        var since = now.AddDays(-days - 1);
+        var subscriptions = db.Set<Subscription>().IgnoreQueryFilters(TenantFilter).AsNoTracking();
+
+        var signups = await db.Users.Where(u => u.CreatedAt >= since).Select(u => u.CreatedAt).ToListAsync(ct);
+        var trials = await subscriptions.Where(s => s.TrialStartedAt >= since).Select(s => s.TrialStartedAt).ToListAsync(ct);
+        var conversions = await subscriptions.Where(s => s.SubscriptionStartedAt >= since).Select(s => s.SubscriptionStartedAt!.Value).ToListAsync(ct);
+        var cancellations = await subscriptions.Where(s => s.CanceledAt >= since).Select(s => s.CanceledAt!.Value).ToListAsync(ct);
+
+        Dictionary<DateOnly, int> ByDay(IEnumerable<DateTimeOffset> instants) =>
+            instants.GroupBy(i => DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(i, Brasilia).DateTime)).ToDictionary(g => g.Key, g => g.Count());
+
+        var (s1, s2, s3, s4) = (ByDay(signups), ByDay(trials), ByDay(conversions), ByDay(cancellations));
+        return [.. Enumerable.Range(0, days).Select(i => first.AddDays(i))
+            .Select(d => new AdminDailyActivity(d, s1.GetValueOrDefault(d), s2.GetValueOrDefault(d), s3.GetValueOrDefault(d), s4.GetValueOrDefault(d)))];
+    }
+
     public async Task<IReadOnlyList<AdminUserRow>> SearchUsersAsync(string? term, CancellationToken ct)
     {
         var now = clock.GetUtcNow();
@@ -84,7 +114,7 @@ public sealed class AdminDirectory(AppDbContext db, IAuditService audit, Payment
             query = query.Where(u => u.NormalizedEmail!.Contains(normalized) || u.FullName.ToUpper().Contains(normalized));
         }
 
-        var users = await query.OrderByDescending(u => u.CreatedAt).Take(50).ToListAsync(ct);
+        var users = await query.OrderByDescending(u => u.CreatedAt).Take(ListLimit).ToListAsync(ct);
         var ids = users.Select(u => u.Id).ToList();
         var counts = await db.Set<WorkspaceMember>().IgnoreQueryFilters(TenantFilter)
             .Where(m => m.UserId != null && ids.Contains(m.UserId.Value) && m.Status == MemberStatus.Active)
@@ -102,7 +132,7 @@ public sealed class AdminDirectory(AppDbContext db, IAuditService audit, Payment
             query = query.Where(w => w.Name.ToUpper().Contains(normalized));
         }
 
-        var workspaces = await query.OrderByDescending(w => w.CreatedAt).Take(50).ToListAsync(ct);
+        var workspaces = await query.OrderByDescending(w => w.CreatedAt).Take(ListLimit).ToListAsync(ct);
         return await RowsAsync(workspaces, ct);
     }
 
@@ -142,7 +172,7 @@ public sealed class AdminDirectory(AppDbContext db, IAuditService audit, Payment
             query = query.Where(e => e.ProcessingStatus == s);
         }
 
-        return await query.OrderByDescending(e => e.ReceivedAt).Take(100)
+        return await query.OrderByDescending(e => e.ReceivedAt).Take(ListLimit)
             .Select(e => new AdminWebhookRow(e.Id, e.Provider, e.EventType, e.ReceivedAt, e.ProcessingStatus, e.Attempts, e.LastError, e.Outcome))
             .ToListAsync(ct);
     }

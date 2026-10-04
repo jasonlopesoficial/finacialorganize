@@ -1,3 +1,4 @@
+using System.Security.Claims;
 using FinancialApp.Application.Common.Abstractions;
 using FinancialApp.Infrastructure.Identity;
 using FinancialApp.Infrastructure.Persistence;
@@ -56,7 +57,11 @@ public static class IdentityServiceExtensions
             cookie.AccessDeniedPath = "/Account/AccessDenied";
         });
 
-        services.Configure<SecurityStampValidatorOptions>(o => o.ValidationInterval = TimeSpan.FromMinutes(5));
+        services.Configure<SecurityStampValidatorOptions>(o =>
+        {
+            o.ValidationInterval = TimeSpan.FromMinutes(5);
+            o.OnRefreshingPrincipal = PreserveTwoFactorClaim;
+        });
 
         services.AddIdentityCore<ApplicationUser>(options =>
             {
@@ -94,5 +99,22 @@ public static class IdentityServiceExtensions
         services.Configure<DataProtectionTokenProviderOptions>(o => o.TokenLifespan = TimeSpan.FromHours(1));
 
         return builder;
+    }
+
+    /// <summary>
+    /// A revalidação periódica recria a identidade do cookie e perderia o "amr=mfa" do login com segundo fator.
+    /// Sem ele, a área da equipe (que exige 2FA) trancaria o administrador a cada 5 minutos.
+    /// </summary>
+    public static Task PreserveTwoFactorClaim(SecurityStampRefreshingPrincipalContext context)
+    {
+        if (context.NewPrincipal?.Identity is ClaimsIdentity identity && context.CurrentPrincipal is { } current)
+        {
+            foreach (var amr in current.FindAll("amr").Where(c => !identity.HasClaim("amr", c.Value)))
+            {
+                identity.AddClaim(new Claim("amr", amr.Value));
+            }
+        }
+
+        return Task.CompletedTask;
     }
 }

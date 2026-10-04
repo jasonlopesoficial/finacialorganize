@@ -31,6 +31,19 @@
                     }
                 </ul>
             }
+            <AuthorizeView Policy="PlatformStaff">
+                <Authorized>
+                    <p class="sidebar__group">Plataforma</p>
+                    <ul>
+                        <li>
+                            <NavLink href="admin" class="sidebar__link sidebar__link--admin">
+                                <Icon Name="shield" />
+                                <span>Administração</span>
+                            </NavLink>
+                        </li>
+                    </ul>
+                </Authorized>
+            </AuthorizeView>
         </nav>
 
         <AuthorizeView>

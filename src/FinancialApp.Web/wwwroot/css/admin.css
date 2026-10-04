@@ -1,0 +1,277 @@
+/* ---------- Administração (equipe da plataforma) ---------- */
+.admin-topbar {
+  justify-content: space-between;
+}
+
+.admin-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-1) var(--space-3);
+  border-radius: var(--radius-pill);
+  background: #1b1f2a;
+  color: #e7eaf2;
+  font-size: var(--font-size-xs);
+  font-weight: var(--font-weight-bold);
+}
+
+.sidebar__link--admin {
+  color: var(--color-info);
+}
+
+.sidebar__link--admin.active {
+  background: var(--color-info-soft);
+  color: var(--color-info);
+}
+
+.sidebar__link--admin.active::before {
+  background: var(--color-info);
+}
+
+/* Indicadores */
+.admin-kpis {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr));
+  gap: var(--space-3);
+  margin-bottom: var(--space-5);
+}
+
+.admin-kpi {
+  display: grid;
+  gap: 2px;
+  align-content: start;
+  padding: var(--space-4) var(--space-5);
+  border-radius: var(--radius-card);
+  background: var(--color-surface);
+  box-shadow: var(--shadow-1);
+}
+
+.admin-kpi__icon {
+  display: grid;
+  place-items: center;
+  width: 2.25rem;
+  height: 2.25rem;
+  margin-bottom: var(--space-2);
+  border-radius: 12px;
+  background: var(--color-primary-soft);
+  color: var(--color-primary);
+}
+
+.admin-kpi__icon--good {
+  background: var(--color-info-soft);
+  color: var(--color-info);
+}
+
+.admin-kpi__icon--bad {
+  background: var(--color-negative-soft);
+  color: var(--color-negative);
+}
+
+.admin-kpi__label {
+  font-size: var(--font-size-xs);
+  font-weight: var(--font-weight-strong);
+  color: var(--color-text-muted);
+}
+
+.admin-kpi__value {
+  font-size: 1.75rem;
+  font-weight: var(--font-weight-black);
+  letter-spacing: -0.03em;
+  line-height: 1.2;
+}
+
+.admin-kpi__hint {
+  font-size: var(--font-size-xs);
+  color: var(--color-text-muted);
+}
+
+.admin-kpi--hero {
+  grid-row: span 1;
+  justify-content: start;
+  background:
+    radial-gradient(120% 120% at 100% 0%, rgb(61 214 166 / 30%), transparent 60%),
+    linear-gradient(140deg, var(--color-hero-2), var(--color-hero) 75%);
+  color: var(--color-hero-text);
+  box-shadow: var(--shadow-hero);
+}
+
+.admin-kpi--hero .admin-kpi__label,
+.admin-kpi--hero .admin-kpi__hint {
+  color: var(--color-hero-muted);
+}
+
+.admin-kpi--hero .admin-kpi__value {
+  font-size: 2.25rem;
+  margin-top: var(--space-4);
+}
+
+/* Gráficos */
+.admin-charts {
+  display: grid;
+  gap: var(--space-5);
+}
+
+.admin-charts > .card {
+  margin: 0;
+  min-width: 0;
+}
+
+@media (min-width: 1100px) {
+  .admin-charts {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
+  .admin-chart--wide {
+    grid-column: 1 / -1;
+  }
+}
+
+.donut-center {
+  display: grid;
+  justify-items: center;
+  font-family: var(--font-family);
+  line-height: 1.1;
+}
+
+.donut-center strong {
+  font-size: 1.75rem;
+  font-weight: 800;
+  color: var(--color-text);
+}
+
+.donut-center span {
+  font-size: var(--font-size-xs);
+  color: var(--color-text-muted);
+}
+
+.admin-health .item-row strong {
+  font-size: var(--font-size-lg);
+}
+
+/* ---------- Grade do Syncfusion no visual do app ---------- */
+.admin-grid-card {
+  padding: var(--space-2);
+  overflow: hidden;
+}
+
+.e-grid {
+  border: 0 !important;
+  border-radius: var(--radius-card);
+  font-family: var(--font-family) !important;
+}
+
+.e-grid .e-toolbar,
+.e-grid .e-toolbar .e-toolbar-items {
+  border: 0 !important;
+  background: transparent !important;
+}
+
+.e-grid .e-toolbar {
+  padding: var(--space-2) var(--space-2) var(--space-3);
+  border-bottom: 1px solid var(--color-border) !important;
+}
+
+.e-grid .e-toolbar .e-tbar-btn {
+  border-radius: var(--radius-pill) !important;
+}
+
+.e-grid .e-toolbar .e-search,
+.e-grid .e-toolbar .e-input-group {
+  border-radius: var(--radius-pill) !important;
+  background: var(--color-surface-muted) !important;
+}
+
+.e-grid .e-gridheader {
+  border: 0 !important;
+}
+
+.e-grid .e-headercell,
+.e-grid .e-gridheader .e-headercontent {
+  background: var(--color-surface) !important;
+}
+
+.e-grid .e-headercell .e-headertext {
+  font-size: var(--font-size-xs) !important;
+  font-weight: var(--font-weight-bold) !important;
+  color: var(--color-text-muted) !important;
+}
+
+.e-grid .e-rowcell {
+  padding-top: var(--space-3) !important;
+  padding-bottom: var(--space-3) !important;
+  font-size: var(--font-size-sm) !important;
+  color: var(--color-text) !important;
+  border-color: var(--color-border) !important;
+}
+
+.e-grid.e-gridhover .e-row:not(.e-disable-gridhover):not(.e-editedrow):hover .e-rowcell {
+  background: var(--color-surface-muted) !important;
+}
+
+.e-grid .e-row.e-altrow .e-rowcell {
+  background: transparent;
+}
+
+.e-grid .e-gridpager,
+.e-pager {
+  border: 0 !important;
+  border-top: 1px solid var(--color-border) !important;
+  background: transparent !important;
+  font-family: var(--font-family) !important;
+}
+
+.e-pager .e-currentitem,
+.e-pager .e-currentitem:hover {
+  border-radius: var(--radius-pill) !important;
+  background: var(--color-primary) !important;
+  color: #ffffff !important;
+}
+
+.e-pager .e-numericitem {
+  border-radius: var(--radius-pill) !important;
+}
+
+.grid-person {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-3);
+  min-width: 0;
+}
+
+.grid-person > span:last-child {
+  display: grid;
+  min-width: 0;
+}
+
+.grid-person strong {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.grid-person small {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: var(--font-size-xs);
+  color: var(--color-text-muted);
+}
+
+.avatar--soft {
+  background: var(--color-primary-soft);
+  color: var(--color-primary);
+}
+
+/* Espaços: a linha inteira abre o detalhe. */
+#WorkspacesGrid .e-row {
+  cursor: pointer;
+}
+
+/* Menu escuro da administração: bloco do usuário no mesmo tom. */
+.admin-sidebar .sidebar__user {
+  background: rgb(255 255 255 / 6%);
+}
+
+.admin-sidebar .sidebar__account {
+  color: #c4c9d6;
+}

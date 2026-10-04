@@ -1,6 +1,8 @@
 @page "/admin/webhooks"
 @using FinancialApp.Infrastructure.Billing
+@using Syncfusion.Blazor.Grids
 @inject AdminDirectory Directory
+@inject TimeProvider Clock
 @inject AuthenticationStateProvider Auth
 
 <PageTitle>Webhooks · Administração</PageTitle>
@@ -18,35 +20,51 @@
     }
 </div>
 
-<section class="card table-scroll" aria-label="Eventos">
-    <table class="data-table data-table--stack">
-        <thead><tr><th scope="col">Recebido</th><th scope="col">Tipo</th><th scope="col">Situação</th><th scope="col">Tentativas</th><th scope="col">Erro</th><th scope="col"><span class="visually-hidden">Ações</span></th></tr></thead>
-        <tbody>
-            @foreach (var e in _events)
-            {
-                <tr>
-                    <td data-label="Recebido" class="nowrap">@DisplayTime.ToBrasilia(e.ReceivedAt).ToString("dd/MM HH:mm")</td>
-                    <td data-label="Tipo">@e.EventType <span class="field-hint">@e.Provider</span></td>
-                    <td data-label="Situação"><span class="status-badge @(e.Status switch { PaymentEventProcessing.Processed => "status-badge--ok", PaymentEventProcessing.Failed => "status-badge--alert", PaymentEventProcessing.Pending => "status-badge--pending", _ => "status-badge--muted" })">@AdminTexts.Of(e.Status)</span></td>
-                    <td data-label="Tentativas">@e.Attempts</td>
-                    <td data-label="Erro">@(e.LastError ?? e.Outcome)</td>
-                    <td>
-                        @if (_isAdmin && e.Status is PaymentEventProcessing.Failed or PaymentEventProcessing.Ignored)
-                        {
-                            <button class="btn btn--small" disabled="@_busy" @onclick="() => ReprocessAsync(e.Id)">Reprocessar</button>
-                        }
-                    </td>
-                </tr>
-            }
-        </tbody>
-    </table>
+<section class="card admin-grid-card" aria-label="Eventos">
+    <SfGrid ID="WebhooksGrid" @ref="_grid" TValue="WebhookGridRow" DataSource="@_rows" AllowPaging="true" AllowSorting="true" AllowFiltering="true"
+            AllowExcelExport="true" AllowResizing="true" EnableHover="true" Toolbar="@Toolbar" Height="auto">
+        <GridEvents OnToolbarClick="ToolbarClickAsync" TValue="WebhookGridRow" />
+        <GridFilterSettings Type="FilterType.Excel" />
+        <GridPageSettings PageSize="15" PageSizes="@PageSizes" />
+        <GridColumns>
+            <GridColumn Field="@nameof(WebhookGridRow.Id)" IsPrimaryKey="true" Visible="false" />
+            <GridColumn Field="@nameof(WebhookGridRow.ReceivedAt)" HeaderText="Recebido" Type="ColumnType.DateTime" Format="dd/MM HH:mm" Width="130" />
+            <GridColumn Field="@nameof(WebhookGridRow.EventType)" HeaderText="Evento" MinWidth="180">
+                <Template>
+                    @{ var e = (WebhookGridRow)context; }
+                    <span class="grid-person"><span><strong>@e.EventType</strong><small>@e.Provider</small></span></span>
+                </Template>
+            </GridColumn>
+            <GridColumn Field="@nameof(WebhookGridRow.Provider)" HeaderText="Provedor" Visible="false" />
+            <GridColumn Field="@nameof(WebhookGridRow.Status)" HeaderText="Situação" Width="140">
+                <Template>
+                    @{ var e = (WebhookGridRow)context; }
+                    <span class="status-badge @e.StatusTone">@e.Status</span>
+                </Template>
+            </GridColumn>
+            <GridColumn Field="@nameof(WebhookGridRow.Attempts)" HeaderText="Tentativas" TextAlign="TextAlign.Right" Width="120" />
+            <GridColumn Field="@nameof(WebhookGridRow.Detail)" HeaderText="Resultado ou erro" MinWidth="200" ClipMode="ClipMode.EllipsisWithTooltip" />
+            <GridColumn HeaderText="" Width="140" AllowFiltering="false" AllowSorting="false">
+                <Template>
+                    @{ var e = (WebhookGridRow)context; }
+                    @if (_isAdmin && e.CanReprocess)
+                    {
+                        <button class="btn btn--small" disabled="@_busy" @onclick="() => ReprocessAsync(e.Id)">Reprocessar</button>
+                    }
+                </Template>
+            </GridColumn>
+        </GridColumns>
+    </SfGrid>
 </section>
 
 @code {
     private static readonly (PaymentEventProcessing? Value, string Label)[] Filters =
         [(PaymentEventProcessing.Failed, "Com falha"), (PaymentEventProcessing.Pending, "Na fila"), (PaymentEventProcessing.Ignored, "Ignorados"), (null, "Todos")];
 
-    private IReadOnlyList<AdminWebhookRow> _events = [];
+    private static readonly List<object> Toolbar = ["Search", "ExcelExport"];
+    private static readonly int[] PageSizes = [15, 30, 50, 100];
+    private SfGrid<WebhookGridRow>? _grid;
+    private List<WebhookGridRow> _rows = [];
     private PaymentEventProcessing? _filter = PaymentEventProcessing.Failed;
     private StatusMessageContent? _message;
     private bool _isAdmin;
@@ -67,7 +85,49 @@
         await LoadAsync();
     }
 
-    private async Task LoadAsync() => _events = await Directory.ListWebhooksAsync(_filter, CancellationToken.None);
+    private async Task LoadAsync()
+    {
+        var events = await Directory.ListWebhooksAsync(_filter, CancellationToken.None);
+        _rows = [.. events.Select(e => new WebhookGridRow
+        {
+            Id = e.Id,
+            ReceivedAt = DisplayTime.ToBrasilia(e.ReceivedAt).DateTime,
+            EventType = e.EventType,
+            Provider = e.Provider.ToString(),
+            Status = AdminTexts.Of(e.Status),
+            StatusTone = e.Status switch
+            {
+                PaymentEventProcessing.Processed => "status-badge--ok",
+                PaymentEventProcessing.Failed => "status-badge--alert",
+                PaymentEventProcessing.Pending => "status-badge--pending",
+                _ => "status-badge--muted",
+            },
+            Attempts = e.Attempts,
+            Detail = e.LastError ?? e.Outcome ?? string.Empty,
+            CanReprocess = e.Status is PaymentEventProcessing.Failed or PaymentEventProcessing.Ignored,
+        })];
+    }
+
+    private async Task ToolbarClickAsync(Syncfusion.Blazor.Navigations.ClickEventArgs args)
+    {
+        if (args.Item.Id == "WebhooksGrid_excelexport")
+        {
+            await _grid!.ExportToExcelAsync(new ExcelExportProperties { FileName = $"webhooks-{Clock.GetUtcNow().ToBrasilia():yyyyMMdd}.xlsx" });
+        }
+    }
+
+    public sealed class WebhookGridRow
+    {
+        public Guid Id { get; init; }
+        public DateTime ReceivedAt { get; init; }
+        public string EventType { get; init; } = string.Empty;
+        public string Provider { get; init; } = string.Empty;
+        public string Status { get; init; } = string.Empty;
+        public string StatusTone { get; init; } = string.Empty;
+        public int Attempts { get; init; }
+        public string Detail { get; init; } = string.Empty;
+        public bool CanReprocess { get; init; }
+    }
 
     private async Task ReprocessAsync(Guid id)
     {

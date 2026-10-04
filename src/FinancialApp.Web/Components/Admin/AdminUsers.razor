@@ -1,42 +1,102 @@
 @page "/admin/usuarios"
+@using Syncfusion.Blazor.Grids
 @inject AdminDirectory Directory
+@inject TimeProvider Clock
 
 <PageTitle>Usuários · Administração</PageTitle>
 <div class="row-between page-heading"><PageHeader Title="Usuários" Subtitle="Cadastro e segurança da conta, sem dados financeiros" /></div>
 
-<form class="debt-inputs" @onsubmit="SearchAsync" @onsubmit:preventDefault>
-    <div class="form-field"><label for="user-search">E-mail ou nome</label><input id="user-search" @bind="_term" /></div>
-    <div class="form-field"><button type="submit" class="btn btn--primary">Buscar</button></div>
-</form>
-
-<section class="card table-scroll cash-flow__section" aria-label="Usuários">
-    <table class="data-table data-table--stack">
-        <thead><tr><th scope="col">E-mail</th><th scope="col">Nome</th><th scope="col">Cadastro</th><th scope="col">Segurança</th><th scope="col" class="numeric">Espaços</th></tr></thead>
-        <tbody>
-            @foreach (var user in _users)
-            {
-                <tr>
-                    <td data-label="E-mail">@user.Email</td>
-                    <td data-label="Nome">@user.FullName</td>
-                    <td data-label="Cadastro" class="nowrap">@DisplayTime.ToBrasilia(user.CreatedAt).ToString("dd/MM/yyyy")</td>
-                    <td data-label="Segurança">
-                        <span class="status-badge @(user.EmailConfirmed ? "status-badge--ok" : "status-badge--pending")">@(user.EmailConfirmed ? "E-mail confirmado" : "E-mail pendente")</span>
-                        @if (user.TwoFactorEnabled) { <span class="status-badge status-badge--ok">2FA</span> }
-                        @if (user.LockedOut) { <span class="status-badge status-badge--alert">Bloqueado</span> }
-                        @if (user.DeletionRequestedAt is not null) { <span class="status-badge status-badge--alert">Em exclusão</span> }
-                    </td>
-                    <td data-label="Espaços" class="numeric">@user.Workspaces</td>
-                </tr>
-            }
-        </tbody>
-    </table>
+<section class="card admin-grid-card" aria-label="Usuários">
+    <SfGrid ID="UsersGrid" @ref="_grid" TValue="UserRow" DataSource="@_rows" AllowPaging="true" AllowSorting="true" AllowFiltering="true"
+            AllowExcelExport="true" AllowResizing="true" EnableHover="true" Toolbar="@Toolbar" Height="auto">
+        <GridEvents OnToolbarClick="ToolbarClickAsync" TValue="UserRow" />
+        <GridFilterSettings Type="FilterType.Excel" />
+        <GridPageSettings PageSize="15" PageSizes="@PageSizes" />
+        <GridSortSettings>
+            <GridSortColumns><GridSortColumn Field="@nameof(UserRow.CreatedAt)" Direction="SortDirection.Descending" /></GridSortColumns>
+        </GridSortSettings>
+        <GridColumns>
+            <GridColumn Field="@nameof(UserRow.Name)" HeaderText="Pessoa" MinWidth="220">
+                <Template>
+                    @{ var u = (UserRow)context; }
+                    <span class="grid-person">
+                        <span class="avatar" aria-hidden="true">@AppNavigation.Initial(u.Name)</span>
+                        <span><strong>@u.Name</strong><small>@u.Email</small></span>
+                    </span>
+                </Template>
+            </GridColumn>
+            <GridColumn Field="@nameof(UserRow.Email)" HeaderText="E-mail" Visible="false" />
+            <GridColumn Field="@nameof(UserRow.CreatedAt)" HeaderText="Cadastro" Type="ColumnType.DateTime" Format="dd/MM/yyyy" Width="130" />
+            <GridColumn Field="@nameof(UserRow.EmailStatus)" HeaderText="E-mail" Width="150">
+                <Template>
+                    @{ var u = (UserRow)context; }
+                    <span class="status-badge @(u.EmailConfirmed ? "status-badge--ok" : "status-badge--pending")">@u.EmailStatus</span>
+                </Template>
+            </GridColumn>
+            <GridColumn Field="@nameof(UserRow.TwoFactor)" HeaderText="2 etapas" Width="120">
+                <Template>
+                    @{ var u = (UserRow)context; }
+                    <span class="status-badge @(u.TwoFactorEnabled ? "status-badge--ok" : "status-badge--muted")">@u.TwoFactor</span>
+                </Template>
+            </GridColumn>
+            <GridColumn Field="@nameof(UserRow.Situation)" HeaderText="Situação" Width="150">
+                <Template>
+                    @{ var u = (UserRow)context; }
+                    <span class="status-badge @(u.Situation == "Normal" ? "status-badge--ok" : "status-badge--alert")">@u.Situation</span>
+                </Template>
+            </GridColumn>
+            <GridColumn Field="@nameof(UserRow.Workspaces)" HeaderText="Espaços" TextAlign="TextAlign.Right" Width="110" />
+        </GridColumns>
+    </SfGrid>
 </section>
 
 @code {
-    private string? _term;
-    private IReadOnlyList<AdminUserRow> _users = [];
+    private static readonly List<object> Toolbar = ["Search", "ExcelExport", "CsvExport"];
+    private static readonly int[] PageSizes = [15, 30, 50, 100];
+    private SfGrid<UserRow>? _grid;
+    private List<UserRow> _rows = [];
 
-    protected override Task OnInitializedAsync() => SearchAsync();
+    protected override async Task OnInitializedAsync()
+    {
+        var users = await Directory.SearchUsersAsync(null, CancellationToken.None);
+        _rows = [.. users.Select(u => new UserRow
+        {
+            Name = u.FullName,
+            Email = u.Email,
+            CreatedAt = DisplayTime.ToBrasilia(u.CreatedAt).DateTime,
+            EmailConfirmed = u.EmailConfirmed,
+            EmailStatus = u.EmailConfirmed ? "Confirmado" : "Pendente",
+            TwoFactorEnabled = u.TwoFactorEnabled,
+            TwoFactor = u.TwoFactorEnabled ? "Ativa" : "Inativa",
+            Situation = u.DeletionRequestedAt is not null ? "Em exclusão" : u.LockedOut ? "Bloqueado" : "Normal",
+            Workspaces = u.Workspaces,
+        })];
+    }
 
-    private async Task SearchAsync() => _users = await Directory.SearchUsersAsync(_term, CancellationToken.None);
+    private async Task ToolbarClickAsync(Syncfusion.Blazor.Navigations.ClickEventArgs args)
+    {
+        var properties = new ExcelExportProperties { FileName = $"usuarios-{Clock.GetUtcNow().ToBrasilia():yyyyMMdd}.xlsx" };
+        if (args.Item.Id == "UsersGrid_excelexport")
+        {
+            await _grid!.ExportToExcelAsync(properties);
+        }
+        else if (args.Item.Id == "UsersGrid_csvexport")
+        {
+            properties.FileName = properties.FileName.Replace(".xlsx", ".csv");
+            await _grid!.ExportToCsvAsync(properties);
+        }
+    }
+
+    public sealed class UserRow
+    {
+        public string Name { get; init; } = string.Empty;
+        public string Email { get; init; } = string.Empty;
+        public DateTime CreatedAt { get; init; }
+        public bool EmailConfirmed { get; init; }
+        public string EmailStatus { get; init; } = string.Empty;
+        public bool TwoFactorEnabled { get; init; }
+        public string TwoFactor { get; init; } = string.Empty;
+        public string Situation { get; init; } = string.Empty;
+        public int Workspaces { get; init; }
+    }
 }

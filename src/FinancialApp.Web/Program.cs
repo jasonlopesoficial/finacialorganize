@@ -49,6 +49,7 @@ builder.Services.AddScoped<FinancialApp.Web.Components.Account.IdentityRedirectM
 builder.Services.AddRazorComponents()
     .AddInteractiveServerComponents();
 builder.Services.AddSyncfusionBlazor();
+builder.Services.AddSingleton(typeof(Syncfusion.Blazor.ISyncfusionStringLocalizer), typeof(FinancialApp.Web.Resources.Syncfusion.SyncfusionLocalizer));
 
 var app = builder.Build();
 

@@ -41,6 +41,7 @@
     <PackageVersion Include="Syncfusion.Blazor.Notifications" Version="35.1.37" />
     <PackageVersion Include="Syncfusion.Blazor.ProgressBar" Version="35.1.37" />
     <PackageVersion Include="Syncfusion.Blazor.Charts" Version="35.1.37" />
+    <PackageVersion Include="Syncfusion.Blazor.Grid" Version="35.1.37" />
     <PackageVersion Include="Stripe.net" Version="53.0.0" />
   </ItemGroup>
   <ItemGroup Label="Testes">
