@@ -302,11 +302,35 @@ public sealed record DiagnosisView(
     IReadOnlyList<string> Assumptions,
     string EngineVersion);
 
-/// <summary>Último diagnóstico gravado (o retrato do dia em que foi gerado).</summary>
+/// <summary>Diagnóstico gravado: o mais recente ou, com <paramref name="SnapshotId"/>, um do histórico (só leitura).</summary>
 [RequiresPermission(Permission.WorkspaceView)]
-public sealed record GetDiagnosisQuery : IQuery<Result<DiagnosisView>>;
+public sealed record GetDiagnosisQuery(Guid? SnapshotId = null) : IQuery<Result<DiagnosisView>>;
 
-/// <summary>Recalcula com os dados de hoje e grava um novo retrato (substitui o do mesmo dia).</summary>
+/// <summary>"Estou avançando?": diagnósticos anteriores, do mais recente ao mais antigo, com a variação em relação ao anterior.</summary>
+[RequiresPermission(Permission.WorkspaceView)]
+public sealed record GetDiagnosisHistoryQuery : IQuery<Result<IReadOnlyList<DiagnosisHistoryItem>>>;
+
+/// <summary>
+/// Um diagnóstico do histórico. As variações comparam com o diagnóstico imediatamente anterior (nulas no primeiro):
+/// <c>FreeMarginChange</c> em reais, <c>CommittedRatioChange</c> em fração (−0,05 = 5 pontos a menos) e
+/// <c>StageChange</c> em fases avançadas (positivo) ou recuadas (negativo).
+/// </summary>
+public sealed record DiagnosisHistoryItem(
+    Guid Id,
+    DateTimeOffset CreatedAt,
+    DateOnly Date,
+    SnapshotKind Kind,
+    FinancialStage Stage,
+    string StageName,
+    decimal MonthlyIncome,
+    decimal FreeMargin,
+    decimal CommittedRatio,
+    decimal DebtTotal,
+    decimal? FreeMarginChange,
+    decimal? CommittedRatioChange,
+    int? StageChange);
+
+/// <summary>Recalcula com os dados de hoje e grava um novo retrato; os anteriores ficam no histórico.</summary>
 [RequiresPermission(Permission.SettingsManage)]
 public sealed record RefreshDiagnosisCommand : ICommand<Result<DiagnosisView>>;
 
@@ -332,12 +356,9 @@ public sealed class DiagnosisService(IAppDbContext db, ITenantContext tenant, Wo
         var cash = accounts.Sum(a => AccountBalances.For(a, movements).Current);
 
         var now = clock.GetUtcNow();
-        var snapshot = await db.Set<FinancialSnapshot>().SingleOrDefaultAsync(s => s.SnapshotDate == today && s.Kind == kind, cancellationToken);
-        if (snapshot is null)
-        {
-            snapshot = FinancialSnapshot.Create(tenant.WorkspaceId, today, kind, now);
-            db.Set<FinancialSnapshot>().Add(snapshot);
-        }
+        // Cada atualização é um retrato novo: o histórico mostra a evolução (inclusive várias no mesmo dia).
+        var snapshot = FinancialSnapshot.Create(tenant.WorkspaceId, today, kind, now);
+        db.Set<FinancialSnapshot>().Add(snapshot);
 
         snapshot.Fill(cash, input.MonthlyIncome, input.EssentialExpenses + input.CardMonthlyBill + input.DebtService, input.DebtBalance, JsonSerializer.Serialize(view, Json), result.Version.ToString(), now);
         await db.SaveChangesAsync(cancellationToken);
@@ -447,15 +468,53 @@ public sealed class DiagnosisService(IAppDbContext db, ITenantContext tenant, Wo
 
 public sealed class DiagnosisHandlers(IAppDbContext db, DiagnosisService diagnosis)
     : IQueryHandler<GetDiagnosisQuery, Result<DiagnosisView>>,
+      IQueryHandler<GetDiagnosisHistoryQuery, Result<IReadOnlyList<DiagnosisHistoryItem>>>,
       ICommandHandler<RefreshDiagnosisCommand, Result<DiagnosisView>>
 {
+    /// <summary>Limite do histórico exibido (os mais recentes).</summary>
+    public const int HistoryLimit = 60;
+
     public async Task<Result<DiagnosisView>> Handle(GetDiagnosisQuery query, CancellationToken cancellationToken)
     {
-        var metrics = await db.Set<FinancialSnapshot>().AsNoTracking()
-            .OrderByDescending(s => s.SnapshotDate).ThenByDescending(s => s.CreatedAt)
-            .Select(s => s.Metrics)
-            .FirstOrDefaultAsync(cancellationToken);
+        var snapshots = db.Set<FinancialSnapshot>().AsNoTracking();
+        var metrics = query.SnapshotId is { } id
+            ? await snapshots.Where(s => s.Id == id).Select(s => s.Metrics).FirstOrDefaultAsync(cancellationToken)
+            : await snapshots.OrderByDescending(s => s.CreatedAt).Select(s => s.Metrics).FirstOrDefaultAsync(cancellationToken);
         return metrics is null ? OnboardingErrors.NoDiagnosis : JsonSerializer.Deserialize<DiagnosisView>(metrics, DiagnosisService.Json)!;
+    }
+
+    public async Task<Result<IReadOnlyList<DiagnosisHistoryItem>>> Handle(GetDiagnosisHistoryQuery query, CancellationToken cancellationToken)
+    {
+        // Um a mais que o limite: o último exibido ainda tem com quem comparar.
+        var rows = await db.Set<FinancialSnapshot>().AsNoTracking()
+            .OrderByDescending(s => s.CreatedAt)
+            .Take(HistoryLimit + 1)
+            .Select(s => new { s.Id, s.CreatedAt, s.SnapshotDate, s.Kind, s.DebtTotal, s.Metrics })
+            .ToListAsync(cancellationToken);
+
+        var views = rows.Select(r => (Row: r, View: JsonSerializer.Deserialize<DiagnosisView>(r.Metrics, DiagnosisService.Json)!)).ToList();
+        var items = new List<DiagnosisHistoryItem>();
+        for (var i = 0; i < Math.Min(views.Count, HistoryLimit); i++)
+        {
+            var (row, view) = views[i];
+            var previous = i + 1 < views.Count ? views[i + 1].View : null;
+            items.Add(new DiagnosisHistoryItem(
+                row.Id,
+                row.CreatedAt,
+                row.SnapshotDate,
+                row.Kind,
+                view.Stage,
+                view.StageName,
+                view.MonthlyIncome,
+                view.FreeMargin,
+                view.CommittedRatio,
+                row.DebtTotal,
+                previous is null ? null : view.FreeMargin - previous.FreeMargin,
+                previous is null ? null : view.CommittedRatio - previous.CommittedRatio,
+                previous is null ? null : (int)view.Stage - (int)previous.Stage));
+        }
+
+        return items;
     }
 
     public async Task<Result<DiagnosisView>> Handle(RefreshDiagnosisCommand command, CancellationToken cancellationToken) =>

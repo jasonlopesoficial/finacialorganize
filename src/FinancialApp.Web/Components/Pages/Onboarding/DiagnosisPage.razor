@@ -8,12 +8,13 @@
 @inject IQueryHandler<GetDiagnosisQuery, Result<DiagnosisView>> GetDiagnosis
 @inject IQueryHandler<GetOnboardingQuery, Result<OnboardingView>> GetOnboarding
 @inject ICommandHandler<RefreshDiagnosisCommand, Result<DiagnosisView>> Refresh
+@inject IQueryHandler<GetDiagnosisHistoryQuery, Result<IReadOnlyList<DiagnosisHistoryItem>>> GetHistory
 
 <PageTitle>Diagnóstico · FinancialApp</PageTitle>
 
 <div class="row-between page-heading">
     <PageHeader Title="Seu diagnóstico" Subtitle="Onde você está hoje e por onde começar" />
-    @if (_view is not null && _canManage)
+    @if (_view is not null && _canManage && SnapshotId is null)
     {
         <div class="row-actions">
             <a class="btn" href="comecar">Revisar perfil</a>
@@ -42,6 +43,33 @@
 }
 else
 {
+    @if (Viewing is { } old)
+    {
+        <div class="history-banner" role="status">
+            <Icon Name="calendar" Size="20" />
+            <span>Você está vendo um diagnóstico anterior, de <strong>@When(old)</strong>. Os números são os daquele momento.</span>
+            <a class="btn btn--small" href="diagnostico">Voltar ao atual</a>
+        </div>
+    }
+    else if (_history.Count > 1 && _history[0] is { FreeMarginChange: not null } latest)
+    {
+        <div class="evolution" role="status">
+            <span class="evolution__title"><Icon Name="trend" Size="18" /> Desde o diagnóstico anterior (@_history[1].CreatedAt.ToBrasilia().ToString("dd/MM")):</span>
+            <span class="evolution__chips">
+                @if (latest.StageChange is > 0)
+                {
+                    <span class="delta delta--good">Avançou para @latest.StageName</span>
+                }
+                else if (latest.StageChange is < 0)
+                {
+                    <span class="delta delta--bad">Voltou para @latest.StageName</span>
+                }
+                <span class="delta @Tone(latest.FreeMarginChange, higherIsBetter: true)">Sobra livre @MoneyDelta(latest.FreeMarginChange!.Value)</span>
+                <span class="delta @Tone(latest.CommittedRatioChange, higherIsBetter: false)">Renda comprometida @PointsDelta(latest.CommittedRatioChange!.Value)</span>
+            </span>
+        </div>
+    }
+
     <section class="card totals" aria-label="Resumo">
         <div>
             <span class="totals__label">Fase da jornada</span>
@@ -104,6 +132,61 @@ else
         }
     </div>
 
+    @if (_history.Count > 0)
+    {
+        <section class="card cash-flow__section" aria-labelledby="history-title">
+            <div class="panel-head">
+                <h2 id="history-title">Histórico de diagnósticos</h2>
+                <span class="panel-head__hint">@_history.Count @(_history.Count == 1 ? "registro" : "registros")</span>
+            </div>
+            <p class="field-hint">Cada atualização fica guardada. Compare para ver se está avançando; abra um anterior para consultar os números daquele momento.</p>
+            <ul class="history-list">
+                @foreach (var item in _history)
+                {
+                    var current = item.Id == (SnapshotId ?? _history[0].Id);
+                    <li class="history-item @(current ? "is-current" : null)">
+                        <span class="history-item__icon" aria-hidden="true"><Icon Name="compass" Size="20" /></span>
+                        <span class="history-item__main">
+                            <span class="history-item__when">@When(item) <span class="history-item__kind">· @KindText(item.Kind)</span></span>
+                            <span class="history-item__stage">@item.StageName
+                                @if (item.StageChange is > 0)
+                                {
+                                    <span class="delta delta--good">avançou</span>
+                                }
+                                else if (item.StageChange is < 0)
+                                {
+                                    <span class="delta delta--bad">recuou</span>
+                                }
+                            </span>
+                        </span>
+                        <span class="history-item__figures">
+                            <span><small>Sobra livre</small> <MoneyText Value="item.FreeMargin" ShowTone="true" />
+                                @if (item.FreeMarginChange is { } fm && fm != 0m)
+                                {
+                                    <span class="delta @Tone(fm, higherIsBetter: true)">@MoneyDelta(fm)</span>
+                                }
+                            </span>
+                            <span><small>Comprometida</small> @Percent(item.CommittedRatio)
+                                @if (item.CommittedRatioChange is { } cr && cr != 0m)
+                                {
+                                    <span class="delta @Tone(cr, higherIsBetter: false)">@PointsDelta(cr)</span>
+                                }
+                            </span>
+                        </span>
+                        @if (current)
+                        {
+                            <span class="status-badge status-badge--ok">@(item.Id == _history[0].Id ? "Atual" : "Aberto")</span>
+                        }
+                        else
+                        {
+                            <a class="btn btn--small" href="@(item.Id == _history[0].Id ? "diagnostico" : $"diagnostico?id={item.Id}")">@(item.Id == _history[0].Id ? "Ver atual" : "Abrir")</a>
+                        }
+                    </li>
+                }
+            </ul>
+        </section>
+    }
+
     <section class="card cash-flow__section" aria-labelledby="calc-title">
         <h2 id="calc-title">Como calculamos a sobra do mês</h2>
         <dl class="summary-list explanation">
@@ -137,15 +220,56 @@ else
     private bool _missing;
     private bool _busy;
     private bool _canManage;
+    private IReadOnlyList<DiagnosisHistoryItem> _history = [];
+
+    /// <summary>Diagnóstico anterior aberto pelo histórico (<c>?id=</c>); nulo mostra o atual.</summary>
+    [SupplyParameterFromQuery(Name = "id")]
+    public Guid? SnapshotId { get; set; }
+
+    private DiagnosisHistoryItem? Viewing => SnapshotId is { } id && _history.Count > 0 && _history[0].Id != id
+        ? _history.FirstOrDefault(h => h.Id == id)
+        : null;
 
     protected override async Task OnInitializedAsync()
     {
         var onboarding = await GetOnboarding.Handle(new GetOnboardingQuery(), CancellationToken.None);
         _canManage = onboarding.IsSuccess && onboarding.Value.CanManage;
-        var result = await GetDiagnosis.Handle(new GetDiagnosisQuery(), CancellationToken.None);
+    }
+
+    protected override async Task OnParametersSetAsync()
+    {
+        _message = null;
+        var result = await GetDiagnosis.Handle(new GetDiagnosisQuery(SnapshotId), CancellationToken.None);
         _view = result.IsSuccess ? result.Value : null;
         _missing = result.IsFailure;
+        await LoadHistoryAsync();
     }
+
+    private async Task LoadHistoryAsync()
+    {
+        var history = await GetHistory.Handle(new GetDiagnosisHistoryQuery(), CancellationToken.None);
+        _history = history.IsSuccess ? history.Value : [];
+    }
+
+    private static string When(DiagnosisHistoryItem item) => item.CreatedAt.ToBrasilia().ToString("dd/MM/yyyy 'às' HH:mm", PtBr);
+
+    private static string KindText(SnapshotKind kind) => kind == SnapshotKind.Onboarding ? "ao concluir o perfil" : "atualização";
+
+    private static string MoneyDelta(decimal value) => value == 0m ? "sem mudança" : (value > 0m ? "+" : string.Empty) + MoneyFormatter.Format(value);
+
+    /// <summary>Variação em pontos percentuais (fração × 100).</summary>
+    private static string PointsDelta(decimal fraction)
+    {
+        var points = Math.Round(fraction * 100m, 1, MidpointRounding.AwayFromZero);
+        return points == 0m ? "sem mudança" : $"{(points > 0m ? "+" : "−")}{Math.Abs(points).ToString("0.#", PtBr)} {(Math.Abs(points) == 1m ? "ponto" : "pontos")}";
+    }
+
+    private static string Tone(decimal? change, bool higherIsBetter) => change switch
+    {
+        null or 0m => "delta--neutral",
+        > 0m => higherIsBetter ? "delta--good" : "delta--bad",
+        _ => higherIsBetter ? "delta--bad" : "delta--good",
+    };
 
     private async Task RefreshAsync()
     {
@@ -155,7 +279,8 @@ else
         if (result.IsSuccess)
         {
             _view = result.Value;
-            _message = StatusMessageContent.Success("Diagnóstico atualizado com os dados de hoje.");
+            _message = StatusMessageContent.Success("Diagnóstico atualizado com os dados de hoje. O anterior ficou no histórico.");
+            await LoadHistoryAsync();
         }
         else
         {

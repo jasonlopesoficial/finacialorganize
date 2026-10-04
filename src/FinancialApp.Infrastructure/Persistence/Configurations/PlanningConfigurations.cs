@@ -270,7 +270,8 @@ internal sealed class FinancialSnapshotConfiguration : IEntityTypeConfiguration<
         builder.Property(x => x.Metrics).HasColumnType("jsonb");
         builder.Property(x => x.EngineVersion).HasMaxLength(40);
         builder.HasOne<Workspace>().WithMany().HasForeignKey(x => x.WorkspaceId).OnDelete(DeleteBehavior.Cascade);
-        builder.HasIndex(x => new { x.WorkspaceId, x.SnapshotDate, x.Kind }).IsUnique();
+        // Histórico: cada atualização é um registro (sem unicidade por dia); consultas pelo mais recente.
+        builder.HasIndex(x => new { x.WorkspaceId, x.CreatedAt });
     }
 }
 

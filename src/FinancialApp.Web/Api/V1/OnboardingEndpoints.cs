@@ -49,9 +49,13 @@ public static class OnboardingEndpoints
                 (await handler.Handle(new FinishOnboardingCommand(), ct)).ToHttpResult(TypedResults.Ok))
             .WithName("FinishOnboarding");
 
-        group.MapGet("/diagnosis", async (IQueryHandler<GetDiagnosisQuery, Result<DiagnosisView>> handler, CancellationToken ct) =>
-                (await handler.Handle(new GetDiagnosisQuery(), ct)).ToHttpResult())
+        group.MapGet("/diagnosis", async (Guid? snapshotId, IQueryHandler<GetDiagnosisQuery, Result<DiagnosisView>> handler, CancellationToken ct) =>
+                (await handler.Handle(new GetDiagnosisQuery(snapshotId), ct)).ToHttpResult())
             .WithName("GetDiagnosis");
+
+        group.MapGet("/diagnosis/history", async (IQueryHandler<GetDiagnosisHistoryQuery, Result<IReadOnlyList<DiagnosisHistoryItem>>> handler, CancellationToken ct) =>
+                (await handler.Handle(new GetDiagnosisHistoryQuery(), ct)).ToHttpResult())
+            .WithName("GetDiagnosisHistory");
 
         group.MapPost("/diagnosis/refresh", async (ICommandHandler<RefreshDiagnosisCommand, Result<DiagnosisView>> handler, CancellationToken ct) =>
                 (await handler.Handle(new RefreshDiagnosisCommand(), ct)).ToHttpResult(TypedResults.Ok))

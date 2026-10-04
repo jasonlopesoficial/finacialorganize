@@ -147,7 +147,7 @@ public sealed class OnboardingTests(PostgresFixture db) : IAsyncLifetime
     }
 
     [Fact]
-    public async Task Without_declared_values_uses_registered_recurrences_and_refresh_replaces_same_day()
+    public async Task Without_declared_values_uses_registered_recurrences_and_each_refresh_is_kept()
     {
         await using var scope = Owner();
         await Recurring(scope, TransactionType.Income, "Salário", 6000m, _categories["income.salario.salario"], RecurrenceFrequency.Monthly);
@@ -162,7 +162,54 @@ public sealed class OnboardingTests(PostgresFixture db) : IAsyncLifetime
         first.IncomeSource.ShouldBe(DataSource.Registered);
         first.EssentialExpenses.ShouldBe(1900m, "aluguel + IPTU trimestral ÷ 3; streaming não é essencial");
         await using var read = db.CreateContext(_family.Id);
-        (await read.Set<FinancialSnapshot>().CountAsync(TestContext.Current.CancellationToken)).ShouldBe(1);
+        (await read.Set<FinancialSnapshot>().CountAsync(TestContext.Current.CancellationToken)).ShouldBe(2, "cada atualização vira um registro do histórico, mesmo no mesmo dia");
+    }
+
+    [Fact]
+    public async Task History_lists_every_update_newest_first_with_changes_and_opens_old_ones()
+    {
+        await using var scope = Owner();
+        await Recurring(scope, TransactionType.Income, "Salário", 6000m, _categories["income.salario.salario"], RecurrenceFrequency.Monthly);
+        var rent = (await Recurring(scope, TransactionType.Expense, "Aluguel", 3000m, _categories["expense.moradia.aluguel"], RecurrenceFrequency.Monthly)).Value;
+        var first = (await scope.HandleAsync<RefreshDiagnosisCommand, Result<DiagnosisView>>(new RefreshDiagnosisCommand())).Value;
+
+        // Mudou a vida: aluguel menor. Novo diagnóstico uma hora depois, no mesmo dia.
+        _clock.Advance(TimeSpan.FromHours(1));
+        (await scope.HandleAsync<DeleteRecurringCommand, Result>(new DeleteRecurringCommand(rent))).IsSuccess.ShouldBeTrue();
+        await Recurring(scope, TransactionType.Expense, "Aluguel novo", 2400m, _categories["expense.moradia.aluguel"], RecurrenceFrequency.Monthly);
+        var second = (await scope.HandleAsync<RefreshDiagnosisCommand, Result<DiagnosisView>>(new RefreshDiagnosisCommand())).Value;
+
+        var history = (await QueryAsync(scope, new GetDiagnosisHistoryQuery())).Value;
+        history.Count.ShouldBe(2);
+        history[0].CreatedAt.ShouldBeGreaterThan(history[1].CreatedAt, "mais recente primeiro");
+        history[0].FreeMargin.ShouldBe(second.FreeMargin);
+        history[0].FreeMarginChange.ShouldBe(second.FreeMargin - first.FreeMargin);
+        history[0].FreeMarginChange.ShouldBe(600m, "aluguel caiu de 3.000 para 2.400");
+        history[0].CommittedRatioChange.ShouldBe(second.CommittedRatio - first.CommittedRatio);
+        history[0].StageChange.ShouldNotBeNull();
+        history[1].FreeMarginChange.ShouldBeNull("o primeiro não tem com quem comparar");
+        history[1].Kind.ShouldBe(SnapshotKind.Manual);
+
+        // Abrir um diagnóstico antigo devolve os números daquele momento; sem id, o mais recente.
+        (await QueryAsync(scope, new GetDiagnosisQuery(history[1].Id))).Value.FreeMargin.ShouldBe(first.FreeMargin);
+        (await QueryAsync(scope, new GetDiagnosisQuery())).Value.FreeMargin.ShouldBe(second.FreeMargin);
+    }
+
+    [Fact]
+    public async Task History_of_another_workspace_is_never_visible()
+    {
+        Guid foreignSnapshot;
+        var stranger = await CreateAsync(_factory, "vizinho@exemplo.com", withWorkspace: false);
+        var other = await TestWorkspaces.CreateAsync(db, stranger.Id, "Casa do vizinho");
+        await using (var foreign = ActingAs.Scope(_factory, stranger.Id, other.Id))
+        {
+            await foreign.HandleAsync<RefreshDiagnosisCommand, Result<DiagnosisView>>(new RefreshDiagnosisCommand());
+            foreignSnapshot = (await QueryAsync(foreign, new GetDiagnosisHistoryQuery())).Value.ShouldHaveSingleItem().Id;
+        }
+
+        await using var mine = Owner();
+        (await QueryAsync(mine, new GetDiagnosisHistoryQuery())).Value.ShouldBeEmpty();
+        (await QueryAsync(mine, new GetDiagnosisQuery(foreignSnapshot))).Error.ShouldBe(OnboardingErrors.NoDiagnosis, "id de outro espaço não abre");
     }
 
     [Fact]

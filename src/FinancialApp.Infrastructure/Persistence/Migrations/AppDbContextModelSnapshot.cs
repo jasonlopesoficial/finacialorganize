@@ -1907,9 +1907,8 @@ namespace FinancialApp.Infrastructure.Persistence.Migrations
                     b.HasIndex("WorkspaceId")
                         .HasDatabaseName("ix_financial_snapshots_workspace_id");
 
-                    b.HasIndex("WorkspaceId", "SnapshotDate", "Kind")
-                        .IsUnique()
-                        .HasDatabaseName("ix_financial_snapshots_workspace_id_snapshot_date_kind");
+                    b.HasIndex("WorkspaceId", "CreatedAt")
+                        .HasDatabaseName("ix_financial_snapshots_workspace_id_created_at");
 
                     b.ToTable("financial_snapshots", "wealth", t =>
                         {
