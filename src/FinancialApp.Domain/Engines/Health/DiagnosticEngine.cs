@@ -242,7 +242,7 @@ public sealed class DiagnosticEngine : IFinancialEngine<DiagnosticInput, Diagnos
         var months = Math.Round(input.EmergencyFund.Value / essentialMonthly, 1, MidpointRounding.AwayFromZero);
         var classification = months >= 6m ? HealthClassification.Excellent : months >= 3m ? HealthClassification.Good : months >= 1m ? HealthClassification.Attention : HealthClassification.Critical;
         return new HealthIndicator(HealthIndicatorCode.EmergencyFundCoverage, months, classification,
-            $"A reserva de {Brl(input.EmergencyFund.Value)} cobre {months.ToString("0.#", PtBr)} {(months < 2m ? "mês" : "meses")} de despesas essenciais ({Brl(essentialMonthly)} por mês).", inputs);
+            $"A reserva de {Brl(input.EmergencyFund.Value)} cobre {months.ToString("0.#", PtBr)} {(months >= 1m && months < 2m ? "mês" : "meses")} de despesas essenciais ({Brl(essentialMonthly)} por mês).", inputs);
     }
 
     /// <summary>Avalia as fases em ordem e para na primeira não atendida (docs/18 §5), com os dados do v0.</summary>

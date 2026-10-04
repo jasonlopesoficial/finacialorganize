@@ -1,0 +1,542 @@
+@page "/patrimonio"
+@using FinancialApp.Application.Common.Messaging
+@using FinancialApp.Application.Wealth
+@using FinancialApp.Domain.Common
+@using FinancialApp.Domain.Engines.Wealth
+@using FinancialApp.Domain.Wealth
+@using Syncfusion.Blazor.Charts
+@using Syncfusion.Blazor.Popups
+@inject IQueryHandler<GetNetWorthQuery, Result<NetWorthView>> GetNetWorth
+@inject ICommandHandler<CreateAssetCommand, Result<Guid>> CreateAsset
+@inject ICommandHandler<UpdateAssetCommand, Result> UpdateAsset
+@inject ICommandHandler<RevalueAssetCommand, Result> RevalueAsset
+@inject ICommandHandler<DeleteAssetCommand, Result> DeleteAsset
+@inject ICommandHandler<SaveLiabilityCommand, Result<Guid>> SaveLiability
+@inject ICommandHandler<DeleteLiabilityCommand, Result> DeleteLiability
+@inject IConfiguration Configuration
+
+<PageTitle>Patrimônio · FinancialApp</PageTitle>
+
+<div class="row-between page-heading">
+    <PageHeader Title="Patrimônio" Subtitle="O que você tem, o que deve e como isso evolui" />
+    @if (_view is { CanManage: true })
+    {
+        <div class="row-actions">
+            <button class="btn" @onclick="OpenNewLiability">Novo passivo</button>
+            <button class="btn btn--primary" @onclick="OpenNewAsset">Novo bem</button>
+        </div>
+    }
+</div>
+
+<PageMessage Content="_message" />
+
+@if (_view is null)
+{
+    <LoadingSkeleton Label="Calculando patrimônio…" />
+}
+else
+{
+    @foreach (var warning in _view.Warnings)
+    {
+        <div class="status-message" role="status">@warning</div>
+    }
+
+    <section class="card totals" aria-label="Resumo do patrimônio">
+        <div>
+            <span class="totals__label">Ativos</span>
+            <strong class="totals__value"><MoneyText Value="_view.Assets" /></strong>
+        </div>
+        <div>
+            <span class="totals__label">Passivos</span>
+            <strong class="totals__value"><MoneyText Value="_view.Liabilities" /></strong>
+        </div>
+        <div>
+            <span class="totals__label">Patrimônio líquido</span>
+            <strong class="totals__value"><MoneyText Value="_view.NetWorth" ShowTone="true" /></strong>
+        </div>
+        @if (Change is { } change)
+        {
+            <div>
+                <span class="totals__label">Desde @change.Since.ToString("MMM/yy", PtBr)</span>
+                <strong class="totals__value"><MoneyText Value="change.Delta" ShowTone="true" ShowPlusSign="true" /></strong>
+            </div>
+        }
+    </section>
+
+    <section class="card cash-flow__section" aria-labelledby="networth-chart">
+        <h2 id="networth-chart">Evolução</h2>
+        @if (_view.History.Count < 2)
+        {
+            <p class="field-hint">O primeiro fechamento mensal é gravado no início do próximo mês. A partir dele, o gráfico mostra ativos, passivos e patrimônio líquido mês a mês.</p>
+        }
+        else if (!_chartLicensed)
+        {
+            <p class="field-hint">O gráfico do Syncfusion precisa de uma chave de licença (variável <code>SYNCFUSION_LICENSE_KEY</code>).</p>
+        }
+        else
+        {
+            <SfChart Height="320px" Width="100%" Background="transparent">
+                <ChartArea><ChartAreaBorder Width="0" /></ChartArea>
+                <ChartPrimaryXAxis ValueType="Syncfusion.Blazor.Charts.ValueType.Category">
+                    <ChartAxisMajorGridLines Width="0" />
+                    <ChartAxisMajorTickLines Width="0" />
+                </ChartPrimaryXAxis>
+                <ChartPrimaryYAxis LabelFormat="C0" RangePadding="ChartRangePadding.Round">
+                    <ChartAxisMajorGridLines Width="1" DashArray="4,4" />
+                    <ChartAxisLineStyle Width="0" />
+                    <ChartAxisMajorTickLines Width="0" />
+                </ChartPrimaryYAxis>
+                <ChartTooltipSettings Enable="true" Shared="true" Format="${series.name}: <b>${point.y}</b>" />
+                <ChartLegendSettings Visible="true" Position="LegendPosition.Bottom" />
+                <ChartSeriesCollection>
+                    <ChartSeries DataSource="@Points" XName="@nameof(Point.Label)" YName="@nameof(Point.Assets)" Name="Ativos" Type="ChartSeriesType.Column" Fill="#4fb07e" ColumnWidth="0.6">
+                        <ChartCornerRadius TopLeft="4" TopRight="4" />
+                    </ChartSeries>
+                    <ChartSeries DataSource="@Points" XName="@nameof(Point.Label)" YName="@nameof(Point.Liabilities)" Name="Passivos" Type="ChartSeriesType.Column" Fill="#e07a63" ColumnWidth="0.6">
+                        <ChartCornerRadius TopLeft="4" TopRight="4" />
+                    </ChartSeries>
+                    <ChartSeries DataSource="@Points" XName="@nameof(Point.Label)" YName="@nameof(Point.NetWorth)" Name="Patrimônio líquido" Type="ChartSeriesType.Line" Fill="#6fa8dc" Width="3">
+                        <ChartMarker Visible="true" Width="7" Height="7" />
+                    </ChartSeries>
+                </ChartSeriesCollection>
+            </SfChart>
+        }
+    </section>
+
+    <div class="networth-columns">
+        <section class="card" aria-labelledby="assets-title">
+            <div class="panel-head"><h2 id="assets-title">Ativos</h2></div>
+            @if (!_view.Lines.Any(l => NetWorthCalculator.IsAsset(l.Group)))
+            {
+                <p class="field-hint">Nenhum ativo ainda. Contas com saldo entram sozinhas; imóveis, veículos e investimentos fora das contas você registra em "Novo bem".</p>
+            }
+            @foreach (var group in _view.Lines.Where(l => NetWorthCalculator.IsAsset(l.Group)).GroupBy(l => l.Group))
+            {
+                <h3 class="networth-group">@GroupName(group.Key)</h3>
+                <ul class="item-list">
+                    @foreach (var line in group)
+                    {
+                        <li class="item-row"><span class="item-row__main"><span class="item-row__title">@line.Name</span></span><span class="item-row__value"><MoneyText Value="line.Value" /></span></li>
+                    }
+                </ul>
+            }
+            <div class="networth-total"><span>Total</span><MoneyText Value="_view.Assets" /></div>
+        </section>
+        <section class="card" aria-labelledby="liabilities-title">
+            <div class="panel-head"><h2 id="liabilities-title">Passivos</h2></div>
+            @if (!_view.Lines.Any(l => !NetWorthCalculator.IsAsset(l.Group)))
+            {
+                <p class="field-hint">Nenhum passivo. Dívidas e cartões entram sozinhos.</p>
+            }
+            @foreach (var group in _view.Lines.Where(l => !NetWorthCalculator.IsAsset(l.Group)).GroupBy(l => l.Group))
+            {
+                <h3 class="networth-group">@GroupName(group.Key)</h3>
+                <ul class="item-list">
+                    @foreach (var line in group)
+                    {
+                        <li class="item-row"><span class="item-row__main"><span class="item-row__title">@line.Name</span></span><span class="item-row__value"><MoneyText Value="line.Value" /></span></li>
+                    }
+                </ul>
+            }
+            <div class="networth-total"><span>Total</span><MoneyText Value="_view.Liabilities" /></div>
+        </section>
+    </div>
+
+    @if (_view.ManualAssets.Count > 0 || _view.ManualLiabilities.Count > 0)
+    {
+        <section class="card cash-flow__section" aria-labelledby="manual-title">
+            <h2 id="manual-title">Bens e passivos registrados por você</h2>
+            <ul class="item-list">
+                @foreach (var asset in _view.ManualAssets)
+                {
+                    <li class="item-row">
+                        <span class="item-row__icon item-row__icon--positive"><Icon Name="wallet" Size="20" /></span>
+                        <span class="item-row__main">
+                            <span class="item-row__title">@asset.Name</span>
+                            <span class="item-row__meta">@TypeName(asset.Type) · avaliado em @asset.ValuationDate.ToString("dd/MM/yyyy")@(asset.Status != WealthItemStatus.Active ? $" · {StatusName(asset.Status)}" : null)@(asset.Valuations.Count > 1 ? $" · {asset.Valuations.Count} avaliações" : null)</span>
+                        </span>
+                        <span class="item-row__value">
+                            <MoneyText Value="asset.CurrentValue" />
+                            @if (_view.CanManage)
+                            {
+                                <button class="btn btn--small" @onclick="() => OpenRevalue(asset)">Atualizar valor</button>
+                                <button class="btn btn--small btn--light" @onclick="() => OpenEditAsset(asset)">Editar</button>
+                            }
+                        </span>
+                    </li>
+                }
+                @foreach (var liability in _view.ManualLiabilities)
+                {
+                    <li class="item-row">
+                        <span class="item-row__icon"><Icon Name="debt" Size="20" /></span>
+                        <span class="item-row__main">
+                            <span class="item-row__title">@liability.Name</span>
+                            <span class="item-row__meta">Passivo · saldo em @liability.ReferenceDate.ToString("dd/MM/yyyy")@(liability.Status != WealthItemStatus.Active ? " · quitado" : null)</span>
+                        </span>
+                        <span class="item-row__value">
+                            <MoneyText Value="liability.CurrentBalance" />
+                            @if (_view.CanManage)
+                            {
+                                <button class="btn btn--small btn--light" @onclick="() => OpenEditLiability(liability)">Editar</button>
+                            }
+                        </span>
+                    </li>
+                }
+            </ul>
+        </section>
+    }
+
+    <section class="card cash-flow__section" aria-labelledby="networth-how">
+        <h2 id="networth-how">Como calculamos</h2>
+        <ul class="assumptions">
+            @foreach (var line in _view.Explanation)
+            {
+                <li>@line</li>
+            }
+        </ul>
+        <p class="field-hint">Motor @_view.EngineVersion.</p>
+    </section>
+}
+
+<SfDialog Width="min(520px, 94vw)" IsModal="true" ShowCloseIcon="true" CloseOnEscape="true" @bind-Visible="_assetOpen">
+    <DialogTemplates>
+        <Header>@(_asset.Id is null ? "Novo bem" : "Editar bem")</Header>
+        <Content>
+            <EditForm Model="_asset" OnValidSubmit="SaveAssetAsync" class="form-stack" FormName="asset-form">
+                @if (_formError is not null)
+                {
+                    <div class="status-message status-message--error" role="alert">@_formError</div>
+                }
+                <div class="form-grid">
+                    <div class="form-field">
+                        <label for="asset-name">Nome</label>
+                        <InputText id="asset-name" @bind-Value="_asset.Name" maxlength="80" placeholder="Ex.: Carro, Apartamento, Tesouro Direto" />
+                    </div>
+                    <div class="form-field">
+                        <label for="asset-type">Tipo</label>
+                        <AppSelect TValue="AssetType" Id="asset-type" @bind-Value="_asset.Type" Options="TypeOptions" />
+                    </div>
+                </div>
+                @if (_asset.Id is null)
+                {
+                    <div class="form-grid">
+                        <div class="form-field">
+                            <label for="asset-value">Valor atual</label>
+                            <MoneyInput Id="asset-value" @bind-Value="_asset.Value" />
+                        </div>
+                        <div class="form-field">
+                            <label for="asset-date">Data da avaliação</label>
+                            <SfDatePicker TValue="DateOnly" ID="asset-date" @bind-Value="_asset.Date" Max="@MaxDate" Format="dd/MM/yyyy" ShowClearButton="false" CssClass="date-input" DayHeaderFormat="DayHeaderFormats.Narrow" />
+                        </div>
+                    </div>
+                    <p class="field-hint">Use um valor de referência (tabela FIPE, avaliação, extrato da corretora). Contas cadastradas já entram sozinhas: não registre a mesma coisa duas vezes.</p>
+                }
+                else
+                {
+                    <div class="form-field">
+                        <label for="asset-status">Situação</label>
+                        <AppSelect TValue="WealthItemStatus" Id="asset-status" @bind-Value="_asset.Status" Options="StatusOptions" />
+                    </div>
+                }
+                <div class="form-field">
+                    <label for="asset-notes">Observações</label>
+                    <InputTextArea id="asset-notes" @bind-Value="_asset.Notes" maxlength="1000" rows="2" />
+                </div>
+                <div class="row-actions">
+                    <button type="submit" class="btn btn--primary" disabled="@_busy">Salvar</button>
+                    @if (_asset.Id is { } id)
+                    {
+                        <button type="button" class="btn btn--danger" disabled="@_busy" @onclick="() => RemoveAssetAsync(id)">Excluir</button>
+                    }
+                    <button type="button" class="btn" @onclick="() => _assetOpen = false">Cancelar</button>
+                </div>
+            </EditForm>
+        </Content>
+    </DialogTemplates>
+</SfDialog>
+
+<SfDialog Width="min(440px, 94vw)" IsModal="true" ShowCloseIcon="true" CloseOnEscape="true" @bind-Visible="_revalueOpen">
+    <DialogTemplates>
+        <Header>Atualizar valor · @_asset.Name</Header>
+        <Content>
+            <EditForm Model="_asset" OnValidSubmit="SaveRevalueAsync" class="form-stack" FormName="asset-revalue-form">
+                @if (_formError is not null)
+                {
+                    <div class="status-message status-message--error" role="alert">@_formError</div>
+                }
+                <div class="form-grid">
+                    <div class="form-field">
+                        <label for="revalue-value">Novo valor</label>
+                        <MoneyInput Id="revalue-value" @bind-Value="_asset.Value" />
+                    </div>
+                    <div class="form-field">
+                        <label for="revalue-date">Data</label>
+                        <SfDatePicker TValue="DateOnly" ID="revalue-date" @bind-Value="_asset.Date" Max="@MaxDate" Format="dd/MM/yyyy" ShowClearButton="false" CssClass="date-input" DayHeaderFormat="DayHeaderFormats.Narrow" />
+                    </div>
+                </div>
+                <p class="field-hint">As avaliações anteriores ficam no histórico.</p>
+                <div class="row-actions">
+                    <button type="submit" class="btn btn--primary" disabled="@_busy">Salvar</button>
+                    <button type="button" class="btn" @onclick="() => _revalueOpen = false">Cancelar</button>
+                </div>
+            </EditForm>
+        </Content>
+    </DialogTemplates>
+</SfDialog>
+
+<SfDialog Width="min(480px, 94vw)" IsModal="true" ShowCloseIcon="true" CloseOnEscape="true" @bind-Visible="_liabilityOpen">
+    <DialogTemplates>
+        <Header>@(_liability.Id is null ? "Novo passivo" : "Editar passivo")</Header>
+        <Content>
+            <EditForm Model="_liability" OnValidSubmit="SaveLiabilityAsync" class="form-stack" FormName="liability-form">
+                @if (_formError is not null)
+                {
+                    <div class="status-message status-message--error" role="alert">@_formError</div>
+                }
+                <div class="form-field">
+                    <label for="liability-name">Nome</label>
+                    <InputText id="liability-name" @bind-Value="_liability.Name" maxlength="80" placeholder="Ex.: Empréstimo da família" />
+                </div>
+                <div class="form-grid">
+                    <div class="form-field">
+                        <label for="liability-balance">Quanto deve hoje</label>
+                        <MoneyInput Id="liability-balance" @bind-Value="_liability.Balance" />
+                    </div>
+                    <div class="form-field">
+                        <label for="liability-date">Data</label>
+                        <SfDatePicker TValue="DateOnly" ID="liability-date" @bind-Value="_liability.Date" Max="@MaxDate" Format="dd/MM/yyyy" ShowClearButton="false" CssClass="date-input" DayHeaderFormat="DayHeaderFormats.Narrow" />
+                    </div>
+                </div>
+                <p class="field-hint">Para dívidas com parcelas e juros, use a tela de Dívidas: elas já entram aqui. Saldo zero marca o passivo como quitado.</p>
+                <div class="form-field">
+                    <label for="liability-notes">Observações</label>
+                    <InputTextArea id="liability-notes" @bind-Value="_liability.Notes" maxlength="1000" rows="2" />
+                </div>
+                <div class="row-actions">
+                    <button type="submit" class="btn btn--primary" disabled="@_busy">Salvar</button>
+                    @if (_liability.Id is { } id)
+                    {
+                        <button type="button" class="btn btn--danger" disabled="@_busy" @onclick="() => RemoveLiabilityAsync(id)">Excluir</button>
+                    }
+                    <button type="button" class="btn" @onclick="() => _liabilityOpen = false">Cancelar</button>
+                </div>
+            </EditForm>
+        </Content>
+    </DialogTemplates>
+</SfDialog>
+
+@code {
+    private static readonly System.Globalization.CultureInfo PtBr = System.Globalization.CultureInfo.GetCultureInfo("pt-BR");
+
+    private static readonly List<SelectOption<AssetType>> TypeOptions = [.. Enum.GetValues<AssetType>().Select(t => new SelectOption<AssetType>(t, TypeName(t)))];
+
+    private static readonly List<SelectOption<WealthItemStatus>> StatusOptions = [.. Enum.GetValues<WealthItemStatus>().Select(s => new SelectOption<WealthItemStatus>(s, StatusName(s)))];
+
+    private NetWorthView? _view;
+    private StatusMessageContent? _message;
+    private bool _chartLicensed;
+    private bool _busy;
+    private bool _assetOpen;
+    private bool _revalueOpen;
+    private bool _liabilityOpen;
+    private string? _formError;
+    private AssetForm _asset = new();
+    private LiabilityForm _liability = new();
+
+    private DateTime MaxDate => (_view?.AsOf ?? DateOnly.MaxValue).ToDateTime(TimeOnly.MinValue);
+
+    private List<Point> Points => [.. _view!.History.Select(p => new Point(p.IsToday ? "Hoje" : p.Date.ToString("MMM/yy", PtBr).Replace(".", string.Empty, StringComparison.Ordinal), (double)p.Assets, (double)p.Liabilities, (double)p.NetWorth))];
+
+    private (DateOnly Since, decimal Delta)? Change => _view!.History.Count >= 2 ? (_view.History[0].Date, _view.NetWorth - _view.History[0].NetWorth) : null;
+
+    protected override Task OnInitializedAsync()
+    {
+        _chartLicensed = !string.IsNullOrWhiteSpace(Configuration["SYNCFUSION_LICENSE_KEY"]);
+        return LoadAsync();
+    }
+
+    private async Task LoadAsync()
+    {
+        var result = await GetNetWorth.Handle(new GetNetWorthQuery(), CancellationToken.None);
+        if (result.IsSuccess)
+        {
+            _view = result.Value;
+        }
+        else
+        {
+            _message = StatusMessageContent.Error(result.Error.Message);
+        }
+    }
+
+    private void OpenNewAsset()
+    {
+        _asset = new AssetForm { Date = _view!.AsOf };
+        _formError = null;
+        _assetOpen = true;
+    }
+
+    private void OpenEditAsset(AssetView asset)
+    {
+        _asset = new AssetForm { Id = asset.Id, Name = asset.Name, Type = asset.Type, Notes = asset.Notes, Status = asset.Status, Date = _view!.AsOf };
+        _formError = null;
+        _assetOpen = true;
+    }
+
+    private void OpenRevalue(AssetView asset)
+    {
+        _asset = new AssetForm { Id = asset.Id, Name = asset.Name, Value = MoneyFormatter.ToInput(asset.CurrentValue), Date = _view!.AsOf };
+        _formError = null;
+        _revalueOpen = true;
+    }
+
+    private void OpenNewLiability()
+    {
+        _liability = new LiabilityForm { Date = _view!.AsOf };
+        _formError = null;
+        _liabilityOpen = true;
+    }
+
+    private void OpenEditLiability(LiabilityView liability)
+    {
+        _liability = new LiabilityForm { Id = liability.Id, Name = liability.Name, Balance = MoneyFormatter.ToInput(liability.CurrentBalance), Date = _view!.AsOf, Notes = liability.Notes };
+        _formError = null;
+        _liabilityOpen = true;
+    }
+
+    private async Task SaveAssetAsync()
+    {
+        Result result;
+        if (_asset.Id is { } id)
+        {
+            result = await Run(UpdateAsset.Handle(new UpdateAssetCommand(id, _asset.Name, _asset.Type, _asset.Notes, _asset.Status), CancellationToken.None));
+        }
+        else
+        {
+            if (!MoneyFormatter.TryParse(_asset.Value, out var value) || value < 0m)
+            {
+                _formError = "Informe o valor no formato 40.000,00.";
+                return;
+            }
+
+            result = await Run(CreateAsset.Handle(new CreateAssetCommand(_asset.Name, _asset.Type, value, _asset.Date, _asset.Notes), CancellationToken.None));
+        }
+
+        await Done(result, () => _assetOpen = false, _asset.Id is null ? $"Bem \"{_asset.Name.Trim()}\" registrado." : "Bem atualizado.");
+    }
+
+    private async Task SaveRevalueAsync()
+    {
+        if (!MoneyFormatter.TryParse(_asset.Value, out var value) || value < 0m)
+        {
+            _formError = "Informe o valor no formato 40.000,00.";
+            return;
+        }
+
+        var result = await Run(RevalueAsset.Handle(new RevalueAssetCommand(_asset.Id!.Value, value, _asset.Date), CancellationToken.None));
+        await Done(result, () => _revalueOpen = false, "Valor atualizado.");
+    }
+
+    private async Task SaveLiabilityAsync()
+    {
+        if (!MoneyFormatter.TryParse(_liability.Balance, out var balance) || balance < 0m)
+        {
+            _formError = "Informe o saldo no formato 5.000,00.";
+            return;
+        }
+
+        var result = await Run(SaveLiability.Handle(new SaveLiabilityCommand(_liability.Id, _liability.Name, balance, _liability.Date, _liability.Notes), CancellationToken.None));
+        await Done(result, () => _liabilityOpen = false, "Passivo salvo.");
+    }
+
+    private async Task RemoveAssetAsync(Guid id) => await Done(await Run(DeleteAsset.Handle(new DeleteAssetCommand(id), CancellationToken.None)), () => _assetOpen = false, "Bem excluído.");
+
+    private async Task RemoveLiabilityAsync(Guid id) => await Done(await Run(DeleteLiability.Handle(new DeleteLiabilityCommand(id), CancellationToken.None)), () => _liabilityOpen = false, "Passivo excluído.");
+
+    private async Task<Result> Run<T>(Task<T> work)
+        where T : Result
+    {
+        _busy = true;
+        try
+        {
+            return await work;
+        }
+        finally
+        {
+            _busy = false;
+        }
+    }
+
+    private async Task Done(Result result, Action close, string success)
+    {
+        if (result.IsFailure)
+        {
+            _formError = result.Error is ValidationError v ? string.Join(" ", v.Errors.Select(e => e.Message)) : result.Error.Message;
+            return;
+        }
+
+        close();
+        _message = StatusMessageContent.Success(success);
+        await LoadAsync();
+    }
+
+    private static string TypeName(AssetType type) => type switch
+    {
+        AssetType.Investment => "Investimento",
+        AssetType.RealEstate => "Imóvel",
+        AssetType.Vehicle => "Veículo",
+        AssetType.Cash => "Dinheiro guardado",
+        _ => "Outro",
+    };
+
+    private static string StatusName(WealthItemStatus status) => status switch
+    {
+        WealthItemStatus.Active => "Ativo",
+        WealthItemStatus.Sold => "Vendido",
+        _ => "Arquivado",
+    };
+
+    private static string GroupName(NetWorthGroup group) => group switch
+    {
+        NetWorthGroup.Accounts => "Contas",
+        NetWorthGroup.Investments => "Investimentos",
+        NetWorthGroup.RealEstate => "Imóveis",
+        NetWorthGroup.Vehicles => "Veículos",
+        NetWorthGroup.OtherAssets => "Outros bens",
+        NetWorthGroup.Debts => "Dívidas",
+        NetWorthGroup.CreditCards => "Cartões (limite usado)",
+        NetWorthGroup.NegativeAccounts => "Contas no negativo",
+        _ => "Outros passivos",
+    };
+
+    private sealed record Point(string Label, double Assets, double Liabilities, double NetWorth);
+
+    private sealed class AssetForm
+    {
+        public Guid? Id { get; set; }
+
+        public string Name { get; set; } = string.Empty;
+
+        public AssetType Type { get; set; } = AssetType.Vehicle;
+
+        public string Value { get; set; } = string.Empty;
+
+        public DateOnly Date { get; set; }
+
+        public string? Notes { get; set; }
+
+        public WealthItemStatus Status { get; set; } = WealthItemStatus.Active;
+    }
+
+    private sealed class LiabilityForm
+    {
+        public Guid? Id { get; set; }
+
+        public string Name { get; set; } = string.Empty;
+
+        public string Balance { get; set; } = string.Empty;
+
+        public DateOnly Date { get; set; }
+
+        public string? Notes { get; set; }
+    }
+}

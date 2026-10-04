@@ -59,21 +59,53 @@ public sealed record GetGoalsQuery : IQuery<Result<GoalsOverview>>;
 [RequiresPermission(Permission.WorkspaceView)]
 public sealed record GetGoalQuery(Guid GoalId) : IQuery<Result<GoalDetail>>;
 
-/// <summary>Valor atual das metas: aportes registrados ou, com conta vinculada, o saldo da conta hoje (BR-GOAL-006).</summary>
+/// <summary>
+/// Valor atual das metas: aportes registrados ou, com conta vinculada, o saldo da conta hoje (BR-GOAL-006). A meta de
+/// reserva de emergência soma também as contas marcadas como reserva, sem contar duas vezes (BR-RES-005).
+/// </summary>
 public sealed class GoalAmounts(IAppDbContext db)
 {
     public async Task<Dictionary<Guid, decimal>> CurrentAsync(IReadOnlyCollection<Goal> goals, DateOnly today, CancellationToken cancellationToken)
     {
-        var linked = goals.Where(g => g.LinkedAccountId is not null).Select(g => g.LinkedAccountId!.Value).ToHashSet();
-        Dictionary<Guid, decimal> balances = [];
-        if (linked.Count > 0)
+        var balances = await BalancesAsync(today, cancellationToken);
+        var reserveIds = balances.Where(b => b.Value.IsReserve).Select(b => b.Key).ToHashSet();
+        return goals.ToDictionary(g => g.Id, g => g.Type == GoalType.EmergencyFund ? Reserve(g, balances, reserveIds).Total : Own(g, balances, reserveIds: []));
+    }
+
+    /// <summary>Acumulado da reserva: contas marcadas + o que é só da meta (BR-RES-005).</summary>
+    public async Task<(decimal Total, decimal GoalOwn, IReadOnlyList<FinancialApp.Application.Wealth.ReserveAccountView> Accounts)> ReserveAsync(Goal? goal, DateOnly today, CancellationToken cancellationToken)
+    {
+        var balances = await BalancesAsync(today, cancellationToken);
+        var reserveIds = balances.Where(b => b.Value.IsReserve).Select(b => b.Key).ToHashSet();
+        var (total, own) = Reserve(goal, balances, reserveIds);
+        var accounts = balances.Where(b => b.Value.Active)
+            .Select(b => new FinancialApp.Application.Wealth.ReserveAccountView(b.Key, b.Value.Name, b.Value.Balance, b.Value.IsReserve))
+            .OrderByDescending(a => a.IsReserve).ThenBy(a => a.Name).ToList();
+        return (total, own, accounts);
+    }
+
+    private static (decimal Total, decimal Own) Reserve(Goal? goal, Dictionary<Guid, (string Name, decimal Balance, bool IsReserve, bool Active)> balances, HashSet<Guid> reserveIds)
+    {
+        var accounts = reserveIds.Sum(id => Math.Max(0m, balances[id].Balance));
+        var own = goal is null ? 0m : Own(goal, balances, reserveIds);
+        return (accounts + own, own);
+    }
+
+    private static decimal Own(Goal goal, Dictionary<Guid, (string Name, decimal Balance, bool IsReserve, bool Active)> balances, HashSet<Guid> reserveIds) =>
+        goal.LinkedAccountId is { } account
+            ? reserveIds.Contains(account) ? 0m : Math.Max(0m, balances.TryGetValue(account, out var b) ? b.Balance : 0m)
+            : goal.ManualAmount;
+
+    private async Task<Dictionary<Guid, (string Name, decimal Balance, bool IsReserve, bool Active)>> BalancesAsync(DateOnly today, CancellationToken cancellationToken)
+    {
+        var accounts = await db.Set<Account>().AsNoTracking().ToListAsync(cancellationToken);
+        if (accounts.Count == 0)
         {
-            var accounts = await db.Set<Account>().AsNoTracking().Where(a => linked.Contains(a.Id)).ToListAsync(cancellationToken);
-            var movements = await AccountBalances.ComputeAsync(db, today, today, cancellationToken);
-            balances = accounts.ToDictionary(a => a.Id, a => AccountBalances.For(a, movements).Current);
+            return [];
         }
 
-        return goals.ToDictionary(g => g.Id, g => g.LinkedAccountId is { } account ? Math.Max(0m, balances.GetValueOrDefault(account)) : g.ManualAmount);
+        var movements = await AccountBalances.ComputeAsync(db, today, today, cancellationToken);
+        return accounts.ToDictionary(a => a.Id, a => (a.Name, AccountBalances.For(a, movements).Current, a.IsEmergencyReserve && a.Status == AccountStatus.Active, a.Status == AccountStatus.Active));
     }
 }
 

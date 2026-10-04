@@ -294,7 +294,7 @@ else
     private static string ValueText(IndicatorView indicator) => indicator.Value is not { } value
         ? "—"
         : indicator.Code == HealthIndicatorCode.EmergencyFundCoverage
-            ? $"{value.ToString("0.#", PtBr)} {(value < 2m ? "mês" : "meses")}"
+            ? $"{value.ToString("0.#", PtBr)} {(value >= 1m && value < 2m ? "mês" : "meses")}"
             : Percent(value);
 
     private static string ClassificationName(HealthClassification classification) => classification switch

@@ -223,7 +223,7 @@ public sealed class FinancialHealthEngine : IFinancialEngine<FinancialHealthInpu
         var inputs = new Dictionary<string, decimal> { ["reserve"] = input.EmergencyFund ?? 0m, ["essentialMonthly"] = essentialMonthly, ["months"] = months };
         if (input.EmergencyFund is null)
         {
-            return Insufficient(HealthIndicatorCode.EmergencyFundCoverage, inputs, "Crie a meta \"Reserva de emergência\" ou informe no diagnóstico quanto você tem guardado para imprevistos.", ["Crie uma meta de reserva de emergência."]);
+            return Insufficient(HealthIndicatorCode.EmergencyFundCoverage, inputs, "Defina a reserva de emergência (contas e meta) ou informe no diagnóstico quanto você tem guardado para imprevistos.", ["Crie uma meta de reserva de emergência."]);
         }
 
         if (months == 0)
@@ -239,7 +239,7 @@ public sealed class FinancialHealthEngine : IFinancialEngine<FinancialHealthInpu
         var value = Math.Round(input.EmergencyFund.Value / essentialMonthly, 1, MidpointRounding.AwayFromZero);
         var classification = HigherIsBetter(value, 6m, 3m, 1m);
         return new HealthIndicator(HealthIndicatorCode.EmergencyFundCoverage, value, classification,
-            $"A reserva de {Brl(input.EmergencyFund.Value)} cobre {value.ToString("0.#", PtBr)} {(value < 2m ? "mês" : "meses")} de despesas essenciais ({Brl(essentialMonthly)} por mês).", inputs,
+            $"A reserva de {Brl(input.EmergencyFund.Value)} cobre {value.ToString("0.#", PtBr)} {(value >= 1m && value < 2m ? "mês" : "meses")} de despesas essenciais ({Brl(essentialMonthly)} por mês).", inputs,
             classification is HealthClassification.Excellent or HealthClassification.Good ? null : ["Crie uma meta de reserva de emergência."]);
     }
 

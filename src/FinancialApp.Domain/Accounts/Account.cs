@@ -57,6 +57,9 @@ public sealed class Account : AggregateRoot, IWorkspaceOwned, IAuditable, ISoftD
 
     public int SortOrder { get; private set; }
 
+    /// <summary>Conta que guarda a reserva de emergência (BR-RES-005): o saldo compõe o valor acumulado.</summary>
+    public bool IsEmergencyReserve { get; private set; }
+
     public DateTimeOffset CreatedAt { get; private set; }
 
     public Guid? CreatedByUserId { get; private set; }
@@ -97,6 +100,8 @@ public sealed class Account : AggregateRoot, IWorkspaceOwned, IAuditable, ISoftD
 
     public Result Update(string name, AccountType type, Money initialBalance, DateOnly initialBalanceDate, bool includeInTotal, string color, string icon) =>
         Apply(name, type, initialBalance, initialBalanceDate, includeInTotal, color, icon);
+
+    public void SetEmergencyReserve(bool isReserve) => IsEmergencyReserve = isReserve;
 
     /// <summary>BR-ACC-009: some de seletores e do consolidado; histórico preservado.</summary>
     public Result Archive()

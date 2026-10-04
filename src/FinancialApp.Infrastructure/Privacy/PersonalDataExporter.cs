@@ -83,6 +83,8 @@ public sealed class PersonalDataExporter(AppDbContext db, IWorkspaceDirectory di
         var transactions = await db.Set<Transaction>().AsNoTracking().OrderBy(t => t.Date).ToListAsync(ct);
         var recurring = await db.Set<RecurringTransaction>().AsNoTracking().ToListAsync(ct);
         var debts = await db.Set<Debt>().AsNoTracking().Include(d => d.Payments).ToListAsync(ct);
+        var assets = await db.Set<FinancialApp.Domain.Wealth.Asset>().AsNoTracking().Include(a => a.Valuations).ToListAsync(ct);
+        var liabilities = await db.Set<FinancialApp.Domain.Wealth.Liability>().AsNoTracking().ToListAsync(ct);
         var goals = await db.Set<FinancialApp.Domain.Goals.Goal>().AsNoTracking().Include(g => g.Contributions).ToListAsync(ct);
         var budgets = await db.Set<Budget>().AsNoTracking().Include(b => b.Items).OrderBy(b => b.Month).ToListAsync(ct);
         var rules = await db.Set<CategorizationRule>().AsNoTracking().ToListAsync(ct);
@@ -91,8 +93,8 @@ public sealed class PersonalDataExporter(AppDbContext db, IWorkspaceDirectory di
 
         return
         [
-            ("contas.csv", Csv(["nome", "tipo", "saldo_inicial", "data_saldo_inicial", "conta_no_total", "situacao"],
-                accounts.Select(a => new object?[] { a.Name, a.Type, a.InitialBalance.Amount, a.InitialBalanceDate, a.IncludeInTotal, a.Status }))),
+            ("contas.csv", Csv(["nome", "tipo", "saldo_inicial", "data_saldo_inicial", "conta_no_total", "reserva_de_emergencia", "situacao"],
+                accounts.Select(a => new object?[] { a.Name, a.Type, a.InitialBalance.Amount, a.InitialBalanceDate, a.IncludeInTotal, a.IsEmergencyReserve, a.Status }))),
             ("categorias.csv", Csv(["nome", "categoria_mae", "tipo", "classe", "arquivada"],
                 categories.Select(c => new object?[] { c.Name, c.ParentId is { } p ? names.GetValueOrDefault(p) : null, c.Kind, c.ExpenseClass, c.Archived }))),
             ("cartoes.csv", Csv(["nome", "bandeira", "ultimos_4", "limite", "fechamento", "vencimento", "situacao"],
@@ -116,6 +118,12 @@ public sealed class PersonalDataExporter(AppDbContext db, IWorkspaceDirectory di
                 goals.Select(g => new object?[] { g.Name, g.Type, g.TargetAmount, g.TargetDate, g.InitialAmount, g.PlannedMonthlyContribution, g.LinkedAccountId is { } a ? accountNames.GetValueOrDefault(a) : null, g.Status, g.AchievedOn }))),
             ("aportes_em_metas.csv", Csv(["meta", "data", "tipo", "valor", "observacoes"],
                 goals.SelectMany(g => g.Contributions.Select(c => new object?[] { g.Name, c.Date, c.Kind, c.Amount, c.Notes })))),
+            ("bens.csv", Csv(["nome", "tipo", "valor_atual", "data_avaliacao", "situacao", "observacoes"],
+                assets.Select(a => new object?[] { a.Name, a.Type, a.CurrentValue, a.ValuationDate, a.Status, a.Notes }))),
+            ("avaliacoes_de_bens.csv", Csv(["bem", "data", "valor"],
+                assets.SelectMany(a => a.Valuations.Select(v => new object?[] { a.Name, v.ValuationDate, v.Value })))),
+            ("passivos.csv", Csv(["nome", "saldo", "data_referencia", "situacao", "observacoes"],
+                liabilities.Select(l => new object?[] { l.Name, l.CurrentBalance, l.ReferenceDate, l.Status, l.Notes }))),
             ("orcamentos.csv", Csv(["mes", "categoria", "planejado"],
                 budgets.SelectMany(b => b.Items.Select(i => new object?[] { b.Month, names.GetValueOrDefault(i.CategoryId), i.Planned.Amount })))),
             ("regras_de_categorizacao.csv", Csv(["tipo", "texto", "categoria", "despesa"],

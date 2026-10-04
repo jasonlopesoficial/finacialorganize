@@ -67,6 +67,10 @@ namespace FinancialApp.Infrastructure.Persistence.Migrations
                         .HasColumnType("boolean")
                         .HasColumnName("is_deleted");
 
+                    b.Property<bool>("IsEmergencyReserve")
+                        .HasColumnType("boolean")
+                        .HasColumnName("is_emergency_reserve");
+
                     b.Property<string>("Name")
                         .IsRequired()
                         .HasMaxLength(60)
@@ -1508,6 +1512,11 @@ namespace FinancialApp.Infrastructure.Persistence.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("linked_account_id");
 
+                    b.Property<decimal?>("ManualEssentialMonthly")
+                        .HasPrecision(19, 4)
+                        .HasColumnType("numeric(19,4)")
+                        .HasColumnName("manual_essential_monthly");
+
                     b.Property<string>("Name")
                         .IsRequired()
                         .HasMaxLength(80)
@@ -1523,6 +1532,10 @@ namespace FinancialApp.Infrastructure.Persistence.Migrations
                         .HasPrecision(19, 4)
                         .HasColumnType("numeric(19,4)")
                         .HasColumnName("planned_monthly_contribution");
+
+                    b.Property<short?>("ReserveMonths")
+                        .HasColumnType("smallint")
+                        .HasColumnName("reserve_months");
 
                     b.Property<uint>("RowVersion")
                         .IsConcurrencyToken()
@@ -1585,7 +1598,11 @@ namespace FinancialApp.Infrastructure.Persistence.Migrations
                         {
                             t.HasCheckConstraint("ck_goals_initial", "initial_amount >= 0");
 
+                            t.HasCheckConstraint("ck_goals_manual_essential", "manual_essential_monthly IS NULL OR manual_essential_monthly > 0");
+
                             t.HasCheckConstraint("ck_goals_planned", "planned_monthly_contribution IS NULL OR planned_monthly_contribution > 0");
+
+                            t.HasCheckConstraint("ck_goals_reserve_months", "reserve_months IS NULL OR (type = 'EmergencyFund' AND reserve_months IN (3, 6, 9, 12))");
 
                             t.HasCheckConstraint("ck_goals_status", "status IN ('Active','Paused','Achieved','Canceled')");
 
@@ -2070,6 +2087,11 @@ namespace FinancialApp.Infrastructure.Persistence.Migrations
                         .HasColumnType("numeric(19,4)")
                         .HasColumnName("monthly_income");
 
+                    b.Property<decimal?>("NetWorth")
+                        .HasPrecision(19, 4)
+                        .HasColumnType("numeric(19,4)")
+                        .HasColumnName("net_worth");
+
                     b.Property<uint>("RowVersion")
                         .IsConcurrencyToken()
                         .ValueGeneratedOnAddOrUpdate()
@@ -2079,6 +2101,16 @@ namespace FinancialApp.Infrastructure.Persistence.Migrations
                     b.Property<DateOnly>("SnapshotDate")
                         .HasColumnType("date")
                         .HasColumnName("snapshot_date");
+
+                    b.Property<decimal?>("TotalAssets")
+                        .HasPrecision(19, 4)
+                        .HasColumnType("numeric(19,4)")
+                        .HasColumnName("total_assets");
+
+                    b.Property<decimal?>("TotalLiabilities")
+                        .HasPrecision(19, 4)
+                        .HasColumnType("numeric(19,4)")
+                        .HasColumnName("total_liabilities");
 
                     b.Property<Guid>("WorkspaceId")
                         .HasColumnType("uuid")
@@ -2836,6 +2868,236 @@ namespace FinancialApp.Infrastructure.Persistence.Migrations
                         .HasDatabaseName("ix_transaction_tags_workspace_id_transaction_id");
 
                     b.ToTable("transaction_tags", "ledger");
+                });
+
+            modelBuilder.Entity("FinancialApp.Domain.Wealth.Asset", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<Guid?>("CreatedByUserId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("created_by_user_id");
+
+                    b.Property<decimal>("CurrentValue")
+                        .HasPrecision(19, 4)
+                        .HasColumnType("numeric(19,4)")
+                        .HasColumnName("current_value");
+
+                    b.Property<DateTimeOffset?>("DeletedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("deleted_at");
+
+                    b.Property<bool>("IsDeleted")
+                        .HasColumnType("boolean")
+                        .HasColumnName("is_deleted");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(80)
+                        .HasColumnType("character varying(80)")
+                        .HasColumnName("name");
+
+                    b.Property<string>("Notes")
+                        .HasMaxLength(1000)
+                        .HasColumnType("character varying(1000)")
+                        .HasColumnName("notes");
+
+                    b.Property<uint>("RowVersion")
+                        .IsConcurrencyToken()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("xid")
+                        .HasColumnName("xmin");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("status");
+
+                    b.Property<string>("Type")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("type");
+
+                    b.Property<DateTimeOffset?>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at");
+
+                    b.Property<Guid?>("UpdatedByUserId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("updated_by_user_id");
+
+                    b.Property<DateOnly>("ValuationDate")
+                        .HasColumnType("date")
+                        .HasColumnName("valuation_date");
+
+                    b.Property<Guid>("WorkspaceId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("workspace_id");
+
+                    b.HasKey("Id")
+                        .HasName("pk_assets");
+
+                    b.HasAlternateKey("WorkspaceId", "Id")
+                        .HasName("ak_assets_workspace_id_id");
+
+                    b.HasIndex("WorkspaceId")
+                        .HasDatabaseName("ix_assets_workspace_id");
+
+                    b.HasIndex("WorkspaceId", "Status")
+                        .HasDatabaseName("ix_assets_workspace_id_status")
+                        .HasFilter("NOT is_deleted");
+
+                    b.ToTable("assets", "wealth", t =>
+                        {
+                            t.HasCheckConstraint("ck_assets_status", "status IN ('Active','Sold','Archived')");
+
+                            t.HasCheckConstraint("ck_assets_type", "type IN ('Investment','RealEstate','Vehicle','Cash','Other')");
+
+                            t.HasCheckConstraint("ck_assets_value", "current_value >= 0");
+                        });
+                });
+
+            modelBuilder.Entity("FinancialApp.Domain.Wealth.AssetValuation", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<Guid>("AssetId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("asset_id");
+
+                    b.Property<DateTimeOffset>("RecordedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("recorded_at");
+
+                    b.Property<uint>("RowVersion")
+                        .IsConcurrencyToken()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("xid")
+                        .HasColumnName("xmin");
+
+                    b.Property<DateOnly>("ValuationDate")
+                        .HasColumnType("date")
+                        .HasColumnName("valuation_date");
+
+                    b.Property<decimal>("Value")
+                        .HasPrecision(19, 4)
+                        .HasColumnType("numeric(19,4)")
+                        .HasColumnName("value");
+
+                    b.Property<Guid>("WorkspaceId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("workspace_id");
+
+                    b.HasKey("Id")
+                        .HasName("pk_asset_valuations");
+
+                    b.HasIndex("WorkspaceId")
+                        .HasDatabaseName("ix_asset_valuations_workspace_id");
+
+                    b.HasIndex("AssetId", "ValuationDate")
+                        .IsUnique()
+                        .HasDatabaseName("ix_asset_valuations_asset_id_valuation_date");
+
+                    b.HasIndex("WorkspaceId", "AssetId")
+                        .HasDatabaseName("ix_asset_valuations_workspace_id_asset_id");
+
+                    b.ToTable("asset_valuations", "wealth", t =>
+                        {
+                            t.HasCheckConstraint("ck_asset_valuations_value", "value >= 0");
+                        });
+                });
+
+            modelBuilder.Entity("FinancialApp.Domain.Wealth.Liability", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<Guid?>("CreatedByUserId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("created_by_user_id");
+
+                    b.Property<decimal>("CurrentBalance")
+                        .HasPrecision(19, 4)
+                        .HasColumnType("numeric(19,4)")
+                        .HasColumnName("current_balance");
+
+                    b.Property<DateTimeOffset?>("DeletedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("deleted_at");
+
+                    b.Property<bool>("IsDeleted")
+                        .HasColumnType("boolean")
+                        .HasColumnName("is_deleted");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(80)
+                        .HasColumnType("character varying(80)")
+                        .HasColumnName("name");
+
+                    b.Property<string>("Notes")
+                        .HasMaxLength(1000)
+                        .HasColumnType("character varying(1000)")
+                        .HasColumnName("notes");
+
+                    b.Property<DateOnly>("ReferenceDate")
+                        .HasColumnType("date")
+                        .HasColumnName("reference_date");
+
+                    b.Property<uint>("RowVersion")
+                        .IsConcurrencyToken()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("xid")
+                        .HasColumnName("xmin");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("status");
+
+                    b.Property<DateTimeOffset?>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at");
+
+                    b.Property<Guid?>("UpdatedByUserId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("updated_by_user_id");
+
+                    b.Property<Guid>("WorkspaceId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("workspace_id");
+
+                    b.HasKey("Id")
+                        .HasName("pk_liabilities");
+
+                    b.HasAlternateKey("WorkspaceId", "Id")
+                        .HasName("ak_liabilities_workspace_id_id");
+
+                    b.HasIndex("WorkspaceId")
+                        .HasDatabaseName("ix_liabilities_workspace_id");
+
+                    b.ToTable("liabilities", "wealth", t =>
+                        {
+                            t.HasCheckConstraint("ck_liabilities_balance", "current_balance >= 0");
+
+                            t.HasCheckConstraint("ck_liabilities_status", "status IN ('Active','Sold','Archived')");
+                        });
                 });
 
             modelBuilder.Entity("FinancialApp.Domain.Workspaces.Invitation", b =>
@@ -4214,6 +4476,37 @@ namespace FinancialApp.Infrastructure.Persistence.Migrations
                         .HasConstraintName("fk_transaction_tags_transactions_workspace_id_transaction_id");
                 });
 
+            modelBuilder.Entity("FinancialApp.Domain.Wealth.Asset", b =>
+                {
+                    b.HasOne("FinancialApp.Domain.Workspaces.Workspace", null)
+                        .WithMany()
+                        .HasForeignKey("WorkspaceId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_assets_workspace_workspace_id");
+                });
+
+            modelBuilder.Entity("FinancialApp.Domain.Wealth.AssetValuation", b =>
+                {
+                    b.HasOne("FinancialApp.Domain.Wealth.Asset", null)
+                        .WithMany("Valuations")
+                        .HasForeignKey("WorkspaceId", "AssetId")
+                        .HasPrincipalKey("WorkspaceId", "Id")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_asset_valuations_assets_workspace_id_asset_id");
+                });
+
+            modelBuilder.Entity("FinancialApp.Domain.Wealth.Liability", b =>
+                {
+                    b.HasOne("FinancialApp.Domain.Workspaces.Workspace", null)
+                        .WithMany()
+                        .HasForeignKey("WorkspaceId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_liabilities_workspace_workspace_id");
+                });
+
             modelBuilder.Entity("FinancialApp.Domain.Workspaces.Invitation", b =>
                 {
                     b.HasOne("FinancialApp.Infrastructure.Identity.ApplicationUser", null)
@@ -4417,6 +4710,11 @@ namespace FinancialApp.Infrastructure.Persistence.Migrations
             modelBuilder.Entity("FinancialApp.Domain.Transactions.Transaction", b =>
                 {
                     b.Navigation("Tags");
+                });
+
+            modelBuilder.Entity("FinancialApp.Domain.Wealth.Asset", b =>
+                {
+                    b.Navigation("Valuations");
                 });
 
             modelBuilder.Entity("FinancialApp.Domain.Workspaces.Workspace", b =>

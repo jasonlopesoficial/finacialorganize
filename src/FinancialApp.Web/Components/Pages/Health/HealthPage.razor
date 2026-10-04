@@ -185,7 +185,7 @@ else
 
     private static string ValueText(HealthIndicatorCode code, decimal? value) => value is not { } v
         ? "—"
-        : code == HealthIndicatorCode.EmergencyFundCoverage ? $"{v.ToString("0.#", PtBr)} {(v < 2m ? "mês" : "meses")}" : Percent(v);
+        : code == HealthIndicatorCode.EmergencyFundCoverage ? $"{v.ToString("0.#", PtBr)} {(v >= 1m && v < 2m ? "mês" : "meses")}" : Percent(v);
 
     private static string ClassificationName(HealthClassification classification, int count) => classification switch
     {
@@ -258,6 +258,7 @@ else
         "categorias" => "as categorias",
         "diagnostico" => "o diagnóstico",
         "metas" => "as metas",
+        "reserva" => "a reserva",
         "cartoes" => "os cartões",
         _ => link,
     };

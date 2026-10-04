@@ -79,6 +79,12 @@ public sealed class Goal : AggregateRoot, IWorkspaceOwned, IAuditable, ISoftDele
 
     public DateOnly? AchievedOn { get; private set; }
 
+    /// <summary>Reserva de emergência: meses de despesa essencial que o alvo cobre (3, 6, 9 ou 12; BR-RES-004).</summary>
+    public int? ReserveMonths { get; private set; }
+
+    /// <summary>Despesa essencial mensal informada pela pessoa, no lugar da calculada (BR-RES-003).</summary>
+    public decimal? ManualEssentialMonthly { get; private set; }
+
     public IReadOnlyList<GoalContribution> Contributions => _contributions.AsReadOnly();
 
     /// <summary>Inicial + aportes − resgates (BR-GOAL-002). Com conta vinculada, a aplicação usa o saldo da conta.</summary>
@@ -237,6 +243,45 @@ public sealed class Goal : AggregateRoot, IWorkspaceOwned, IAuditable, ISoftDele
         return Result.Success();
     }
 
+    /// <summary>
+    /// BR-RES-004..006: a reserva guarda o objetivo em meses e, opcionalmente, a despesa essencial informada; o alvo é
+    /// recalculado (despesa essencial × meses) a cada configuração e no fechamento mensal.
+    /// </summary>
+    public Result ConfigureReserve(int months, decimal? manualEssentialMonthly, decimal target, decimal currentAmount, DateOnly today, DateTimeOffset now)
+    {
+        if (Type != GoalType.EmergencyFund)
+        {
+            return GoalErrors.NotEmergencyFund;
+        }
+
+        if (months is not (3 or 6 or 9 or 12))
+        {
+            return GoalErrors.InvalidReserveMonths;
+        }
+
+        if (manualEssentialMonthly is { } manual && !IsAmount(manual, allowZero: false))
+        {
+            return GoalErrors.InvalidAmount;
+        }
+
+        ReserveMonths = months;
+        ManualEssentialMonthly = manualEssentialMonthly;
+        return SetReserveTarget(target, currentAmount, today, now);
+    }
+
+    /// <summary>Novo alvo da reserva (fechamento mensal). Sem mudança, nada acontece.</summary>
+    public Result SetReserveTarget(decimal target, decimal currentAmount, DateOnly today, DateTimeOffset now)
+    {
+        if (!IsAmount(target, allowZero: false))
+        {
+            return GoalErrors.InvalidTarget;
+        }
+
+        TargetAmount = target;
+        RefreshAchievement(currentAmount, today, now);
+        return Result.Success();
+    }
+
     /// <summary>BR-GOAL-005: atingir o alvo conclui a meta (uma vez); voltar abaixo dele (resgate) reabre.</summary>
     public void RefreshAchievement(decimal currentAmount, DateOnly on, DateTimeOffset now)
     {
@@ -315,6 +360,9 @@ public static class GoalErrors
     public static readonly Error Canceled = Error.Validation("Goal.Canceled", "A meta está cancelada. Retome-a para registrar aportes.");
     public static readonly Error FutureDate = Error.Validation("Goal.FutureDate", "A data do aporte não pode ser no futuro.");
     public static readonly Error EmergencyFundExists = Error.Conflict("Goal.EmergencyFundExists", "Já existe uma meta ativa de reserva de emergência.");
+    public static readonly Error NotEmergencyFund = Error.Validation("Goal.NotEmergencyFund", "Só a meta de reserva de emergência tem objetivo em meses.");
+    public static readonly Error InvalidReserveMonths = Error.Validation("Goal.InvalidReserveMonths", "Escolha 3, 6, 9 ou 12 meses.");
+    public static readonly Error NoEssentialExpenses = Error.Validation("Goal.NoEssentialExpenses", "Ainda não há despesas essenciais para calcular a reserva. Informe quanto gasta por mês com o essencial.");
     public static readonly Error NotFound = Error.NotFound("Goal.NotFound", "Meta não encontrada.");
     public static readonly Error ContributionNotFound = Error.NotFound("Goal.ContributionNotFound", "Aporte não encontrado.");
 }

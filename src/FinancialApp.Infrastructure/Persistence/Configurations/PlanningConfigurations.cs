@@ -244,7 +244,10 @@ internal sealed class GoalConfiguration : IEntityTypeConfiguration<FinancialApp.
             t.HasCheckConstraint("ck_goals_planned", "planned_monthly_contribution IS NULL OR planned_monthly_contribution > 0");
             t.HasCheckConstraint("ck_goals_type", "type IN ('EmergencyFund','Travel','Vehicle','Home','Education','Wedding','Retirement','Other')");
             t.HasCheckConstraint("ck_goals_status", "status IN ('Active','Paused','Achieved','Canceled')");
+            t.HasCheckConstraint("ck_goals_reserve_months", "reserve_months IS NULL OR (type = 'EmergencyFund' AND reserve_months IN (3, 6, 9, 12))");
+            t.HasCheckConstraint("ck_goals_manual_essential", "manual_essential_monthly IS NULL OR manual_essential_monthly > 0");
         });
+        builder.Property(x => x.ReserveMonths).HasColumnType("smallint");
         builder.HasKey(x => x.Id);
         builder.HasAlternateKey(x => new { x.WorkspaceId, x.Id });
         builder.Property(x => x.Name).HasMaxLength(FinancialApp.Domain.Goals.Goal.NameMaxLength);
@@ -276,6 +279,61 @@ internal sealed class GoalContributionConfiguration : IEntityTypeConfiguration<F
         builder.HasKey(x => x.Id);
         builder.Property(x => x.Kind).HasMaxLength(20);
         builder.Property(x => x.Notes).HasMaxLength(FinancialApp.Domain.Goals.GoalContribution.NotesMaxLength);
+    }
+}
+
+/// <summary><c>wealth.assets</c> e avaliações (docs/09 §5.8, BR-NW-005).</summary>
+internal sealed class AssetConfiguration : IEntityTypeConfiguration<FinancialApp.Domain.Wealth.Asset>
+{
+    public void Configure(EntityTypeBuilder<FinancialApp.Domain.Wealth.Asset> builder)
+    {
+        builder.ToTable("assets", Schemas.Wealth, t =>
+        {
+            t.HasCheckConstraint("ck_assets_value", "current_value >= 0");
+            t.HasCheckConstraint("ck_assets_type", "type IN ('Investment','RealEstate','Vehicle','Cash','Other')");
+            t.HasCheckConstraint("ck_assets_status", "status IN ('Active','Sold','Archived')");
+        });
+        builder.HasKey(x => x.Id);
+        builder.HasAlternateKey(x => new { x.WorkspaceId, x.Id });
+        builder.Property(x => x.Name).HasMaxLength(FinancialApp.Domain.Wealth.Asset.NameMaxLength);
+        builder.Property(x => x.Notes).HasMaxLength(FinancialApp.Domain.Wealth.Asset.NotesMaxLength);
+        builder.Property(x => x.Type).HasMaxLength(20);
+        builder.Property(x => x.Status).HasMaxLength(20);
+        builder.HasOne<Workspace>().WithMany().HasForeignKey(x => x.WorkspaceId).OnDelete(DeleteBehavior.Restrict);
+        builder.HasMany(x => x.Valuations).WithOne()
+            .HasForeignKey(v => new { v.WorkspaceId, v.AssetId })
+            .HasPrincipalKey(a => new { a.WorkspaceId, a.Id })
+            .OnDelete(DeleteBehavior.Cascade);
+        builder.Navigation(x => x.Valuations).UsePropertyAccessMode(PropertyAccessMode.Field);
+        builder.HasIndex(x => new { x.WorkspaceId, x.Status }).HasFilter("NOT is_deleted");
+    }
+}
+
+internal sealed class AssetValuationConfiguration : IEntityTypeConfiguration<FinancialApp.Domain.Wealth.AssetValuation>
+{
+    public void Configure(EntityTypeBuilder<FinancialApp.Domain.Wealth.AssetValuation> builder)
+    {
+        builder.ToTable("asset_valuations", Schemas.Wealth, t => t.HasCheckConstraint("ck_asset_valuations_value", "value >= 0"));
+        builder.HasKey(x => x.Id);
+        builder.HasIndex(x => new { x.AssetId, x.ValuationDate }).IsUnique();
+    }
+}
+
+internal sealed class LiabilityConfiguration : IEntityTypeConfiguration<FinancialApp.Domain.Wealth.Liability>
+{
+    public void Configure(EntityTypeBuilder<FinancialApp.Domain.Wealth.Liability> builder)
+    {
+        builder.ToTable("liabilities", Schemas.Wealth, t =>
+        {
+            t.HasCheckConstraint("ck_liabilities_balance", "current_balance >= 0");
+            t.HasCheckConstraint("ck_liabilities_status", "status IN ('Active','Sold','Archived')");
+        });
+        builder.HasKey(x => x.Id);
+        builder.HasAlternateKey(x => new { x.WorkspaceId, x.Id });
+        builder.Property(x => x.Name).HasMaxLength(FinancialApp.Domain.Wealth.Liability.NameMaxLength);
+        builder.Property(x => x.Notes).HasMaxLength(FinancialApp.Domain.Wealth.Liability.NotesMaxLength);
+        builder.Property(x => x.Status).HasMaxLength(20);
+        builder.HasOne<Workspace>().WithMany().HasForeignKey(x => x.WorkspaceId).OnDelete(DeleteBehavior.Restrict);
     }
 }
 

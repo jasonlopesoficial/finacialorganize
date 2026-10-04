@@ -1,0 +1,183 @@
+@page "/reserva"
+@using FinancialApp.Application.Common.Messaging
+@using FinancialApp.Application.Wealth
+@using FinancialApp.Domain.Common
+@using FinancialApp.Domain.Engines.Goals
+@using FinancialApp.Domain.Engines.Wealth
+@using FinancialApp.Web.Components.Pages.Goals
+@inject IQueryHandler<GetEmergencyFundQuery, Result<EmergencyFundView>> GetReserve
+@inject ICommandHandler<ConfigureEmergencyFundCommand, Result<Guid>> Configure
+
+<PageTitle>Reserva de emergência · FinancialApp</PageTitle>
+
+<div class="row-between page-heading">
+    <PageHeader Title="Reserva de emergência" Subtitle="Quanto guardar para atravessar imprevistos sem dívida nova" />
+</div>
+
+<PageMessage Content="_message" />
+
+@if (_view is null)
+{
+    <LoadingSkeleton Label="Calculando a reserva…" />
+}
+else
+{
+    @foreach (var warning in _view.Warnings)
+    {
+        <div class="status-message" role="status">@warning</div>
+    }
+
+    <section class="card goal-hero" aria-label="Situação da reserva">
+        <GoalRing Progress="_view.Progress" Pace="@(_view.Progress >= 1m ? GoalPace.Achieved : GoalPace.OnTrack)" Size="150px" />
+        <div class="goal-hero__figures">
+            <span class="goal__label">Já reservado</span>
+            <HeroAmount Value="_view.Accumulated" Class="goal-hero__amount" />
+            <span class="goal__of">de <MoneyText Value="_view.Target" /> (@_view.TargetMonths meses de despesas essenciais)</span>
+        </div>
+        <dl class="goal__facts goal-hero__facts">
+            <div><dt>Despesa essencial por mês</dt><dd><MoneyText Value="_view.EssentialMonthly" /></dd></div>
+            <div><dt>Origem</dt><dd>@SourceText(_view.Source, _view.MonthsUsed)</dd></div>
+            <div><dt>Cobre hoje</dt><dd>@(_view.CoverageMonths is { } covered ? $"{covered:0.#} {(covered >= 1m && covered < 2m ? "mês" : "meses")}" : "—")</dd></div>
+            <div><dt>Falta</dt><dd><MoneyText Value="_view.Missing" /></dd></div>
+        </dl>
+    </section>
+
+    @if (_view.CanManage)
+    {
+        <section class="card cash-flow__section" aria-labelledby="reserve-setup">
+            <h2 id="reserve-setup">@(_view.Configured ? "Ajustar a reserva" : "Definir a reserva")</h2>
+            <div class="form-stack">
+                <div class="form-field">
+                    <span class="form-field__label" id="months-label">Quantos meses de despesas essenciais?</span>
+                    <div class="segmented" role="group" aria-labelledby="months-label">
+                        @foreach (var months in MonthOptions)
+                        {
+                            <button type="button" class="segmented__option" aria-pressed="@(_months == months ? "true" : "false")" @onclick="() => _months = months">
+                                @months meses@(months == _view.SuggestedMonths ? " · sugerido" : null)
+                            </button>
+                        }
+                    </div>
+                    <span class="field-hint">Sugestão educacional: renda fixa, 6 meses; renda variável ou mista, 9. Você decide.</span>
+                </div>
+                <div class="form-field">
+                    <label for="manual-dem">Despesa essencial por mês (opcional)</label>
+                    <MoneyInput Id="manual-dem" @bind-Value="_manual" Placeholder="@MoneyFormatter.ToInput(_view.EssentialMonthly)" />
+                    <span class="field-hint">Deixe em branco para usar o valor calculado. Preencha se você conhece melhor o seu custo de vida.</span>
+                </div>
+                <fieldset class="form-field reserve-accounts">
+                    <legend>Contas que guardam a reserva</legend>
+                    @if (_view.Accounts.Count == 0)
+                    {
+                        <p class="field-hint">Nenhuma conta ativa.</p>
+                    }
+                    @foreach (var account in _view.Accounts)
+                    {
+                        <label class="check-row">
+                            <input type="checkbox" checked="@_selected.Contains(account.Id)" @onchange="e => Toggle(account.Id, e.Value is true)" />
+                            <span class="check-row__label">@account.Name</span>
+                            <MoneyText Value="account.Balance" />
+                        </label>
+                    }
+                    <span class="field-hint">O saldo das contas marcadas entra no valor reservado. Aportes registrados na meta somam a ele.</span>
+                </fieldset>
+                <div class="row-actions">
+                    <button class="btn btn--primary" disabled="@_busy" @onclick="SaveAsync">Salvar reserva</button>
+                    @if (_view.GoalId is { } goalId)
+                    {
+                        <a class="btn" href="@($"metas/{goalId}")">Ver a meta e os aportes</a>
+                    }
+                </div>
+            </div>
+        </section>
+    }
+
+    <section class="card cash-flow__section" aria-labelledby="reserve-how">
+        <h2 id="reserve-how">Como calculamos</h2>
+        <ul class="assumptions">
+            @foreach (var line in _view.Explanation)
+            {
+                <li>@line</li>
+            }
+            @if (_view.GoalOwnAmount is > 0m and var own)
+            {
+                <li>Inclui <MoneyText Value="own" /> registrados na meta, além das contas marcadas.</li>
+            }
+        </ul>
+        <p class="field-hint">O alvo é recalculado uma vez por mês, com a média mais recente das despesas essenciais.</p>
+    </section>
+}
+
+@code {
+    private static readonly int[] MonthOptions = [3, 6, 9, 12];
+
+    private EmergencyFundView? _view;
+    private StatusMessageContent? _message;
+    private HashSet<Guid> _selected = [];
+    private int _months = 6;
+    private string _manual = string.Empty;
+    private bool _busy;
+
+    protected override Task OnInitializedAsync() => LoadAsync();
+
+    private async Task LoadAsync()
+    {
+        var result = await GetReserve.Handle(new GetEmergencyFundQuery(), CancellationToken.None);
+        if (result.IsFailure)
+        {
+            _message = StatusMessageContent.Error(result.Error.Message);
+            return;
+        }
+
+        _view = result.Value;
+        _months = _view.TargetMonths;
+        _manual = _view.ManualEssentialMonthly is { } manual ? MoneyFormatter.ToInput(manual) : string.Empty;
+        _selected = [.. _view.Accounts.Where(a => a.IsReserve).Select(a => a.Id)];
+    }
+
+    private void Toggle(Guid accountId, bool on)
+    {
+        if (on)
+        {
+            _selected.Add(accountId);
+        }
+        else
+        {
+            _selected.Remove(accountId);
+        }
+    }
+
+    private async Task SaveAsync()
+    {
+        decimal? manual = null;
+        if (!string.IsNullOrWhiteSpace(_manual))
+        {
+            if (!MoneyFormatter.TryParse(_manual, out var parsed) || parsed <= 0m)
+            {
+                _message = StatusMessageContent.Error("Informe a despesa essencial no formato 3.000,00, ou deixe em branco.");
+                return;
+            }
+
+            manual = parsed;
+        }
+
+        _busy = true;
+        var result = await Configure.Handle(new ConfigureEmergencyFundCommand(_months, manual, [.. _selected]), CancellationToken.None);
+        _busy = false;
+        if (result.IsFailure)
+        {
+            _message = StatusMessageContent.Error(result.Error is ValidationError v ? string.Join(" ", v.Errors.Select(e => e.Message)) : result.Error.Message);
+            return;
+        }
+
+        await LoadAsync();
+        _message = StatusMessageContent.Success($"Reserva definida: alvo de {MoneyFormatter.Format(_view!.Target)}.");
+    }
+
+    private static string SourceText(EssentialMonthlySource source, int months) => source switch
+    {
+        EssentialMonthlySource.Manual => "Informada por você",
+        EssentialMonthlySource.History => $"Média de {months} meses",
+        EssentialMonthlySource.Preliminary => "Estimativa preliminar",
+        _ => "Sem dados ainda",
+    };
+}

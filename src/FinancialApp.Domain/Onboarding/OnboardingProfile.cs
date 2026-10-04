@@ -212,6 +212,13 @@ public sealed class FinancialSnapshot : Entity, IWorkspaceOwned
 
     public decimal DebtTotal { get; private set; }
 
+    /// <summary>Patrimônio no fechamento mensal (BR-NW-006); nulo nos retratos de diagnóstico.</summary>
+    public decimal? TotalAssets { get; private set; }
+
+    public decimal? TotalLiabilities { get; private set; }
+
+    public decimal? NetWorth { get; private set; }
+
     public string Metrics { get; private set; } = "{}";
 
     public string EngineVersion { get; private set; } = string.Empty;
@@ -230,6 +237,13 @@ public sealed class FinancialSnapshot : Entity, IWorkspaceOwned
         Metrics = metrics;
         EngineVersion = engineVersion;
         CreatedAt = now;
+    }
+
+    public void FillNetWorth(decimal assets, decimal liabilities)
+    {
+        TotalAssets = assets;
+        TotalLiabilities = liabilities;
+        NetWorth = assets - liabilities;
     }
 }
 
