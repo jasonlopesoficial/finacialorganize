@@ -24,6 +24,7 @@ public static class DependencyInjection
         services.AddScoped<FinancialApp.Application.CashFlow.CashFlowInputBuilder>();
         services.AddScoped<FinancialApp.Application.CashFlow.VariableHistory>();
         services.AddScoped<FinancialApp.Application.Health.HealthInputBuilder>();
+        services.AddScoped<FinancialApp.Application.Goals.GoalAmounts>();
         services.AddScoped<FinancialApp.Application.Health.FinancialHealthService>();
         services.AddScoped<FinancialApp.Application.CashFlow.CashFlowAlertService>();
         services.AddScoped<FinancialApp.Application.Onboarding.DiagnosisService>();

@@ -232,6 +232,53 @@ internal sealed class DebtBalanceRecordConfiguration : IEntityTypeConfiguration<
     }
 }
 
+/// <summary><c>planning.goals</c> (docs/09, BR-GOAL-001..006): uma meta de reserva de emergência ativa por workspace.</summary>
+internal sealed class GoalConfiguration : IEntityTypeConfiguration<FinancialApp.Domain.Goals.Goal>
+{
+    public void Configure(EntityTypeBuilder<FinancialApp.Domain.Goals.Goal> builder)
+    {
+        builder.ToTable("goals", Schemas.Planning, t =>
+        {
+            t.HasCheckConstraint("ck_goals_target", "target_amount > 0");
+            t.HasCheckConstraint("ck_goals_initial", "initial_amount >= 0");
+            t.HasCheckConstraint("ck_goals_planned", "planned_monthly_contribution IS NULL OR planned_monthly_contribution > 0");
+            t.HasCheckConstraint("ck_goals_type", "type IN ('EmergencyFund','Travel','Vehicle','Home','Education','Wedding','Retirement','Other')");
+            t.HasCheckConstraint("ck_goals_status", "status IN ('Active','Paused','Achieved','Canceled')");
+        });
+        builder.HasKey(x => x.Id);
+        builder.HasAlternateKey(x => new { x.WorkspaceId, x.Id });
+        builder.Property(x => x.Name).HasMaxLength(FinancialApp.Domain.Goals.Goal.NameMaxLength);
+        builder.Property(x => x.Notes).HasMaxLength(FinancialApp.Domain.Goals.Goal.NotesMaxLength);
+        builder.Property(x => x.Type).HasMaxLength(20);
+        builder.Property(x => x.Status).HasMaxLength(20);
+        builder.Ignore(x => x.ManualAmount);
+        builder.HasOne<Workspace>().WithMany().HasForeignKey(x => x.WorkspaceId).OnDelete(DeleteBehavior.Restrict);
+        builder.HasOne<Account>().WithMany().HasForeignKey(x => new { x.WorkspaceId, x.LinkedAccountId }).HasPrincipalKey(a => new { a.WorkspaceId, a.Id }).OnDelete(DeleteBehavior.Restrict);
+        builder.HasMany(x => x.Contributions).WithOne()
+            .HasForeignKey(c => new { c.WorkspaceId, c.GoalId })
+            .HasPrincipalKey(g => new { g.WorkspaceId, g.Id })
+            .OnDelete(DeleteBehavior.Cascade);
+        builder.Navigation(x => x.Contributions).UsePropertyAccessMode(PropertyAccessMode.Field);
+        builder.HasIndex(x => new { x.WorkspaceId, x.Status }).HasFilter("NOT is_deleted");
+        builder.HasIndex(x => x.WorkspaceId).IsUnique().HasFilter("type = 'EmergencyFund' AND status = 'Active' AND NOT is_deleted").HasDatabaseName("ux_goals_active_emergency_fund");
+    }
+}
+
+internal sealed class GoalContributionConfiguration : IEntityTypeConfiguration<FinancialApp.Domain.Goals.GoalContribution>
+{
+    public void Configure(EntityTypeBuilder<FinancialApp.Domain.Goals.GoalContribution> builder)
+    {
+        builder.ToTable("goal_contributions", Schemas.Planning, t =>
+        {
+            t.HasCheckConstraint("ck_goal_contributions_amount", "amount > 0");
+            t.HasCheckConstraint("ck_goal_contributions_kind", "kind IN ('Deposit','Withdrawal')");
+        });
+        builder.HasKey(x => x.Id);
+        builder.Property(x => x.Kind).HasMaxLength(20);
+        builder.Property(x => x.Notes).HasMaxLength(FinancialApp.Domain.Goals.GoalContribution.NotesMaxLength);
+    }
+}
+
 /// <summary><c>tenancy.onboarding_profiles</c> (docs/09): um perfil por workspace; listas em <c>text[]</c>.</summary>
 internal sealed class OnboardingProfileConfiguration : IEntityTypeConfiguration<FinancialApp.Domain.Onboarding.OnboardingProfile>
 {

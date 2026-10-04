@@ -31,6 +31,8 @@ public sealed class WorkspaceDataPurger(AppDbContext db, ITenantContext tenant, 
         string[] softDelete = [QueryFilters.SoftDelete];
         var deleted = 0;
         deleted += await db.Set<TransactionTag>().ExecuteDeleteAsync(ct);
+        deleted += await db.Set<FinancialApp.Domain.Goals.GoalContribution>().ExecuteDeleteAsync(ct);
+        deleted += await db.Set<FinancialApp.Domain.Goals.Goal>().IgnoreQueryFilters(softDelete).ExecuteDeleteAsync(ct);
         deleted += await db.Set<DebtPayment>().ExecuteDeleteAsync(ct);
         deleted += await db.Set<DebtBalanceRecord>().ExecuteDeleteAsync(ct);
         deleted += await db.Set<Debt>().IgnoreQueryFilters(softDelete).ExecuteDeleteAsync(ct);

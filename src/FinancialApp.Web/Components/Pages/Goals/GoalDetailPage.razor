@@ -1,0 +1,183 @@
+@page "/metas/{GoalId:guid}"
+@using FinancialApp.Application.Common.Messaging
+@using FinancialApp.Application.Goals
+@using FinancialApp.Domain.Common
+@using FinancialApp.Domain.Engines.Goals
+@using FinancialApp.Domain.Goals
+@using Syncfusion.Blazor.Popups
+@inject IQueryHandler<GetGoalQuery, Result<GoalDetail>> GetGoal
+@inject ICommandHandler<ChangeGoalStatusCommand, Result> ChangeStatus
+@inject ICommandHandler<DeleteGoalCommand, Result> DeleteGoal
+@inject ICommandHandler<DeleteGoalContributionCommand, Result> DeleteContribution
+@inject NavigationManager Navigation
+
+<PageTitle>@(_detail?.Goal.Name ?? "Meta") · FinancialApp</PageTitle>
+
+@if (_detail is null)
+{
+    @if (_notFound)
+    {
+        <EmptyState Title="Meta não encontrada" Description="Ela pode ter sido excluída ou pertencer a outro espaço." />
+    }
+    else
+    {
+        <LoadingSkeleton Label="Carregando meta…" />
+    }
+}
+else
+{
+    var goal = _detail.Goal;
+    <div class="row-between page-heading">
+        <PageHeader Title="@goal.Name" Subtitle="@GoalTexts.TypeName(goal.Type)" />
+        @if (_detail.CanManage)
+        {
+            <div class="row-actions">
+                @if (goal.Status == GoalStatus.Active)
+                {
+                    <button class="btn" disabled="@_busy" @onclick="() => SetStatusAsync(GoalStatus.Paused)">Pausar</button>
+                }
+                else if (goal.Status is GoalStatus.Paused or GoalStatus.Canceled)
+                {
+                    <button class="btn btn--primary" disabled="@_busy" @onclick="() => SetStatusAsync(GoalStatus.Active)">Retomar</button>
+                }
+                @if (goal.Status != GoalStatus.Canceled)
+                {
+                    <button class="btn" disabled="@_busy" @onclick="() => SetStatusAsync(GoalStatus.Canceled)">Cancelar meta</button>
+                }
+                <button class="btn btn--danger" @onclick="() => _confirmDelete = true">Excluir</button>
+            </div>
+        }
+    </div>
+
+    <PageMessage Content="_message" />
+
+    <section class="card goal-hero" aria-label="Progresso">
+        <GoalRing Progress="goal.Progress" Pace="goal.Pace" Size="150px" />
+        <div class="goal-hero__figures">
+            <span class="status-badge @GoalTexts.PaceBadge(goal.Pace)">@GoalTexts.PaceName(goal.Pace)</span>
+            <span class="goal__label">Guardado</span>
+            <HeroAmount Value="goal.CurrentAmount" Class="goal-hero__amount" />
+            <span class="goal__of">de <MoneyText Value="goal.TargetAmount" /> · falta <MoneyText Value="goal.Remaining" /></span>
+        </div>
+        <dl class="goal__facts goal-hero__facts">
+            <div><dt>Data alvo</dt><dd>@(goal.TargetDate?.ToString("dd/MM/yyyy") ?? "Sem data")</dd></div>
+            <div><dt>Necessário por mês</dt><dd>@if (goal.RequiredMonthly is { } required) { <MoneyText Value="required" /> } else { <span>—</span> }</dd></div>
+            <div><dt>Planejado por mês</dt><dd>@if (goal.PlannedMonthlyContribution is { } planned) { <MoneyText Value="planned" /> } else { <span>—</span> }</dd></div>
+            <div><dt>Previsão de conclusão</dt><dd>@(goal.ForecastMonth is { } forecast ? GoalTexts.MonthYear(forecast) : "—")</dd></div>
+        </dl>
+    </section>
+
+    <section class="card cash-flow__section" aria-labelledby="goal-how">
+        <h2 id="goal-how">Como calculamos</h2>
+        <ul class="assumptions">
+            @foreach (var line in goal.Explanation)
+            {
+                <li>@line</li>
+            }
+            @if (goal.LinkedAccountName is { } account)
+            {
+                <li>O valor guardado é o saldo atual da conta @account.</li>
+            }
+        </ul>
+    </section>
+
+    <section class="card txn-list" aria-labelledby="goal-contributions">
+        <div class="panel-head"><h2 id="goal-contributions">Aportes e resgates</h2></div>
+        @if (_detail.Contributions.Count == 0)
+        {
+            <p class="field-hint">@(goal.LinkedAccountId is null ? "Nenhum aporte registrado ainda. Use \"Guardar\" na lista de metas." : "Esta meta segue o saldo da conta vinculada: não há aportes manuais.")</p>
+        }
+        else
+        {
+            <ul class="item-list">
+                @foreach (var c in _detail.Contributions)
+                {
+                    <li class="item-row">
+                        <span class="item-row__icon @(c.Kind == GoalContributionKind.Deposit ? "item-row__icon--positive" : null)"><Icon Name="@(c.Kind == GoalContributionKind.Deposit ? "income" : "receipt")" Size="20" /></span>
+                        <span class="item-row__main">
+                            <span class="item-row__title">@(c.Kind == GoalContributionKind.Deposit ? "Aporte" : "Resgate")</span>
+                            <span class="item-row__meta">@c.Date.ToString("dd/MM/yyyy")@(c.Notes is { } n ? $" · {n}" : null)</span>
+                        </span>
+                        <span class="item-row__value">
+                            <MoneyText Value="@(c.Kind == GoalContributionKind.Deposit ? c.Amount : -c.Amount)" ShowTone="true" ShowPlusSign="true" />
+                            @if (_detail.CanContribute)
+                            {
+                                <button class="btn btn--small btn--light" disabled="@_busy" @onclick="() => RemoveAsync(c.Id)" aria-label="Remover lançamento de @c.Date.ToString("dd/MM/yyyy")">Remover</button>
+                            }
+                        </span>
+                    </li>
+                }
+            </ul>
+        }
+    </section>
+
+    <p><a href="metas">← Voltar para as metas</a></p>
+}
+
+<SfDialog Width="min(440px, 94vw)" IsModal="true" ShowCloseIcon="true" CloseOnEscape="true" @bind-Visible="_confirmDelete">
+    <DialogTemplates>
+        <Header>Excluir meta?</Header>
+        <Content>
+            <p>A meta e o histórico de aportes saem da lista. Suas contas não mudam: a meta só acompanha o que você guarda.</p>
+            <div class="row-actions">
+                <button class="btn btn--danger" disabled="@_busy" @onclick="DeleteAsync">Excluir</button>
+                <button class="btn" @onclick="() => _confirmDelete = false">Cancelar</button>
+            </div>
+        </Content>
+    </DialogTemplates>
+</SfDialog>
+
+@code {
+    [Parameter]
+    public Guid GoalId { get; set; }
+
+    private GoalDetail? _detail;
+    private StatusMessageContent? _message;
+    private bool _notFound;
+    private bool _busy;
+    private bool _confirmDelete;
+
+    protected override Task OnParametersSetAsync() => LoadAsync();
+
+    private async Task LoadAsync()
+    {
+        var result = await GetGoal.Handle(new GetGoalQuery(GoalId), CancellationToken.None);
+        _notFound = result.IsFailure;
+        _detail = result.IsSuccess ? result.Value : null;
+    }
+
+    private async Task SetStatusAsync(GoalStatus status)
+    {
+        _busy = true;
+        var result = await ChangeStatus.Handle(new ChangeGoalStatusCommand(GoalId, status), CancellationToken.None);
+        _busy = false;
+        _message = result.IsFailure
+            ? StatusMessageContent.Error(result.Error.Message)
+            : StatusMessageContent.Success(status switch { GoalStatus.Paused => "Meta pausada.", GoalStatus.Canceled => "Meta cancelada.", _ => "Meta retomada." });
+        await LoadAsync();
+    }
+
+    private async Task RemoveAsync(Guid contributionId)
+    {
+        _busy = true;
+        var result = await DeleteContribution.Handle(new DeleteGoalContributionCommand(GoalId, contributionId), CancellationToken.None);
+        _busy = false;
+        _message = result.IsFailure ? StatusMessageContent.Error(result.Error.Message) : StatusMessageContent.Success("Lançamento removido da meta.");
+        await LoadAsync();
+    }
+
+    private async Task DeleteAsync()
+    {
+        _busy = true;
+        var result = await DeleteGoal.Handle(new DeleteGoalCommand(GoalId), CancellationToken.None);
+        _busy = false;
+        if (result.IsSuccess)
+        {
+            Navigation.NavigateTo("metas");
+            return;
+        }
+
+        _confirmDelete = false;
+        _message = StatusMessageContent.Error(result.Error.Message);
+    }
+}

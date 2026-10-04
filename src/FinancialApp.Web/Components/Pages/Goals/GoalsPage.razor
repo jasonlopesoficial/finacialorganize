@@ -1,0 +1,444 @@
+@page "/metas"
+@using FinancialApp.Application.Accounts
+@using FinancialApp.Application.Common.Messaging
+@using FinancialApp.Application.Goals
+@using FinancialApp.Domain.Common
+@using FinancialApp.Domain.Engines.Goals
+@using FinancialApp.Domain.Goals
+@using Syncfusion.Blazor.Popups
+@inject IQueryHandler<GetGoalsQuery, Result<GoalsOverview>> GetGoals
+@inject IQueryHandler<GetAccountsQuery, Result<AccountsOverview>> GetAccounts
+@inject ICommandHandler<CreateGoalCommand, Result<Guid>> CreateGoal
+@inject ICommandHandler<UpdateGoalCommand, Result> UpdateGoal
+@inject ICommandHandler<AddGoalContributionCommand, Result<Guid>> AddContribution
+
+<PageTitle>Metas · FinancialApp</PageTitle>
+
+<div class="row-between page-heading">
+    <PageHeader Title="Metas" Subtitle="Quanto guardar por mês para chegar lá, e se você está no ritmo" />
+    @if (_overview is { CanManage: true } && HasAny)
+    {
+        <button class="btn btn--primary" @onclick="OpenCreate">Nova meta</button>
+    }
+</div>
+
+<PageMessage Content="_message" />
+
+@if (_overview is null)
+{
+    <LoadingSkeleton Label="Carregando metas…" />
+}
+else if (!HasAny)
+{
+    <EmptyState Title="Nenhuma meta ainda" Description="Uma viagem, a troca do carro, a entrada da casa ou a reserva de emergência. Diga quanto e até quando: calculamos quanto guardar por mês e avisamos se o ritmo ficar para trás.">
+        <Action>
+            @if (_overview.CanManage)
+            {
+                <button class="btn btn--primary" @onclick="OpenCreate">Criar meta</button>
+            }
+        </Action>
+    </EmptyState>
+}
+else
+{
+    <section class="card totals" aria-label="Resumo das metas">
+        <div>
+            <span class="totals__label">Total guardado</span>
+            <strong class="totals__value"><MoneyText Value="_overview.TotalSaved" /></strong>
+        </div>
+        <div>
+            <span class="totals__label">Necessário por mês</span>
+            <strong class="totals__value"><MoneyText Value="_overview.TotalRequiredMonthly" /></strong>
+        </div>
+        <div>
+            <span class="totals__label">Planejado por mês</span>
+            <strong class="totals__value"><MoneyText Value="_overview.TotalPlannedMonthly" /></strong>
+        </div>
+        <div>
+            <span class="totals__label">Metas ativas</span>
+            <strong class="totals__value">@_overview.Active.Count</strong>
+        </div>
+        <p class="field-hint">"Necessário" divide o que falta pelos meses até a data alvo. Sem rendimento: conta só o que você guarda.</p>
+    </section>
+
+    @if (_overview.Active.Count > 0)
+    {
+        <ul class="goal-grid" aria-label="Metas ativas">
+            @foreach (var goal in _overview.Active)
+            {
+                <li class="card goal goal--@goal.Pace.ToString().ToLowerInvariant()">
+                    <div class="goal__head">
+                        <span class="goal__icon" aria-hidden="true"><Icon Name="@GoalTexts.Icon(goal.Type)" Size="20" /></span>
+                        <span class="goal__id">
+                            <a class="goal__name" href="@($"metas/{goal.Id}")">@goal.Name</a>
+                            <span class="goal__type">@GoalTexts.TypeName(goal.Type)</span>
+                        </span>
+                        <span class="status-badge @GoalTexts.PaceBadge(goal.Pace)">@GoalTexts.PaceName(goal.Pace)</span>
+                    </div>
+                    <div class="goal__body">
+                        <GoalRing Progress="goal.Progress" Pace="goal.Pace" />
+                        <div class="goal__figures">
+                            <span class="goal__label">Guardado</span>
+                            <HeroAmount Value="goal.CurrentAmount" Class="goal__amount" />
+                            <span class="goal__of">de <MoneyText Value="goal.TargetAmount" /></span>
+                        </div>
+                    </div>
+                    <dl class="goal__facts">
+                        <div><dt>Falta</dt><dd><MoneyText Value="goal.Remaining" /></dd></div>
+                        <div><dt>Data alvo</dt><dd>@(goal.TargetDate?.ToString("dd/MM/yyyy") ?? "Sem data")</dd></div>
+                        <div><dt>Necessário por mês</dt><dd>@if (goal.RequiredMonthly is { } required) { <MoneyText Value="required" /> } else { <span>—</span> }</dd></div>
+                        <div><dt>Previsão</dt><dd>@(goal.ForecastMonth is { } forecast ? GoalTexts.MonthYear(forecast) : "Defina um aporte mensal")</dd></div>
+                    </dl>
+                    @if (goal.Pace == GoalPace.AtRisk && goal.RequiredMonthly is { } needed)
+                    {
+                        <p class="goal__hint">Com <MoneyText Value="goal.PlannedMonthlyContribution ?? 0m" /> por mês, termina depois da data. Para chegar no prazo, guarde <MoneyText Value="needed" /> por mês.</p>
+                    }
+                    else if (goal.Pace == GoalPace.Late)
+                    {
+                        <p class="goal__hint">A data alvo passou. Escolha uma nova data ou guarde o que falta.</p>
+                    }
+                    @if (goal.LinkedAccountName is { } account)
+                    {
+                        <p class="goal__hint">Segue o saldo da conta <strong>@account</strong>.</p>
+                    }
+                    <div class="row-actions goal__actions">
+                        @if (_overview.CanContribute && goal.LinkedAccountId is null)
+                        {
+                            <button class="btn btn--small btn--primary" @onclick="() => OpenContribution(goal)">Guardar</button>
+                        }
+                        @if (_overview.CanManage)
+                        {
+                            <button class="btn btn--small" @onclick="() => OpenEdit(goal)">Editar</button>
+                        }
+                        <a class="btn btn--small btn--light" href="@($"metas/{goal.Id}")">Detalhes</a>
+                    </div>
+                </li>
+            }
+        </ul>
+    }
+
+    @if (_overview.Achieved.Count > 0)
+    {
+        <section class="card" aria-labelledby="achieved-title">
+            <div class="panel-head"><h2 id="achieved-title">Atingidas 🎉</h2></div>
+            <ul class="item-list">
+                @foreach (var goal in _overview.Achieved)
+                {
+                    <li class="item-row">
+                        <span class="item-row__icon item-row__icon--positive"><Icon Name="check" Size="20" /></span>
+                        <span class="item-row__main">
+                            <a class="item-row__title" href="@($"metas/{goal.Id}")">@goal.Name</a>
+                            <span class="item-row__meta">@(goal.AchievedOn is { } on ? $"Atingida em {on:dd/MM/yyyy}" : "Alvo atingido")</span>
+                        </span>
+                        <span class="item-row__value"><MoneyText Value="goal.CurrentAmount" /></span>
+                    </li>
+                }
+            </ul>
+        </section>
+    }
+
+    @if (_overview.Inactive.Count > 0)
+    {
+        <section class="card" aria-labelledby="inactive-title">
+            <div class="panel-head"><h2 id="inactive-title">Pausadas e canceladas</h2></div>
+            <ul class="item-list">
+                @foreach (var goal in _overview.Inactive)
+                {
+                    <li class="item-row">
+                        <span class="item-row__icon"><Icon Name="@GoalTexts.Icon(goal.Type)" Size="20" /></span>
+                        <span class="item-row__main">
+                            <a class="item-row__title" href="@($"metas/{goal.Id}")">@goal.Name</a>
+                            <span class="item-row__meta">@GoalTexts.PaceName(goal.Pace) · @GoalTexts.Percent(goal.Progress) do alvo</span>
+                        </span>
+                        <span class="item-row__value"><MoneyText Value="goal.CurrentAmount" /></span>
+                    </li>
+                }
+            </ul>
+        </section>
+    }
+}
+
+<SfDialog Width="min(600px, 94vw)" IsModal="true" ShowCloseIcon="true" CloseOnEscape="true" @bind-Visible="_formOpen">
+    <DialogTemplates>
+        <Header>@(_form.EditingId is null ? "Nova meta" : "Editar meta")</Header>
+        <Content>
+            <EditForm Model="_form" OnValidSubmit="SaveAsync" class="form-stack" FormName="goal-form">
+                @if (_formError is not null)
+                {
+                    <div class="status-message status-message--error" role="alert">@_formError</div>
+                }
+                <div class="form-grid">
+                    <div class="form-field">
+                        <label for="goal-name">Nome</label>
+                        <InputText id="goal-name" @bind-Value="_form.Name" maxlength="80" placeholder="Ex.: Viagem para o Nordeste" />
+                    </div>
+                    <div class="form-field">
+                        <label for="goal-type">Tipo</label>
+                        <AppSelect TValue="GoalType" Id="goal-type" @bind-Value="_form.Type" Options="TypeOptions" />
+                    </div>
+                </div>
+                <div class="form-grid">
+                    <div class="form-field">
+                        <label for="goal-target">Valor alvo</label>
+                        <MoneyInput Id="goal-target" @bind-Value="_form.Target" />
+                    </div>
+                    <div class="form-field">
+                        <label for="goal-date">Data alvo</label>
+                        <SfDatePicker TValue="DateOnly?" ID="goal-date" @bind-Value="_form.TargetDate" Min="@MinDate" Format="dd/MM/yyyy" Placeholder="Opcional" CssClass="date-input" DayHeaderFormat="DayHeaderFormats.Narrow" />
+                    </div>
+                </div>
+                <div class="form-field">
+                    <label for="goal-account">Acompanhar pelo saldo de uma conta?</label>
+                    <AppSelect TValue="string" Id="goal-account" @bind-Value="_form.LinkedAccountId" Options="@Choices.With("Não, vou registrar os aportes", Choices.Accounts(_accounts))" />
+                    <span class="field-hint">Com uma conta (ex.: poupança da reserva), o valor guardado acompanha o saldo dela.</span>
+                </div>
+                <div class="form-grid">
+                    @if (string.IsNullOrEmpty(_form.LinkedAccountId))
+                    {
+                        <div class="form-field">
+                            <label for="goal-initial">Já guardado</label>
+                            <MoneyInput Id="goal-initial" @bind-Value="_form.Initial" Placeholder="0,00" />
+                        </div>
+                    }
+                    <div class="form-field">
+                        <label for="goal-planned">Quanto pretende guardar por mês</label>
+                        <MoneyInput Id="goal-planned" @bind-Value="_form.Planned" Placeholder="Opcional" />
+                        <span class="field-hint">Usado para prever quando a meta termina.</span>
+                    </div>
+                </div>
+                <div class="form-field">
+                    <label for="goal-notes">Observações</label>
+                    <InputTextArea id="goal-notes" @bind-Value="_form.Notes" maxlength="1000" rows="2" />
+                </div>
+                <div class="row-actions">
+                    <button type="submit" class="btn btn--primary" disabled="@_busy">Salvar</button>
+                    <button type="button" class="btn" @onclick="() => _formOpen = false">Cancelar</button>
+                </div>
+            </EditForm>
+        </Content>
+    </DialogTemplates>
+</SfDialog>
+
+<SfDialog Width="min(460px, 94vw)" IsModal="true" ShowCloseIcon="true" CloseOnEscape="true" @bind-Visible="_contributionOpen">
+    <DialogTemplates>
+        <Header>Registrar aporte · @_contribution.GoalName</Header>
+        <Content>
+            <EditForm Model="_contribution" OnValidSubmit="SaveContributionAsync" class="form-stack" FormName="goal-contribution-form">
+                @if (_formError is not null)
+                {
+                    <div class="status-message status-message--error" role="alert">@_formError</div>
+                }
+                <div class="form-field">
+                    <label for="contribution-kind">Tipo</label>
+                    <AppSelect TValue="GoalContributionKind" Id="contribution-kind" @bind-Value="_contribution.Kind" Options="KindOptions" />
+                </div>
+                <div class="form-grid">
+                    <div class="form-field">
+                        <label for="contribution-amount">Valor</label>
+                        <MoneyInput Id="contribution-amount" @bind-Value="_contribution.Amount" />
+                    </div>
+                    <div class="form-field">
+                        <label for="contribution-date">Data</label>
+                        <SfDatePicker TValue="DateOnly" ID="contribution-date" @bind-Value="_contribution.Date" Max="@MaxDate" Format="dd/MM/yyyy" Placeholder="dd/mm/aaaa" ShowClearButton="false" CssClass="date-input" DayHeaderFormat="DayHeaderFormats.Narrow" />
+                    </div>
+                </div>
+                <p class="field-hint">A meta acompanha o que você guardou; ela não movimenta suas contas.</p>
+                <div class="row-actions">
+                    <button type="submit" class="btn btn--primary" disabled="@_busy">Registrar</button>
+                    <button type="button" class="btn" @onclick="() => _contributionOpen = false">Cancelar</button>
+                </div>
+            </EditForm>
+        </Content>
+    </DialogTemplates>
+</SfDialog>
+
+@code {
+    private static readonly List<SelectOption<GoalType>> TypeOptions = [.. GoalTexts.Types.Select(t => new SelectOption<GoalType>(t, GoalTexts.TypeName(t)))];
+
+    private static readonly List<SelectOption<GoalContributionKind>> KindOptions =
+        [new(GoalContributionKind.Deposit, "Guardei (aporte)"), new(GoalContributionKind.Withdrawal, "Retirei (resgate)")];
+
+    private GoalsOverview? _overview;
+    private IReadOnlyList<AccountView> _accounts = [];
+    private StatusMessageContent? _message;
+    private bool _busy;
+    private bool _formOpen;
+    private bool _contributionOpen;
+    private string? _formError;
+    private GoalFormModel _form = new();
+    private ContributionFormModel _contribution = new();
+
+    private bool HasAny => _overview is { } o && (o.Active.Count + o.Achieved.Count + o.Inactive.Count) > 0;
+
+    private DateTime MinDate => (_overview?.Today ?? DateOnly.MinValue).ToDateTime(TimeOnly.MinValue);
+
+    private DateTime MaxDate => (_overview?.Today ?? DateOnly.MaxValue).ToDateTime(TimeOnly.MinValue);
+
+    protected override async Task OnInitializedAsync()
+    {
+        var accounts = await GetAccounts.Handle(new GetAccountsQuery(), CancellationToken.None);
+        _accounts = accounts.IsSuccess ? accounts.Value.Accounts : [];
+        await LoadAsync();
+    }
+
+    private async Task LoadAsync()
+    {
+        var result = await GetGoals.Handle(new GetGoalsQuery(), CancellationToken.None);
+        if (result.IsSuccess)
+        {
+            _overview = result.Value;
+        }
+        else
+        {
+            _message = StatusMessageContent.Error(result.Error.Message);
+        }
+    }
+
+    private void OpenCreate()
+    {
+        _form = new GoalFormModel();
+        _formError = null;
+        _formOpen = true;
+    }
+
+    private void OpenEdit(GoalView goal)
+    {
+        _form = new GoalFormModel
+        {
+            EditingId = goal.Id,
+            Name = goal.Name,
+            Type = goal.Type,
+            Target = MoneyFormatter.ToInput(goal.TargetAmount),
+            TargetDate = goal.TargetDate,
+            Initial = goal.InitialAmount > 0m ? MoneyFormatter.ToInput(goal.InitialAmount) : string.Empty,
+            Planned = goal.PlannedMonthlyContribution is { } planned ? MoneyFormatter.ToInput(planned) : string.Empty,
+            LinkedAccountId = goal.LinkedAccountId?.ToString() ?? string.Empty,
+            Notes = goal.Notes,
+        };
+        _formError = null;
+        _formOpen = true;
+    }
+
+    private void OpenContribution(GoalView goal)
+    {
+        _contribution = new ContributionFormModel
+        {
+            GoalId = goal.Id,
+            GoalName = goal.Name,
+            Amount = goal.PlannedMonthlyContribution is { } planned ? MoneyFormatter.ToInput(planned) : goal.RequiredMonthly is { } required ? MoneyFormatter.ToInput(required) : string.Empty,
+            Date = _overview!.Today,
+        };
+        _formError = null;
+        _contributionOpen = true;
+    }
+
+    private async Task SaveAsync()
+    {
+        if (!MoneyFormatter.TryParse(_form.Target, out var target) || target <= 0m)
+        {
+            _formError = "Informe o valor alvo, no formato 6.000,00.";
+            return;
+        }
+
+        if (!TryOptional(_form.Initial, out var initial) || !TryOptional(_form.Planned, out var planned))
+        {
+            _formError = "Confira os valores: use o formato 400,00.";
+            return;
+        }
+
+        var linked = Guid.TryParse(_form.LinkedAccountId, out var account) ? account : (Guid?)null;
+        var fields = new GoalFields(_form.Name, _form.Type, target, _form.TargetDate, linked is null ? initial ?? 0m : 0m, planned, linked, _form.Notes);
+        _busy = true;
+        var result = _form.EditingId is { } editing
+            ? await UpdateGoal.Handle(new UpdateGoalCommand(editing, fields), CancellationToken.None)
+            : (Result)await CreateGoal.Handle(new CreateGoalCommand(fields), CancellationToken.None);
+        _busy = false;
+        if (result.IsFailure)
+        {
+            _formError = ErrorText(result.Error);
+            return;
+        }
+
+        _formOpen = false;
+        _message = StatusMessageContent.Success(_form.EditingId is null ? $"Meta \"{_form.Name.Trim()}\" criada." : "Meta atualizada.");
+        await LoadAsync();
+    }
+
+    private async Task SaveContributionAsync()
+    {
+        if (!MoneyFormatter.TryParse(_contribution.Amount, out var amount) || amount <= 0m)
+        {
+            _formError = "Informe o valor, no formato 400,00.";
+            return;
+        }
+
+        _busy = true;
+        var result = await AddContribution.Handle(new AddGoalContributionCommand(_contribution.GoalId, _contribution.Date, amount, _contribution.Kind), CancellationToken.None);
+        _busy = false;
+        if (result.IsFailure)
+        {
+            _formError = ErrorText(result.Error);
+            return;
+        }
+
+        _contributionOpen = false;
+        await LoadAsync();
+        _message = _overview?.Achieved.Any(g => g.Id == _contribution.GoalId) == true
+            ? StatusMessageContent.Success($"Parabéns! A meta \"{_contribution.GoalName}\" foi atingida.")
+            : StatusMessageContent.Success(_contribution.Kind == GoalContributionKind.Deposit ? "Aporte registrado." : "Resgate registrado.");
+    }
+
+    private static bool TryOptional(string? text, out decimal? value)
+    {
+        value = null;
+        if (string.IsNullOrWhiteSpace(text))
+        {
+            return true;
+        }
+
+        if (MoneyFormatter.TryParse(text, out var parsed))
+        {
+            value = parsed;
+            return true;
+        }
+
+        return false;
+    }
+
+    private static string ErrorText(Error error) =>
+        error is ValidationError validation ? string.Join(" ", validation.Errors.Select(e => e.Message)) : error.Message;
+
+    private sealed class GoalFormModel
+    {
+        public Guid? EditingId { get; set; }
+
+        public string Name { get; set; } = string.Empty;
+
+        public GoalType Type { get; set; } = GoalType.Travel;
+
+        public string Target { get; set; } = string.Empty;
+
+        public DateOnly? TargetDate { get; set; }
+
+        public string Initial { get; set; } = string.Empty;
+
+        public string Planned { get; set; } = string.Empty;
+
+        public string LinkedAccountId { get; set; } = string.Empty;
+
+        public string? Notes { get; set; }
+    }
+
+    private sealed class ContributionFormModel
+    {
+        public Guid GoalId { get; set; }
+
+        public string GoalName { get; set; } = string.Empty;
+
+        public GoalContributionKind Kind { get; set; } = GoalContributionKind.Deposit;
+
+        public string Amount { get; set; } = string.Empty;
+
+        public DateOnly Date { get; set; }
+    }
+}

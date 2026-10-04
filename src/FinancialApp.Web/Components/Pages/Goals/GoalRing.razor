@@ -1,0 +1,18 @@
+@using FinancialApp.Domain.Engines.Goals
+@using Syncfusion.Blazor.ProgressBar
+
+@* Anel de progresso da meta (Syncfusion ProgressBar circular); a trilha translúcida funciona nos dois temas. *@
+<div class="goal-ring" role="img" aria-label="@($"{GoalTexts.Percent(Progress)} do alvo guardado")">
+    <SfProgressBar Type="ProgressType.Circular" Value="@((double)(Progress * 100m))" Minimum="0" Maximum="100"
+                   Height="@Size" Width="@Size" TrackThickness="8" ProgressThickness="8" CornerRadius="CornerType.Round"
+                   ProgressColor="@GoalTexts.PaceColor(Pace)" TrackColor="rgba(127,127,127,0.18)" />
+    <span class="goal-ring__value">@GoalTexts.Percent(Progress)</span>
+</div>
+
+@code {
+    [Parameter, EditorRequired] public decimal Progress { get; set; }
+
+    [Parameter] public GoalPace Pace { get; set; }
+
+    [Parameter] public string Size { get; set; } = "88px";
+}

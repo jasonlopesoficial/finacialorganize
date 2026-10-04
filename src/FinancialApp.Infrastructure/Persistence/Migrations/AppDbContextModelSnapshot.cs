@@ -1473,6 +1473,189 @@ namespace FinancialApp.Infrastructure.Persistence.Migrations
                         });
                 });
 
+            modelBuilder.Entity("FinancialApp.Domain.Goals.Goal", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<DateOnly?>("AchievedOn")
+                        .HasColumnType("date")
+                        .HasColumnName("achieved_on");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<Guid?>("CreatedByUserId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("created_by_user_id");
+
+                    b.Property<DateTimeOffset?>("DeletedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("deleted_at");
+
+                    b.Property<decimal>("InitialAmount")
+                        .HasPrecision(19, 4)
+                        .HasColumnType("numeric(19,4)")
+                        .HasColumnName("initial_amount");
+
+                    b.Property<bool>("IsDeleted")
+                        .HasColumnType("boolean")
+                        .HasColumnName("is_deleted");
+
+                    b.Property<Guid?>("LinkedAccountId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("linked_account_id");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(80)
+                        .HasColumnType("character varying(80)")
+                        .HasColumnName("name");
+
+                    b.Property<string>("Notes")
+                        .HasMaxLength(1000)
+                        .HasColumnType("character varying(1000)")
+                        .HasColumnName("notes");
+
+                    b.Property<decimal?>("PlannedMonthlyContribution")
+                        .HasPrecision(19, 4)
+                        .HasColumnType("numeric(19,4)")
+                        .HasColumnName("planned_monthly_contribution");
+
+                    b.Property<uint>("RowVersion")
+                        .IsConcurrencyToken()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("xid")
+                        .HasColumnName("xmin");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("status");
+
+                    b.Property<decimal>("TargetAmount")
+                        .HasPrecision(19, 4)
+                        .HasColumnType("numeric(19,4)")
+                        .HasColumnName("target_amount");
+
+                    b.Property<DateOnly?>("TargetDate")
+                        .HasColumnType("date")
+                        .HasColumnName("target_date");
+
+                    b.Property<string>("Type")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("type");
+
+                    b.Property<DateTimeOffset?>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at");
+
+                    b.Property<Guid?>("UpdatedByUserId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("updated_by_user_id");
+
+                    b.Property<Guid>("WorkspaceId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("workspace_id");
+
+                    b.HasKey("Id")
+                        .HasName("pk_goals");
+
+                    b.HasAlternateKey("WorkspaceId", "Id")
+                        .HasName("ak_goals_workspace_id_id");
+
+                    b.HasIndex("WorkspaceId")
+                        .IsUnique()
+                        .HasDatabaseName("ux_goals_active_emergency_fund")
+                        .HasFilter("type = 'EmergencyFund' AND status = 'Active' AND NOT is_deleted");
+
+                    b.HasIndex("WorkspaceId", "LinkedAccountId")
+                        .HasDatabaseName("ix_goals_workspace_id_linked_account_id");
+
+                    b.HasIndex("WorkspaceId", "Status")
+                        .HasDatabaseName("ix_goals_workspace_id_status")
+                        .HasFilter("NOT is_deleted");
+
+                    b.ToTable("goals", "planning", t =>
+                        {
+                            t.HasCheckConstraint("ck_goals_initial", "initial_amount >= 0");
+
+                            t.HasCheckConstraint("ck_goals_planned", "planned_monthly_contribution IS NULL OR planned_monthly_contribution > 0");
+
+                            t.HasCheckConstraint("ck_goals_status", "status IN ('Active','Paused','Achieved','Canceled')");
+
+                            t.HasCheckConstraint("ck_goals_target", "target_amount > 0");
+
+                            t.HasCheckConstraint("ck_goals_type", "type IN ('EmergencyFund','Travel','Vehicle','Home','Education','Wedding','Retirement','Other')");
+                        });
+                });
+
+            modelBuilder.Entity("FinancialApp.Domain.Goals.GoalContribution", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<decimal>("Amount")
+                        .HasPrecision(19, 4)
+                        .HasColumnType("numeric(19,4)")
+                        .HasColumnName("amount");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<DateOnly>("Date")
+                        .HasColumnType("date")
+                        .HasColumnName("date");
+
+                    b.Property<Guid>("GoalId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("goal_id");
+
+                    b.Property<string>("Kind")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("kind");
+
+                    b.Property<string>("Notes")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("notes");
+
+                    b.Property<uint>("RowVersion")
+                        .IsConcurrencyToken()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("xid")
+                        .HasColumnName("xmin");
+
+                    b.Property<Guid>("WorkspaceId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("workspace_id");
+
+                    b.HasKey("Id")
+                        .HasName("pk_goal_contributions");
+
+                    b.HasIndex("WorkspaceId")
+                        .HasDatabaseName("ix_goal_contributions_workspace_id");
+
+                    b.HasIndex("WorkspaceId", "GoalId")
+                        .HasDatabaseName("ix_goal_contributions_workspace_id_goal_id");
+
+                    b.ToTable("goal_contributions", "planning", t =>
+                        {
+                            t.HasCheckConstraint("ck_goal_contributions_amount", "amount > 0");
+
+                            t.HasCheckConstraint("ck_goal_contributions_kind", "kind IN ('Deposit','Withdrawal')");
+                        });
+                });
+
             modelBuilder.Entity("FinancialApp.Domain.Imports.CategorizationRule", b =>
                 {
                     b.Property<Guid>("Id")
@@ -3759,6 +3942,34 @@ namespace FinancialApp.Infrastructure.Persistence.Migrations
                         .HasConstraintName("fk_debt_payments_transaction_workspace_id_transaction_id");
                 });
 
+            modelBuilder.Entity("FinancialApp.Domain.Goals.Goal", b =>
+                {
+                    b.HasOne("FinancialApp.Domain.Workspaces.Workspace", null)
+                        .WithMany()
+                        .HasForeignKey("WorkspaceId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_goals_workspace_workspace_id");
+
+                    b.HasOne("FinancialApp.Domain.Accounts.Account", null)
+                        .WithMany()
+                        .HasForeignKey("WorkspaceId", "LinkedAccountId")
+                        .HasPrincipalKey("WorkspaceId", "Id")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("fk_goals_accounts_workspace_id_linked_account_id");
+                });
+
+            modelBuilder.Entity("FinancialApp.Domain.Goals.GoalContribution", b =>
+                {
+                    b.HasOne("FinancialApp.Domain.Goals.Goal", null)
+                        .WithMany("Contributions")
+                        .HasForeignKey("WorkspaceId", "GoalId")
+                        .HasPrincipalKey("WorkspaceId", "Id")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_goal_contributions_goals_workspace_id_goal_id");
+                });
+
             modelBuilder.Entity("FinancialApp.Domain.Imports.CategorizationRule", b =>
                 {
                     b.HasOne("FinancialApp.Domain.Workspaces.Workspace", null)
@@ -4191,6 +4402,11 @@ namespace FinancialApp.Infrastructure.Persistence.Migrations
                     b.Navigation("BalanceHistory");
 
                     b.Navigation("Payments");
+                });
+
+            modelBuilder.Entity("FinancialApp.Domain.Goals.Goal", b =>
+                {
+                    b.Navigation("Contributions");
                 });
 
             modelBuilder.Entity("FinancialApp.Domain.Imports.ImportBatch", b =>

@@ -223,7 +223,7 @@ public sealed class FinancialHealthEngine : IFinancialEngine<FinancialHealthInpu
         var inputs = new Dictionary<string, decimal> { ["reserve"] = input.EmergencyFund ?? 0m, ["essentialMonthly"] = essentialMonthly, ["months"] = months };
         if (input.EmergencyFund is null)
         {
-            return Insufficient(HealthIndicatorCode.EmergencyFundCoverage, inputs, "Informe no diagnóstico quanto você tem guardado para imprevistos.", ["Crie uma meta de reserva de emergência."]);
+            return Insufficient(HealthIndicatorCode.EmergencyFundCoverage, inputs, "Crie a meta \"Reserva de emergência\" ou informe no diagnóstico quanto você tem guardado para imprevistos.", ["Crie uma meta de reserva de emergência."]);
         }
 
         if (months == 0)

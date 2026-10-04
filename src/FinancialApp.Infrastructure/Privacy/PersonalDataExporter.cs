@@ -83,6 +83,7 @@ public sealed class PersonalDataExporter(AppDbContext db, IWorkspaceDirectory di
         var transactions = await db.Set<Transaction>().AsNoTracking().OrderBy(t => t.Date).ToListAsync(ct);
         var recurring = await db.Set<RecurringTransaction>().AsNoTracking().ToListAsync(ct);
         var debts = await db.Set<Debt>().AsNoTracking().Include(d => d.Payments).ToListAsync(ct);
+        var goals = await db.Set<FinancialApp.Domain.Goals.Goal>().AsNoTracking().Include(g => g.Contributions).ToListAsync(ct);
         var budgets = await db.Set<Budget>().AsNoTracking().Include(b => b.Items).OrderBy(b => b.Month).ToListAsync(ct);
         var rules = await db.Set<CategorizationRule>().AsNoTracking().ToListAsync(ct);
         var profile = await db.Set<OnboardingProfile>().AsNoTracking().SingleOrDefaultAsync(ct);
@@ -111,6 +112,10 @@ public sealed class PersonalDataExporter(AppDbContext db, IWorkspaceDirectory di
                 debts.Select(d => new object?[] { d.Creditor, d.Type, d.CurrentBalance.Amount, d.BalanceReferenceDate, d.InterestRate, d.InterestRatePeriod, d.InstallmentAmount, d.MinimumPayment, d.DueDay, d.RemainingInstallments, d.Status }))),
             ("pagamentos_de_dividas.csv", Csv(["credor", "data", "valor", "amortizacao", "juros", "tipo"],
                 debts.SelectMany(d => d.Payments.Select(p => new object?[] { d.Creditor, p.Date, p.Amount, p.Principal, p.Interest, p.Kind })))),
+            ("metas.csv", Csv(["nome", "tipo", "alvo", "data_alvo", "valor_inicial", "aporte_mensal_planejado", "conta_vinculada", "situacao", "atingida_em"],
+                goals.Select(g => new object?[] { g.Name, g.Type, g.TargetAmount, g.TargetDate, g.InitialAmount, g.PlannedMonthlyContribution, g.LinkedAccountId is { } a ? accountNames.GetValueOrDefault(a) : null, g.Status, g.AchievedOn }))),
+            ("aportes_em_metas.csv", Csv(["meta", "data", "tipo", "valor", "observacoes"],
+                goals.SelectMany(g => g.Contributions.Select(c => new object?[] { g.Name, c.Date, c.Kind, c.Amount, c.Notes })))),
             ("orcamentos.csv", Csv(["mes", "categoria", "planejado"],
                 budgets.SelectMany(b => b.Items.Select(i => new object?[] { b.Month, names.GetValueOrDefault(i.CategoryId), i.Planned.Amount })))),
             ("regras_de_categorizacao.csv", Csv(["tipo", "texto", "categoria", "despesa"],

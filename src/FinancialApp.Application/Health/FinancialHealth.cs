@@ -6,6 +6,7 @@ using FinancialApp.Application.Common.Abstractions;
 using FinancialApp.Application.Common.Authorization;
 using FinancialApp.Application.Common.Messaging;
 using FinancialApp.Application.CreditCards;
+using FinancialApp.Application.Goals;
 using FinancialApp.Application.Onboarding;
 using FinancialApp.Domain.Accounts;
 using FinancialApp.Domain.Budgets;
@@ -15,6 +16,7 @@ using FinancialApp.Domain.CreditCards;
 using FinancialApp.Domain.Debts;
 using FinancialApp.Domain.Engines.CashFlow;
 using FinancialApp.Domain.Engines.Health;
+using FinancialApp.Domain.Goals;
 using FinancialApp.Domain.Onboarding;
 using FinancialApp.Domain.Transactions;
 using Microsoft.EntityFrameworkCore;
@@ -22,10 +24,10 @@ using Microsoft.EntityFrameworkCore;
 namespace FinancialApp.Application.Health;
 
 /// <summary>
-/// Monta a entrada do <see cref="FinancialHealthEngine"/> com dados registrados (docs/18 §1). A reserva vem do valor
-/// informado no diagnóstico até existirem contas e metas marcadas como reserva (T-203).
+/// Monta a entrada do <see cref="FinancialHealthEngine"/> com dados registrados (docs/18 §1). A reserva é o valor da
+/// meta "Reserva de emergência" quando existe (T-202); sem ela, o valor informado no diagnóstico.
 /// </summary>
-public sealed class HealthInputBuilder(IAppDbContext db, ITenantContext tenant, InvoiceLedger ledger, CashFlowInputBuilder cashFlow, BudgetCalculator budgets)
+public sealed class HealthInputBuilder(IAppDbContext db, ITenantContext tenant, InvoiceLedger ledger, CashFlowInputBuilder cashFlow, BudgetCalculator budgets, GoalAmounts goals)
 {
     public async Task<FinancialHealthInput> BuildAsync(DateOnly today, CancellationToken cancellationToken)
     {
@@ -73,6 +75,11 @@ public sealed class HealthInputBuilder(IAppDbContext db, ITenantContext tenant, 
         var cards = await db.Set<CreditCard>().AsNoTracking().Where(c => c.Status == CreditCardStatus.Active).ToListAsync(cancellationToken);
         var usage = await ledger.UsageAsync(cards, cancellationToken);
         var profile = await db.Set<OnboardingProfile>().AsNoTracking().SingleOrDefaultAsync(cancellationToken);
+        var reserveGoal = await db.Set<Goal>().AsNoTracking().Include(g => g.Contributions)
+            .Where(g => g.Type == GoalType.EmergencyFund && (g.Status == GoalStatus.Active || g.Status == GoalStatus.Achieved))
+            .OrderBy(g => g.Status)
+            .FirstOrDefaultAsync(cancellationToken);
+        var reserve = reserveGoal is null ? profile?.DeclaredEmergencyFund : (await goals.CurrentAsync([reserveGoal], today, cancellationToken))[reserveGoal.Id];
 
         return new FinancialHealthInput(
             tenant.WorkspaceId,
@@ -84,7 +91,7 @@ public sealed class HealthInputBuilder(IAppDbContext db, ITenantContext tenant, 
             debts.Sum(d => d.CurrentBalance.Amount),
             debts.Where(d => d.Type != DebtType.RealEstateFinancing).Sum(d => d.CurrentBalance.Amount),
             debts.Sum(d => d.MonthlyPayment) + cardInstallments,
-            profile?.DeclaredEmergencyFund,
+            reserve,
             cards.Count == 0 ? null : cards.Sum(c => c.CreditLimit.Amount),
             cards.Sum(c => Math.Max(usage[c.Id].Used, 0m)),
             await LastClosedBudgetAsync(monthStart.AddMonths(-1), cancellationToken));
@@ -209,7 +216,7 @@ public sealed class FinancialHealthService(IAppDbContext db, ITenantContext tena
             HealthIndicatorCode.DebtToIncome => ("Dívidas frente à renda anual", "Onde estou?", "dividas"),
             HealthIndicatorCode.DebtServiceRatio => ("Peso das parcelas na renda", "Para onde vai meu dinheiro?", "dividas/planejar"),
             HealthIndicatorCode.EssentialExpenseRatio => ("Peso das despesas essenciais", "Para onde vai meu dinheiro?", "categorias"),
-            HealthIndicatorCode.EmergencyFundCoverage => ("Reserva de emergência", "Estou protegido?", "diagnostico"),
+            HealthIndicatorCode.EmergencyFundCoverage => ("Reserva de emergência", "Estou protegido?", "metas"),
             HealthIndicatorCode.CreditCardUtilization => ("Uso do limite dos cartões", "Onde estou?", "cartoes"),
             _ => ("Aderência ao orçamento", "Estou avançando?", "orcamento"),
         };

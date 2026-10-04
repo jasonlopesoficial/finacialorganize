@@ -7,7 +7,7 @@ public static class AppNavigation
     [
         new("Visão geral", [new("inicio", "Início", "home", true), new("diagnostico", "Diagnóstico", "compass"), new("saude-financeira", "Saúde financeira", "pulse")]),
         new("Dia a dia", [new("lancamentos", "Lançamentos", "list"), new("contas", "Contas", "wallet"), new("cartoes", "Cartões", "card"), new("recorrencias", "Recorrências", "repeat"), new("importar", "Importar extrato", "upload")]),
-        new("Planejamento", [new("orcamento", "Orçamento", "pie"), new("fluxo-de-caixa", "Fluxo de caixa", "trend"), new("dividas", "Dívidas", "debt")]),
+        new("Planejamento", [new("orcamento", "Orçamento", "pie"), new("fluxo-de-caixa", "Fluxo de caixa", "trend"), new("dividas", "Dívidas", "debt"), new("metas", "Metas", "target")]),
         new("Configurações", [new("categorias", "Categorias", "tag"), new("workspace/membros", "Membros", "users"), new("assinatura", "Assinatura", "star")]),
     ];
 

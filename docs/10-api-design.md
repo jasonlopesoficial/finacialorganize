@@ -277,7 +277,7 @@ Legenda de papel mínimo: **O** Owner · **A** Admin · **M** Member · **V** Vi
 
 | Método | Rota | Papel | Descrição |
 |---|---|---|---|
-| GET/POST | `/workspaces/{wid}/goals` | V / A | Inclui contribuição necessária e previsão (BR-GOAL-003/004). |
+| GET/POST | `/workspaces/{wid}/goals` | V / A | Inclui contribuição necessária e previsão (BR-GOAL-003/004). **Implementado (2026-10, T-202):** também `GET/PUT/DELETE /goals/{id}`, `POST /goals/{id}/status` e `POST/DELETE /goals/{id}/contributions` (aportes exigem `GoalsContribute`). |
 | GET/PUT/DELETE | `/workspaces/{wid}/goals/{id}` | V / A | — |
 | POST | `/workspaces/{wid}/goals/{id}/contributions` ★ | M | `{ amount, kind, date, transactionId? }`. |
 | DELETE | `/workspaces/{wid}/goals/{id}/contributions/{cid}` | A | — |
