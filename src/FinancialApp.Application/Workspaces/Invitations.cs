@@ -3,6 +3,7 @@ using System.Text;
 using FinancialApp.Application.Common.Abstractions;
 using FinancialApp.Application.Common.Authorization;
 using FinancialApp.Application.Common.Messaging;
+using FinancialApp.Domain.Billing;
 using FinancialApp.Domain.Common;
 using FinancialApp.Domain.Workspaces;
 using FluentValidation;
@@ -273,7 +274,9 @@ public sealed record MembersOverview(
     WorkspaceRole MyRole,
     IReadOnlyList<MemberView> Members,
     IReadOnlyList<InvitationView> PendingInvitations,
-    int MaxMembers);
+    int MaxMembers,
+    Guid? PendingOwnerMemberId = null,
+    bool TransferRequiresCard = false);
 
 [RequiresPermission(Permission.WorkspaceView)]
 public sealed record GetMembersQuery : IQuery<Result<MembersOverview>>;
@@ -296,6 +299,10 @@ public sealed class GetMembersHandler(IAppDbContext db, ITenantContext tenant, I
             .Select(m => new MemberView(m.Id, m.UserId, m.DisplayName, m.Role, m.Relationship, m.JoinedAt, m.UserId == currentUser.UserId))
             .ToList();
 
-        return new MembersOverview(workspace.Name, workspace.Type, membership.Role!.Value, members, invitations, Workspace.MaxMembers);
+        // FIN-013: com assinatura vigente, quem aceita a propriedade precisa cadastrar o próprio cartão.
+        var hasSubscription = await db.Set<Subscription>()
+            .AnyAsync(s => s.Status != SubscriptionStatus.Expired && s.Status != SubscriptionStatus.Canceled, cancellationToken);
+        return new MembersOverview(
+            workspace.Name, workspace.Type, membership.Role!.Value, members, invitations, Workspace.MaxMembers, workspace.PendingOwnerMemberId, hasSubscription);
     }
 }

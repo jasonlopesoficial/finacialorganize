@@ -9,6 +9,11 @@
 @inject ICommandHandler<RevokeInvitationCommand, Result> RevokeInvitation
 @inject ICommandHandler<ChangeMemberRoleCommand, Result> ChangeRole
 @inject ICommandHandler<RemoveMemberCommand, Result> RemoveMember
+@inject ICommandHandler<RequestOwnershipTransferCommand, Result> RequestTransfer
+@inject ICommandHandler<CancelOwnershipTransferCommand, Result> CancelTransfer
+@inject ICommandHandler<DeclineOwnershipTransferCommand, Result> DeclineTransfer
+@inject ICommandHandler<AcceptOwnershipTransferCommand, Result> AcceptTransfer
+@inject NavigationManager NavigationManager
 
 <PageTitle>Membros · FinancialApp</PageTitle>
 
@@ -21,6 +26,36 @@ else
     <PageHeader Title="Membros" Subtitle="@($"{_overview.WorkspaceName} · {_overview.Members.Count + _overview.PendingInvitations.Count} de {_overview.MaxMembers} vagas usadas")" />
 
     <PageMessage Content="_message" />
+
+    @if (PendingTarget is { } pending)
+    {
+        @if (pending.IsMe)
+        {
+            <section class="card transfer-card" aria-labelledby="transfer-title">
+                <div class="panel-head"><h2 id="transfer-title">Você foi indicado(a) para ser o proprietário</h2></div>
+                <p>Ao aceitar, você passa a responder pelo espaço <strong>@_overview.WorkspaceName</strong>: gerencia administradores, a assinatura e a exclusão do espaço. O proprietário atual passa a administrador(a).</p>
+                @if (_overview.TransferRequiresCard)
+                {
+                    <p class="field-hint">A assinatura passa a ser cobrada no seu cartão a partir da próxima fatura.</p>
+                    <FinancialApp.Web.Components.Pages.Billing.CardChooser @ref="_transferCard" Legend="Seu cartão para a assinatura" />
+                }
+                <div class="row-actions transfer-card__actions">
+                    <button class="btn btn--primary" disabled="@_busy" @onclick="AcceptTransferAsync">Aceitar a propriedade</button>
+                    <button class="btn" disabled="@_busy" @onclick="DeclineTransferAsync">Recusar</button>
+                </div>
+            </section>
+        }
+        else if (_overview.MyRole == WorkspaceRole.Owner)
+        {
+            <section class="card transfer-card" aria-labelledby="transfer-title">
+                <div class="panel-head"><h2 id="transfer-title">Transferência de propriedade pendente</h2></div>
+                <p>Aguardando <strong>@pending.DisplayName</strong> aceitar. Até lá, nada muda: você continua proprietário(a) e responsável pela assinatura.</p>
+                <div class="row-actions transfer-card__actions">
+                    <button class="btn btn--danger" disabled="@_busy" @onclick="CancelTransferAsync">Cancelar transferência</button>
+                </div>
+            </section>
+        }
+    }
 
     <section class="seats" aria-label="Vagas do espaço">
         <span class="seats__dots" aria-hidden="true">
@@ -49,6 +84,18 @@ else
                             <label class="visually-hidden" for="role-@member.MemberId">Papel de @member.DisplayName</label>
                             <AppSelect TValue="WorkspaceRole" Id="@($"role-{member.MemberId}")" Value="member.Role" Options="RoleOptions"
                                        ValueChanged="v => ChangeRoleAsync(member, v.ToString())" />
+                            @if (CanTransferTo(member))
+                            {
+                                @if (_confirmTransferTo == member.MemberId)
+                                {
+                                    <button class="btn btn--small btn--primary" disabled="@_busy" @onclick="() => RequestTransferAsync(member)">Confirmar</button>
+                                    <button class="btn btn--small" @onclick="() => _confirmTransferTo = null">Voltar</button>
+                                }
+                                else
+                                {
+                                    <button class="btn btn--small" @onclick="() => _confirmTransferTo = member.MemberId" title="Passar a propriedade do espaço">Tornar proprietário(a)</button>
+                                }
+                            }
                             <button class="icon-button icon-button--danger" @onclick="() => RemoveAsync(member)" aria-label="@($"Remover {member.DisplayName}")" title="Remover"><Icon Name="trash" Size="18" /></button>
                         }
                         else
@@ -124,6 +171,14 @@ else
     private StatusMessageContent? _message;
     private InviteModel _invite = new();
     private bool _busy;
+    private Guid? _confirmTransferTo;
+    private FinancialApp.Web.Components.Pages.Billing.CardChooser? _transferCard;
+
+    private MemberView? PendingTarget => _overview?.Members.FirstOrDefault(m => m.MemberId == _overview.PendingOwnerMemberId);
+
+    private bool CanTransferTo(MemberView member) =>
+        _overview!.MyRole == WorkspaceRole.Owner && member.Role == WorkspaceRole.Admin && member.UserId is not null
+        && _overview.PendingOwnerMemberId is null;
 
     private bool ManagesMembers => _overview?.MyRole is WorkspaceRole.Owner or WorkspaceRole.Admin;
 
@@ -188,6 +243,58 @@ else
 
     private async Task RemoveAsync(MemberView member) =>
         await AfterAsync(await RemoveMember.Handle(new RemoveMemberCommand(member.MemberId), CancellationToken.None), $"{member.DisplayName} foi removido(a). O que essa pessoa registrou continua no espaço.");
+
+    private async Task RequestTransferAsync(MemberView member)
+    {
+        _busy = true;
+        _confirmTransferTo = null;
+        var result = await RequestTransfer.Handle(new RequestOwnershipTransferCommand(member.MemberId), CancellationToken.None);
+        _busy = false;
+        await AfterAsync(result, $"Proposta enviada. {member.DisplayName} precisa aceitar nesta mesma tela.");
+    }
+
+    private async Task CancelTransferAsync()
+    {
+        _busy = true;
+        var result = await CancelTransfer.Handle(new CancelOwnershipTransferCommand(), CancellationToken.None);
+        _busy = false;
+        await AfterAsync(result, "Transferência cancelada.");
+    }
+
+    private async Task DeclineTransferAsync()
+    {
+        _busy = true;
+        var result = await DeclineTransfer.Handle(new DeclineOwnershipTransferCommand(), CancellationToken.None);
+        _busy = false;
+        await AfterAsync(result, "Você recusou a propriedade do espaço.");
+    }
+
+    private async Task AcceptTransferAsync()
+    {
+        _busy = true;
+        string? token = null;
+        if (_overview!.TransferRequiresCard)
+        {
+            (token, var cardError) = await _transferCard!.CreateTokenAsync();
+            if (token is null)
+            {
+                _busy = false;
+                _message = StatusMessageContent.Error(cardError!);
+                return;
+            }
+        }
+
+        var result = await AcceptTransfer.Handle(new AcceptOwnershipTransferCommand(token), CancellationToken.None);
+        if (result.IsFailure)
+        {
+            _busy = false;
+            await AfterAsync(result, string.Empty);
+            return;
+        }
+
+        // Recarrega: navegação e permissões passam a refletir o novo papel.
+        NavigationManager.NavigateTo(NavigationManager.Uri, forceLoad: true);
+    }
 
     private async Task AfterAsync(Result result, string success)
     {

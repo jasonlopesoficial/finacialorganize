@@ -5,6 +5,10 @@ namespace FinancialApp.Domain.Workspaces;
 /// <summary>Erros de negócio de workspaces, membros e convites (códigos estáveis).</summary>
 public static class WorkspaceErrors
 {
+    public static readonly Error OnlyOwnerTransfers = Error.Forbidden("Workspace.OnlyOwnerTransfers", "Só o dono pode transferir a propriedade do espaço.");
+    public static readonly Error TransferNeedsAdmin = Error.Validation("Workspace.TransferNeedsAdmin", "A propriedade só pode ir para um administrador do espaço. Torne a pessoa administradora antes.");
+    public static readonly Error NoPendingTransfer = Error.NotFound("Workspace.NoPendingTransfer", "Não há transferência de propriedade pendente para você neste espaço.");
+
     public static readonly Error InvalidName = Error.Validation("Workspace.InvalidName", "O nome deve ter entre 2 e 60 caracteres.");
     public static readonly Error IndividualCannotInvite = Error.Conflict("Workspace.IndividualCannotInvite", "Finanças individuais não permitem convidar pessoas. Converta para Finanças Familiares.");
     public static readonly Error MemberLimitReached = Error.Conflict("Workspace.MemberLimitReached", $"O limite de {Workspace.MaxMembers} membros (incluindo convites pendentes) foi atingido.");

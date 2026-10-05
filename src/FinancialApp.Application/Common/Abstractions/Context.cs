@@ -71,6 +71,9 @@ public static class AuditActions
     public const string InvitationAccepted = "workspace.invitation.accepted";
     public const string MemberRoleChanged = "workspace.member.role-changed";
     public const string MemberRemoved = "workspace.member.removed";
+    public const string OwnershipTransferRequested = "workspace.ownership.transfer-requested";
+    public const string OwnershipTransferCanceled = "workspace.ownership.transfer-canceled";
+    public const string OwnershipTransferred = "workspace.ownership.transferred";
     public const string AccountCreated = "ledger.account.created";
     public const string AccountUpdated = "ledger.account.updated";
     public const string AccountArchived = "ledger.account.archived";

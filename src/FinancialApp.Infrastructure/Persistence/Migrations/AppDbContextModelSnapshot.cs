@@ -3588,6 +3588,14 @@ namespace FinancialApp.Infrastructure.Persistence.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("owner_user_id");
 
+                    b.Property<DateTimeOffset?>("OwnershipTransferRequestedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("ownership_transfer_requested_at");
+
+                    b.Property<Guid?>("PendingOwnerMemberId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("pending_owner_member_id");
+
                     b.Property<uint>("RowVersion")
                         .IsConcurrencyToken()
                         .ValueGeneratedOnAddOrUpdate()
@@ -3631,6 +3639,8 @@ namespace FinancialApp.Infrastructure.Persistence.Migrations
                             t.HasCheckConstraint("ck_workspaces_currency", "currency = 'BRL'");
 
                             t.HasCheckConstraint("ck_workspaces_name_length", "char_length(name) >= 2");
+
+                            t.HasCheckConstraint("ck_workspaces_ownership_transfer_pair", "(pending_owner_member_id IS NULL) = (ownership_transfer_requested_at IS NULL)");
 
                             t.HasCheckConstraint("ck_workspaces_status", "status IN ('Active','ReadOnly','PendingDeletion','Deleted')");
 

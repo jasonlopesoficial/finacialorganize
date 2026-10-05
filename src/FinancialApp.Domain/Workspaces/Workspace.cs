@@ -34,6 +34,11 @@ public sealed class Workspace : AggregateRoot, IAuditable
 
     public string Locale { get; private set; } = "pt-BR";
 
+    /// <summary>Membro (Admin) convidado a assumir a propriedade (FIN-013); nulo sem transferência pendente.</summary>
+    public Guid? PendingOwnerMemberId { get; private set; }
+
+    public DateTimeOffset? OwnershipTransferRequestedAt { get; private set; }
+
     public IReadOnlyCollection<WorkspaceMember> Members => _members.AsReadOnly();
 
     public DateTimeOffset CreatedAt { get; private set; }
@@ -177,6 +182,69 @@ public sealed class Workspace : AggregateRoot, IAuditable
         }
 
         target.ChangeRole(newRole);
+        if (PendingOwnerMemberId == target.Id)
+        {
+            CancelOwnershipTransfer();
+        }
+
+        return Result.Success();
+    }
+
+    /// <summary>FIN-013: o dono propõe passar a propriedade a um administrador ativo, que precisa aceitar.</summary>
+    public Result RequestOwnershipTransfer(Guid actorUserId, Guid memberId, DateTimeOffset now)
+    {
+        if (RoleOf(actorUserId) != WorkspaceRole.Owner)
+        {
+            return WorkspaceErrors.OnlyOwnerTransfers;
+        }
+
+        var target = ActiveMembers.FirstOrDefault(m => m.Id == memberId);
+        if (target is null || target.UserId is null)
+        {
+            return WorkspaceErrors.MemberNotFound;
+        }
+
+        if (target.Role != WorkspaceRole.Admin)
+        {
+            return WorkspaceErrors.TransferNeedsAdmin;
+        }
+
+        PendingOwnerMemberId = target.Id;
+        OwnershipTransferRequestedAt = now;
+        return Result.Success();
+    }
+
+    public void CancelOwnershipTransfer()
+    {
+        PendingOwnerMemberId = null;
+        OwnershipTransferRequestedAt = null;
+    }
+
+    /// <summary>
+    /// A pessoa convidada aceita: passa a Owner e o antigo dono a Admin (FIN-013). Quem paga a assinatura muda no caso de
+    /// uso, com o meio de pagamento do novo dono.
+    /// </summary>
+    public Result AcceptOwnershipTransfer(Guid userId, DateTimeOffset now)
+    {
+        var target = ActiveMembers.FirstOrDefault(m => m.Id == PendingOwnerMemberId);
+        if (target is null || target.UserId != userId)
+        {
+            return WorkspaceErrors.NoPendingTransfer;
+        }
+
+        if (target.Role != WorkspaceRole.Admin)
+        {
+            CancelOwnershipTransfer();
+            return WorkspaceErrors.TransferNeedsAdmin;
+        }
+
+        var owner = ActiveMembers.Single(m => m.Role == WorkspaceRole.Owner);
+        var previousOwner = OwnerUserId;
+        owner.ChangeRole(WorkspaceRole.Admin);
+        target.ChangeRole(WorkspaceRole.Owner);
+        OwnerUserId = userId;
+        CancelOwnershipTransfer();
+        Raise(new OwnershipTransferred(Id, previousOwner, userId, now));
         return Result.Success();
     }
 
@@ -200,6 +268,11 @@ public sealed class Workspace : AggregateRoot, IAuditable
         }
 
         target.Remove(now);
+        if (PendingOwnerMemberId == target.Id)
+        {
+            CancelOwnershipTransfer();
+        }
+
         Raise(new WorkspaceMemberRemoved(Id, target.Id, target.UserId, now));
         return Result.Success();
     }
@@ -210,6 +283,9 @@ public sealed class Workspace : AggregateRoot, IAuditable
         return trimmed is { Length: >= NameMinLength and <= NameMaxLength } ? trimmed : null;
     }
 }
+
+[DomainEventName("tenancy.ownership-transferred.v1")]
+public sealed record OwnershipTransferred(Guid WorkspaceId, Guid PreviousOwnerUserId, Guid NewOwnerUserId, DateTimeOffset OccurredAt) : IWorkspaceEvent;
 
 [DomainEventName("tenancy.workspace-created.v1")]
 public sealed record WorkspaceCreated(Guid WorkspaceId, Guid OwnerUserId, WorkspaceType Type, DateTimeOffset OccurredAt) : IWorkspaceEvent;

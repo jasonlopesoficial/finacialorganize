@@ -206,6 +206,13 @@ public sealed class Subscription : AggregateRoot, IWorkspaceOwned, IAuditable
 
     public void UpdatePaymentMethod(StoredPaymentMethod paymentMethod) => PaymentMethod = paymentMethod;
 
+    /// <summary>FIN-013: com a transferência de propriedade, a assinatura passa a ser paga pelo novo dono.</summary>
+    public void ChangePayer(Guid payerUserId, StoredPaymentMethod paymentMethod)
+    {
+        PayerUserId = Guard.NotEmpty(payerUserId);
+        PaymentMethod = paymentMethod;
+    }
+
     /// <summary>
     /// Rotina diária (docs/13 §6): lembretes de fim de trial (7/3/1 dias), suspensão após a tolerância, expiração
     /// de suspensas e de canceladas sem acesso. Idempotente: rodar duas vezes no mesmo dia não repete efeitos.
