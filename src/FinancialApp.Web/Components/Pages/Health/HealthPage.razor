@@ -5,6 +5,7 @@
 @using FinancialApp.Domain.Common
 @using FinancialApp.Domain.Engines.Health
 @using Syncfusion.Blazor.Charts
+@using Syncfusion.Blazor.CircularGauge
 @inject IQueryHandler<GetFinancialHealthQuery, Result<FinancialHealthView>> GetHealth
 @inject IConfiguration Configuration
 
@@ -29,6 +30,70 @@ else
     {
         <div class="status-message" role="status">@warning</div>
     }
+
+    <section class="card health-score" aria-labelledby="score-title">
+        <div class="health-score__gauge" role="img" aria-label="@(_view.Score is { } s ? $"Nota {s} de 100" : "Nota ainda indisponível")">
+            @if (_chartLicensed)
+            {
+                <SfCircularGauge Height="180px" Width="180px" Background="transparent" EnablePointerDrag="false">
+                    <CircularGaugeAxes>
+                        <CircularGaugeAxis Minimum="0" Maximum="100" StartAngle="220" EndAngle="140" Radius="100%">
+                            <CircularGaugeAxisLineStyle Width="0" />
+                            <CircularGaugeAxisLabelStyle><CircularGaugeAxisLabelFont Size="0px" /></CircularGaugeAxisLabelStyle>
+                            <CircularGaugeAxisMajorTicks Height="0" />
+                            <CircularGaugeAxisMinorTicks Height="0" />
+                            <CircularGaugeRanges>
+                                <CircularGaugeRange Start="0" End="100" Color="rgba(127,127,127,0.18)" StartWidth="16" EndWidth="16" Radius="100%" />
+                            </CircularGaugeRanges>
+                            @* Sem nota não há ponteiro: animar um ponteiro de valor 0 gera caminhos SVG inválidos. *@
+                            @if (_view.Score is > 0 and var score)
+                            {
+                                <CircularGaugePointers>
+                                    <CircularGaugePointer Type="PointerType.RangeBar" Value="score" Color="@ScoreColor" PointerWidth="16" Radius="100%" RoundedCornerRadius="8">
+                                        <CircularGaugePointerAnimation Enable="true" Duration="1000" />
+                                    </CircularGaugePointer>
+                                </CircularGaugePointers>
+                            }
+                        </CircularGaugeAxis>
+                    </CircularGaugeAxes>
+                </SfCircularGauge>
+            }
+            <span class="health-score__value">@(_view.Score?.ToString(PtBr) ?? "—")<small>de 100</small></span>
+        </div>
+        <div class="health-score__body">
+            <h2 id="score-title">Nota de saúde financeira</h2>
+            @if (_view.Score is null)
+            {
+                <p class="field-hint">A nota aparece quando pelo menos 6 dos 8 indicadores têm dados (hoje: @(_view.ScoreComponents?.Count ?? 0)). A decomposição abaixo já mostra quanto cada um vale.</p>
+            }
+            else
+            {
+                <p class="field-hint">Média ponderada das notas de cada indicador. Não é um número mágico: veja abaixo de onde vem cada ponto.</p>
+            }
+            @if (_view.ScoreComponents is { Count: > 0 } components)
+            {
+                <div class="table-scroll">
+                    <table class="data-table health-score__table">
+                        <thead>
+                            <tr><th scope="col">Indicador</th><th scope="col" class="num">Nota</th><th scope="col" class="num">Peso</th><th scope="col" class="num">Pontos</th></tr>
+                        </thead>
+                        <tbody>
+                            @foreach (var c in components)
+                            {
+                                <tr>
+                                    <th scope="row">@c.Name</th>
+                                    <td class="num">@c.Note.ToString("0", PtBr)</td>
+                                    <td class="num">@c.WeightPercent.ToString("0.#", PtBr)%</td>
+                                    <td class="num">@c.Points.ToString("0.#", PtBr)</td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+            }
+            <p class="field-hint">Metodologia @_view.ScoreVersion: cada indicador vira uma nota de 0 a 100 por faixas fixas; indicadores sem dados ficam de fora e os pesos são redistribuídos.</p>
+        </div>
+    </section>
 
     <section class="card health-summary" aria-label="Resumo">
         <div class="health-summary__counts">
@@ -92,7 +157,7 @@ else
     <section class="card cash-flow__section" aria-labelledby="evolution-title">
         <div class="panel-head row-between">
             <h2 id="evolution-title">Evolução mês a mês</h2>
-            <AppSelect TValue="HealthIndicatorCode" Id="evolution-indicator" @bind-Value="_selected" Options="IndicatorOptions" AriaLabel="Indicador" Class="health-evolution__select" />
+            <AppSelect TValue="string" Id="evolution-indicator" @bind-Value="_selectedKey" Options="EvolutionOptions" AriaLabel="Indicador" Class="health-evolution__select" />
         </div>
         @if (_view.History.Count == 0)
         {
@@ -110,14 +175,14 @@ else
                     <ChartAxisMajorGridLines Width="0" />
                     <ChartAxisMajorTickLines Width="0" />
                 </ChartPrimaryXAxis>
-                <ChartPrimaryYAxis LabelFormat="@(_selected == HealthIndicatorCode.EmergencyFundCoverage ? "n1" : "p0")" RangePadding="ChartRangePadding.Round">
+                <ChartPrimaryYAxis LabelFormat="@(_selectedKey == "score" ? "n0" : _selected == HealthIndicatorCode.EmergencyFundCoverage ? "n1" : "p0")" RangePadding="ChartRangePadding.Round">
                     <ChartAxisMajorGridLines Width="1" DashArray="4,4" />
                     <ChartAxisLineStyle Width="0" />
                     <ChartAxisMajorTickLines Width="0" />
                 </ChartPrimaryYAxis>
                 <ChartTooltipSettings Enable="true" Header="" Format="${point.x}: <b>${point.y}</b>" />
                 <ChartSeriesCollection>
-                    <ChartSeries DataSource="@Points" XName="@nameof(HistoryPoint.Label)" YName="@nameof(HistoryPoint.Value)" Type="ChartSeriesType.Line" Fill="#4fb07e" Width="3" Name="@IndicatorOptions.First(o => o.Value == _selected).Label">
+                    <ChartSeries DataSource="@Points" XName="@nameof(HistoryPoint.Label)" YName="@nameof(HistoryPoint.Value)" Type="ChartSeriesType.Line" Fill="#4fb07e" Width="3" Name="@EvolutionOptions.First(o => o.Value == _selectedKey).Label">
                         <ChartMarker Visible="true" Width="8" Height="8" />
                     </ChartSeries>
                 </ChartSeriesCollection>
@@ -154,13 +219,29 @@ else
     ];
 
     private FinancialHealthView? _view;
-    private HealthIndicatorCode _selected = HealthIndicatorCode.SavingsRate;
+    private static readonly List<SelectOption<string>> EvolutionOptions =
+        [new("score", "Nota de saúde financeira"), .. IndicatorOptions.Select(o => new SelectOption<string>(o.Value.ToString(), o.Label))];
+
+    private string _selectedKey = "score";
+
+    private HealthIndicatorCode _selected => Enum.TryParse<HealthIndicatorCode>(_selectedKey, out var code) ? code : HealthIndicatorCode.SavingsRate;
+
+    private string ScoreColor => _view?.Score switch
+    {
+        >= 70 => "#4fb07e",
+        >= 40 => "#d9a23a",
+        _ => "#e07a63",
+    };
     private bool _chartLicensed;
     private string? _error;
 
-    private List<HistoryPoint> Points => [.. _view!.History
-        .Where(h => h.Values.GetValueOrDefault(_selected) is not null)
-        .Select(h => new HistoryPoint(h.Month.ToString("MMM/yy", PtBr).Replace(".", string.Empty, StringComparison.Ordinal), (double)h.Values[_selected]!.Value))];
+    private List<HistoryPoint> Points => _selectedKey == "score"
+        ? [.. _view!.History.Where(h => h.Score is not null).Select(h => new HistoryPoint(Label(h.Month), h.Score!.Value))]
+        : [.. _view!.History
+            .Where(h => h.Values.GetValueOrDefault(_selected) is not null)
+            .Select(h => new HistoryPoint(Label(h.Month), (double)h.Values[_selected]!.Value))];
+
+    private static string Label(DateOnly month) => month.ToString("MMM/yy", PtBr).Replace(".", string.Empty, StringComparison.Ordinal);
 
     protected override async Task OnInitializedAsync()
     {

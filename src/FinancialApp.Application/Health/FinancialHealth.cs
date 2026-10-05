@@ -99,8 +99,11 @@ public sealed record HealthIndicatorView(
     IReadOnlyList<string> Actions,
     string? Link);
 
-/// <summary>Um fechamento mensal: valor de cada indicador (nulo quando sem dados).</summary>
-public sealed record HealthHistoryPoint(DateOnly Month, IReadOnlyDictionary<HealthIndicatorCode, decimal?> Values);
+/// <summary>Um fechamento mensal: valor de cada indicador (nulo quando sem dados) e a nota consolidada, quando havia.</summary>
+public sealed record HealthHistoryPoint(DateOnly Month, IReadOnlyDictionary<HealthIndicatorCode, decimal?> Values, int? Score = null);
+
+/// <summary>Contribuição de um indicador para a nota (T-210): nota 0–100, peso renormalizado (%) e pontos.</summary>
+public sealed record HealthScoreComponentView(HealthIndicatorCode Code, string Name, decimal Note, decimal WeightPercent, decimal Points);
 
 public sealed record FinancialHealthView(
     DateOnly AsOf,
@@ -112,7 +115,10 @@ public sealed record FinancialHealthView(
     IReadOnlyList<string> Warnings,
     IReadOnlyList<string> Assumptions,
     string EngineVersion,
-    IReadOnlyList<HealthHistoryPoint> History);
+    IReadOnlyList<HealthHistoryPoint> History,
+    int? Score = null,
+    IReadOnlyList<HealthScoreComponentView>? ScoreComponents = null,
+    string? ScoreVersion = null);
 
 /// <summary>Saúde financeira agora (cálculo ao vivo) e a evolução pelos fechamentos mensais (FIN-070, FIN-071).</summary>
 [RequiresPermission(Permission.WorkspaceView)]
@@ -136,7 +142,7 @@ public sealed class FinancialHealthService(IAppDbContext db, ITenantContext tena
         var history = rows.OrderBy(r => r.SnapshotDate).Select(r =>
         {
             var saved = JsonSerializer.Deserialize<FinancialHealthView>(r.Metrics, DiagnosisService.Json)!;
-            return new HealthHistoryPoint(new DateOnly(r.SnapshotDate.Year, r.SnapshotDate.Month, 1), saved.Indicators.ToDictionary(i => i.Code, i => i.Value));
+            return new HealthHistoryPoint(new DateOnly(r.SnapshotDate.Year, r.SnapshotDate.Month, 1), saved.Indicators.ToDictionary(i => i.Code, i => i.Value), saved.Score);
         }).ToList();
         return view with { History = history };
     }
@@ -180,9 +186,11 @@ public sealed class FinancialHealthService(IAppDbContext db, ITenantContext tena
     {
         var input = await builder.BuildAsync(today, cancellationToken);
         var result = Engine.Calculate(input);
+        var score = FinancialApp.Domain.Engines.Health.Score.HealthScoreCalculator.Calculate(result.Value.Indicators);
+        var views = result.Value.Indicators.Select(ToView).ToList();
         return new FinancialHealthView(
             today,
-            [.. result.Value.Indicators.Select(ToView)],
+            views,
             result.Value.MonthsUsed,
             result.Value.LowHistory,
             result.Value.AverageIncome,
@@ -190,7 +198,10 @@ public sealed class FinancialHealthService(IAppDbContext db, ITenantContext tena
             [.. result.Warnings.Select(w => w.Message)],
             [.. result.Assumptions.Select(a => a.Description)],
             result.Version.ToString(),
-            []);
+            [],
+            score.Score,
+            [.. score.Components.Select(c => new HealthScoreComponentView(c.Code, views.Single(v => v.Code == c.Code).Name, c.Note, Math.Round(c.NormalizedWeight * 100m, 1, MidpointRounding.AwayFromZero), c.Points))],
+            score.Version);
     }
 
     private static HealthIndicatorView ToView(HealthIndicator indicator)

@@ -99,6 +99,9 @@ public sealed class FinancialHealthTests(PostgresFixture db) : IAsyncLifetime
         Classification(view, HealthIndicatorCode.CreditCardUtilization).ShouldBe(HealthClassification.NotApplicable);
         Classification(view, HealthIndicatorCode.BudgetAdherence).ShouldBe(HealthClassification.InsufficientData);
         view.History.ShouldBeEmpty();
+        view.Score.ShouldBeNull("só 5 indicadores com dados: reserva, cartões e orçamento ficam de fora");
+        view.ScoreComponents!.Count.ShouldBe(5);
+        view.ScoreVersion.ShouldBe("health-score/1.0");
 
         (await RunJobAsync()).ShouldBe(1);
         (await RunJobAsync()).ShouldBe(0, "um fechamento por mês");

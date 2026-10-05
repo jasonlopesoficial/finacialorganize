@@ -71,11 +71,15 @@ else
                                 <CircularGaugeRanges>
                                     <CircularGaugeRange Start="0" End="100" Color="#e6ecea" StartWidth="16" EndWidth="16" Radius="100%" />
                                 </CircularGaugeRanges>
-                                <CircularGaugePointers>
-                                    <CircularGaugePointer Type="PointerType.RangeBar" Value="@Bar(total)" Color="@ColorOf(BudgetEngine.StateOf(total))" PointerWidth="16" Radius="100%" RoundedCornerRadius="8">
-                                        <CircularGaugePointerAnimation Enable="true" Duration="1200" />
-                                    </CircularGaugePointer>
-                                </CircularGaugePointers>
+                                @* Ponteiro de valor 0 com animação gera caminhos SVG inválidos: só desenha com uso. *@
+                                @if (Bar(total) > 0)
+                                {
+                                    <CircularGaugePointers>
+                                        <CircularGaugePointer Type="PointerType.RangeBar" Value="@Bar(total)" Color="@ColorOf(BudgetEngine.StateOf(total))" PointerWidth="16" Radius="100%" RoundedCornerRadius="8">
+                                            <CircularGaugePointerAnimation Enable="true" Duration="1200" />
+                                        </CircularGaugePointer>
+                                    </CircularGaugePointers>
+                                }
                                 <CircularGaugeAnnotations>
                                     <CircularGaugeAnnotation Angle="0" Radius="0%" ZIndex="1">
                                         <ContentTemplate>

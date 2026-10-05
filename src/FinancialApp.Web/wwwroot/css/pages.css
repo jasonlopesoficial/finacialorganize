@@ -2865,3 +2865,52 @@
   font-weight: var(--font-weight-bold);
   border-top: 2px solid var(--color-border-strong);
 }
+
+/* ---------- Nota de saúde financeira (T-210) ---------- */
+.health-score {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: var(--space-6);
+  margin-bottom: var(--space-4);
+}
+
+.health-score__gauge {
+  position: relative;
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 180px;
+  height: 180px;
+}
+
+.health-score__value {
+  position: absolute;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  font-size: 2.75rem;
+  font-weight: var(--font-weight-black);
+  line-height: 1;
+}
+
+.health-score__value small {
+  margin-top: var(--space-1);
+  color: var(--color-text-muted);
+  font-size: var(--font-size-xs);
+  font-weight: var(--font-weight-medium);
+}
+
+.health-score__body {
+  flex: 1;
+  min-width: min(100%, 22rem);
+}
+
+.health-score__body h2 {
+  margin-top: 0;
+}
+
+.health-score__table .num {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
