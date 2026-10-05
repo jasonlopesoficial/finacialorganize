@@ -308,7 +308,7 @@ Legenda de papel mínimo: **O** Owner · **A** Admin · **M** Member · **V** Vi
 | POST | `/workspaces/{wid}/insights/{id}/dismiss` · `/acted-on` | V | Feedback do usuário. |
 | GET | `/workspaces/{wid}/reports/{report}` | V | **Implementado (2026-10, T-208):** `income-vs-expense, expenses-by-category, monthly-flow, spending-trend, budget, debts, net-worth, goals` com `from, to, accountId, categoryId, memberId, tagId` (competência; `basis=cash`, `cards` e `financial-health`/`cash-flow-forecast` ainda não). Planejado: `report ∈ income-vs-expense, expenses-by-category, monthly-flow, spending-trend, net-worth, debts, cards, budget, goals, financial-health, cash-flow-forecast`; filtros comuns `from, to, accountId, categoryId, memberId, tagId, basis=competence\|cash`. |
 | GET | `/workspaces/{wid}/reports/{report}/export` | V | **Implementado (2026-10, T-304, FIN-078):** `format=csv\|xlsx\|pdf` e os mesmos filtros do relatório. Sempre como arquivo (`Content-Disposition: attachment`); cada exportação é auditada (`reports.exported`). CSV para o Excel em português (`;`, vírgula decimal, UTF-8 com BOM, proteção contra fórmulas); XLSX e PDF gerados sem biblioteca externa. |
-| POST | `/workspaces/{wid}/exports` ★ | A | (V1) `{ report, format: "csv"\|"xlsx"\|"pdf", filters }` → job assíncrono; `GET /exports/{id}` para status/link temporário. |
+| POST | `/workspaces/{wid}/exports` ★ | A | Planejado, ainda não necessário: `{ report, format, filters }` → job assíncrono com `GET /exports/{id}`. Os relatórios atuais (até 24 meses) são pequenos e saem na hora por `reports/{report}/export`. |
 
 ### 8.13 Importação e categorização
 
