@@ -44,4 +44,10 @@ public static class ActingAs
         where TResult : FinancialApp.Domain.Common.Result =>
         scope.ServiceProvider.GetRequiredService<FinancialApp.Application.Common.Messaging.ICommandHandler<TCommand, TResult>>()
             .Handle(command, TestContext.Current.CancellationToken);
+
+    public static Task<TResult> HandleQueryAsync<TQuery, TResult>(this AsyncServiceScope scope, TQuery query)
+        where TQuery : FinancialApp.Application.Common.Messaging.IQuery<TResult>
+        where TResult : FinancialApp.Domain.Common.Result =>
+        scope.ServiceProvider.GetRequiredService<FinancialApp.Application.Common.Messaging.IQueryHandler<TQuery, TResult>>()
+            .Handle(query, TestContext.Current.CancellationToken);
 }

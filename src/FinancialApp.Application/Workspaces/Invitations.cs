@@ -179,6 +179,28 @@ public sealed class RevokeInvitationHandler(IAppDbContext db, IAuditService audi
 /// <summary>Aceite pelo link do e-mail (FIN-010).</summary>
 public sealed record AcceptInvitationByTokenCommand(string Token) : ICommand<Result<Guid>>;
 
+/// <summary>
+/// Convites pendentes para o e-mail confirmado de quem está logado, em qualquer espaço (para avisar no Início e no
+/// seletor de espaços). Não exige espaço atual.
+/// </summary>
+public sealed record GetMyInvitationsQuery : IQuery<Result<IReadOnlyList<PendingInvitation>>>;
+
+public sealed class GetMyInvitationsHandler(IWorkspaceDirectory directory, ICurrentUser currentUser, IUserAccountReader accounts, TimeProvider clock)
+    : IQueryHandler<GetMyInvitationsQuery, Result<IReadOnlyList<PendingInvitation>>>
+{
+    public async Task<Result<IReadOnlyList<PendingInvitation>>> Handle(GetMyInvitationsQuery query, CancellationToken cancellationToken)
+    {
+        if (currentUser.UserId is not { } userId || await accounts.GetAsync(userId, cancellationToken) is not { EmailConfirmed: true } account)
+        {
+            return Result.Success<IReadOnlyList<PendingInvitation>>([]);
+        }
+
+        var invitations = await directory.GetPendingInvitationsForEmailAsync(account.Email, clock.GetUtcNow(), cancellationToken);
+        var mine = await directory.GetMembershipsAsync(userId, cancellationToken);
+        return Result.Success<IReadOnlyList<PendingInvitation>>([.. invitations.Where(i => mine.All(m => m.WorkspaceId != i.WorkspaceId))]);
+    }
+}
+
 /// <summary>Aceite pela lista de convites pendentes do usuário logado (e-mail confirmado igual ao convidado).</summary>
 public sealed record AcceptInvitationCommand(Guid InvitationId) : ICommand<Result<Guid>>;
 

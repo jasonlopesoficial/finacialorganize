@@ -1,0 +1,69 @@
+@using FinancialApp.Application.Common.Abstractions
+@using FinancialApp.Application.Common.Messaging
+@using FinancialApp.Application.Workspaces
+@using FinancialApp.Domain.Common
+@using FinancialApp.Domain.Workspaces
+@using FinancialApp.Web.Tenancy
+@inject IQueryHandler<GetMyInvitationsQuery, Result<IReadOnlyList<PendingInvitation>>> GetInvitations
+@inject ICommandHandler<AcceptInvitationCommand, Result<Guid>> AcceptInvitation
+@inject WorkspaceSelector Selector
+@inject ICurrentUser CurrentUser
+@inject NavigationManager Navigation
+
+@*
+    Convites pendentes para quem já tem um espaço (a tela de boas-vindas só aparece para quem não tem nenhum).
+    Aceitar entra no espaço convidado na hora; "Agora não" esconde até a próxima visita.
+*@
+@foreach (var invitation in _invitations.Where(i => !_hidden.Contains(i.InvitationId)))
+{
+    <section class="card invitation-banner" aria-label="@($"Convite para {invitation.WorkspaceName}")">
+        <span class="invitation-banner__icon" aria-hidden="true"><Icon Name="family" Size="22" /></span>
+        <div class="invitation-banner__text">
+            <strong>Você foi convidado(a) para o espaço "@invitation.WorkspaceName"</strong>
+            <span>Como @RoleText(invitation.Role). O convite vale até @invitation.ExpiresAt.ToBrasilia().ToString("dd/MM"). Seu espaço atual continua seu; você troca entre eles pelo seletor no topo.</span>
+            @if (_error is not null)
+            {
+                <span class="field-error" role="alert">@_error</span>
+            }
+        </div>
+        <div class="row-actions invitation-banner__actions">
+            <button type="button" class="btn btn--primary" disabled="@_busy" @onclick="() => AcceptAsync(invitation)">Aceitar e abrir</button>
+            <button type="button" class="btn" @onclick="() => _hidden.Add(invitation.InvitationId)">Agora não</button>
+        </div>
+    </section>
+}
+
+@code {
+    private readonly HashSet<Guid> _hidden = [];
+    private IReadOnlyList<PendingInvitation> _invitations = [];
+    private bool _busy;
+    private string? _error;
+
+    protected override async Task OnInitializedAsync()
+    {
+        var result = await GetInvitations.Handle(new GetMyInvitationsQuery(), CancellationToken.None);
+        _invitations = result.IsSuccess ? result.Value : [];
+    }
+
+    private async Task AcceptAsync(PendingInvitation invitation)
+    {
+        _busy = true;
+        _error = null;
+        var result = await AcceptInvitation.Handle(new AcceptInvitationCommand(invitation.InvitationId), CancellationToken.None);
+        if (result.IsFailure || CurrentUser.UserId is not { } userId || !await Selector.SwitchAsync(userId, result.Value, CancellationToken.None))
+        {
+            _busy = false;
+            _error = result.IsFailure ? result.Error.Message : "Não foi possível abrir o espaço. Use o seletor no topo.";
+            return;
+        }
+
+        Navigation.NavigateTo("inicio", forceLoad: true);
+    }
+
+    private static string RoleText(WorkspaceRole role) => role switch
+    {
+        WorkspaceRole.Admin => "administrador(a)",
+        WorkspaceRole.Member => "membro",
+        _ => "visualizador(a)",
+    };
+}

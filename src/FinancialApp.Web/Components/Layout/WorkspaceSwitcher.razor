@@ -5,6 +5,7 @@
 @inject WorkspaceSelector Selector
 @inject ICurrentUser CurrentUser
 @inject NavigationManager NavigationManager
+@inject FinancialApp.Application.Common.Messaging.IQueryHandler<FinancialApp.Application.Workspaces.GetMyInvitationsQuery, FinancialApp.Domain.Common.Result<IReadOnlyList<FinancialApp.Application.Workspaces.PendingInvitation>>> GetInvitations
 
 @*
     FIN-012: troca de espaço financeiro. Menu próprio (não o <select> nativo, que no macOS segue o modo escuro do
@@ -20,6 +21,10 @@
                 <span class="ws-switcher__label">Espaço</span>
                 <span class="ws-switcher__name">@current.WorkspaceName</span>
             </span>
+            @if (_invitations.Count > 0)
+            {
+                <span class="ws-switcher__dot" title="Você tem convite pendente"><span class="visually-hidden">Convite pendente</span></span>
+            }
             <Icon Name="chevron-down" Size="18" Class="ws-switcher__chevron" />
         </button>
 
@@ -45,6 +50,21 @@
                         }
                     </button>
                 }
+                @if (_invitations.Count > 0)
+                {
+                    <div class="ws-menu__divider" role="separator"></div>
+                    <p class="ws-menu__title">Convites para você</p>
+                    @foreach (var invitation in _invitations)
+                    {
+                        <a role="menuitem" class="ws-menu__item ws-menu__item--invite" href="inicio" @onclick="() => _open = false">
+                            <span class="ws-switcher__avatar" aria-hidden="true"><Icon Name="bell" Size="18" /></span>
+                            <span class="ws-menu__text">
+                                <span class="ws-menu__name">@invitation.WorkspaceName</span>
+                                <span class="ws-menu__meta">Convite pendente · aceite no Início</span>
+                            </span>
+                        </a>
+                    }
+                }
                 <div class="ws-menu__divider" role="separator"></div>
                 <button type="button" role="menuitem" class="ws-menu__item ws-menu__item--new" @onclick="CreateNew">
                     <span class="ws-switcher__avatar ws-switcher__avatar--new" aria-hidden="true"><Icon Name="plus" Size="18" /></span>
@@ -61,6 +81,13 @@
 @code {
     private bool _open;
     private bool _busy;
+    private IReadOnlyList<FinancialApp.Application.Workspaces.PendingInvitation> _invitations = [];
+
+    protected override async Task OnInitializedAsync()
+    {
+        var result = await GetInvitations.Handle(new FinancialApp.Application.Workspaces.GetMyInvitationsQuery(), CancellationToken.None);
+        _invitations = result.IsSuccess ? result.Value : [];
+    }
 
     private async Task SwitchAsync(Guid workspaceId, bool alreadySelected)
     {

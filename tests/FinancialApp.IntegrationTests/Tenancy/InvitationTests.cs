@@ -129,7 +129,7 @@ public sealed class InvitationTests(PostgresFixture db) : IAsyncLifetime
         await LoginAsync(client, "conjuge@exemplo.com", Password);
 
         var onboarding = await client.GetStringAsync(new Uri("onboarding/workspace", UriKind.Relative), ct);
-        onboarding.ShouldContain("Você tem convites");
+        onboarding.ShouldContain("Alguém já convidou você");
 
         await using var read = db.CreateContext(_family.Id);
         var invitationId = (await read.Set<Invitation>().SingleAsync(ct)).Id;
@@ -137,6 +137,22 @@ public sealed class InvitationTests(PostgresFixture db) : IAsyncLifetime
 
         accepted.StatusCode.ShouldBe(HttpStatusCode.Redirect);
         (await client.GetAsync(new Uri("/inicio", UriKind.Relative), ct)).StatusCode.ShouldBe(HttpStatusCode.OK);
+    }
+
+    [Fact]
+    public async Task User_who_already_has_a_workspace_sees_the_invitation_in_the_app_and_accepts_it()
+    {
+        await InviteAsync(_owner.Id, "conjuge@exemplo.com", WorkspaceRole.Member);
+        var spouse = await CreateAsync(_factory, "conjuge@exemplo.com", withWorkspace: false);
+        var own = await TestWorkspaces.CreateAsync(db, spouse.Id, "Espaço do cônjuge", WorkspaceType.Individual);
+
+        await using var scope = ActingAs.Scope(_factory, spouse.Id, own.Id);
+        var pending = (await scope.HandleQueryAsync<GetMyInvitationsQuery, Result<IReadOnlyList<PendingInvitation>>>(new GetMyInvitationsQuery())).Value;
+        var invitation = pending.ShouldHaveSingleItem();
+        invitation.WorkspaceName.ShouldBe("Família Lopes");
+
+        (await scope.HandleAsync<AcceptInvitationCommand, Result<Guid>>(new AcceptInvitationCommand(invitation.InvitationId))).Value.ShouldBe(_family.Id);
+        (await scope.HandleQueryAsync<GetMyInvitationsQuery, Result<IReadOnlyList<PendingInvitation>>>(new GetMyInvitationsQuery())).Value.ShouldBeEmpty();
     }
 
     private async Task<Result<Guid>> InviteAsync(Guid actor, string email, WorkspaceRole role)

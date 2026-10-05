@@ -28,6 +28,7 @@
 @inject ICommandHandler<SplitTransactionCommand, Result> SplitTransaction
 @inject IQueryHandler<FinancialApp.Application.Family.GetShareOptionsQuery, Result<FinancialApp.Application.Family.ShareOptions>> GetShareOptions
 @inject ICommandHandler<FinancialApp.Application.Family.SetTransactionSharesCommand, Result> SetShares
+@inject IQueryHandler<FinancialApp.Application.Workspaces.GetMembersQuery, Result<FinancialApp.Application.Workspaces.MembersOverview>> GetMembers
 
 <PageTitle>Lançamentos · FinancialApp</PageTitle>
 
@@ -155,6 +156,18 @@ else
                                         @if (item.InstallmentNumber is { } number)
                                         {
                                             <span class="installment">@number/@item.InstallmentCount</span>
+                                        }
+                                        @if (item.Shares is { } shares)
+                                        {
+                                            var shareText = string.Join(", ", shares.Select(x => $"{PersonName(x.MemberId)} {MoneyFormatter.Format(x.Amount)}"));
+                                            @if (item.CanModify && _shareOptions.Available)
+                                            {
+                                                <button type="button" class="tag tag--button" @onclick="() => OpenShare(item)" aria-label="@($"Dividida: {shareText}. Editar a divisão")" title="@($"Dividida: {shareText}")"><Icon Name="users" Size="13" />Dividida</button>
+                                            }
+                                            else
+                                            {
+                                                <span class="tag tag--button" title="@($"Dividida: {shareText}")"><Icon Name="users" Size="13" />Dividida</span>
+                                            }
                                         }
                                         @if (item.AttachmentCount > 0)
                                         {
@@ -296,6 +309,56 @@ else
                                        Options="@CategoryChoices(_form.Kind == FormKind.Income ? CategoryKind.Income : CategoryKind.Expense)" />
                         </div>
                     </div>
+                    @if (_people.Count >= 2)
+                    {
+                        <div class="form-field">
+                            <label for="txn-responsible">@(_form.Kind == FormKind.Income ? "Quem recebeu" : "Quem pagou")</label>
+                            <AppSelect TValue="string" Id="txn-responsible" @bind-Value="_form.ResponsibleId" Options="PeopleOptions" />
+                        </div>
+                    }
+                    @if (CanShareInForm)
+                    {
+                        <div class="share-box">
+                            <div class="checkbox-field">
+                                <InputCheckbox id="txn-share" @bind-Value="_form.ShareEnabled" />
+                                <label for="txn-share">Dividir com a família</label>
+                            </div>
+                            @if (_form.ShareEnabled)
+                            {
+                                <div class="segmented" role="group" aria-label="Forma de divisão">
+                                    <button type="button" class="segmented__option" aria-pressed="@(_form.ShareEqual ? "true" : "false")" @onclick="() => _form.ShareEqual = true">Partes iguais</button>
+                                    <button type="button" class="segmented__option" aria-pressed="@(!_form.ShareEqual ? "true" : "false")" @onclick="() => _form.ShareEqual = false">Valores</button>
+                                </div>
+                                <ul class="split-parts">
+                                    @foreach (var row in _form.ShareRows)
+                                    {
+                                        <li class="split-parts__row share-row">
+                                            <label class="share-row__member">
+                                                <input type="checkbox" checked="@row.Selected" @onchange="e => { row.Selected = (bool)e.Value!; if (!row.Selected) row.Amount = string.Empty; }" />
+                                                <span>@row.Name</span>
+                                            </label>
+                                            @if (_form.ShareEqual)
+                                            {
+                                                <span class="num">@(row.Selected ? MoneyFormatter.Format(FormEqualPart(row)) : "—")</span>
+                                            }
+                                            else
+                                            {
+                                                <MoneyInput Id="@($"txn-share-{row.MemberId}")" @bind-Value="row.Amount" Disabled="@(!row.Selected)" />
+                                            }
+                                        </li>
+                                    }
+                                </ul>
+                                @if (!_form.ShareEqual)
+                                {
+                                    <span class="field-hint">@FormShareSummary</span>
+                                }
+                                else
+                                {
+                                    <span class="field-hint">Quem pagou pode ficar de fora se pagou só pelos outros. A diferença de centavos vai para o primeiro marcado.</span>
+                                }
+                            }
+                        </div>
+                    }
                     @if (_form.IsCard && _form.EditingId is null)
                     {
                         <div class="form-field">
@@ -492,6 +555,61 @@ else
 
     private decimal ShareDifference => _share.Total - ShareSum;
 
+    private List<FinancialApp.Application.Workspaces.MemberView> _people = [];
+    private Guid? _myMemberId;
+
+    private string PersonName(Guid memberId) =>
+        _people.FirstOrDefault(p => p.MemberId == memberId)?.DisplayName ?? _shareOptions.Members.FirstOrDefault(m => m.MemberId == memberId)?.Name ?? "Ex-membro";
+
+    private List<SelectOption<string>> PeopleOptions => [.. _people.Select(p => new SelectOption<string>(p.MemberId.ToString(), p.IsMe ? $"{p.DisplayName} (você)" : p.DisplayName))];
+
+    /// <summary>Divisão no próprio formulário: despesa à vista (não parcela nem compra parcelada) com o recurso de família.</summary>
+    private bool CanShareInForm =>
+        _shareOptions.Available && _shareOptions.Members.Count >= 2 && _form.Kind == FormKind.Expense
+        && !_form.IsInstallment && !(_form.IsCard && _form.EditingId is null && _form.Installments > 1) && !_form.ApplyToFollowing;
+
+    /// <summary>Quem divide, com você primeiro (em partes iguais, o centavo de diferença fica com o primeiro marcado).</summary>
+    private IEnumerable<FinancialApp.Application.Family.MemberOption> SharePeople =>
+        _shareOptions.Members.OrderBy(m => m.MemberId == _myMemberId ? 0 : 1);
+
+    private List<ShareRow> NewShareRows(IReadOnlyList<SharePartView>? existing)
+    {
+        var amounts = existing?.ToDictionary(x => x.MemberId, x => x.Amount);
+        return [.. SharePeople.Select(m => new ShareRow
+        {
+            MemberId = m.MemberId,
+            Name = m.Name,
+            Selected = amounts?.ContainsKey(m.MemberId) ?? true,
+            Amount = amounts is not null && amounts.TryGetValue(m.MemberId, out var a) ? MoneyFormatter.ToInput(a) : string.Empty,
+        })];
+    }
+
+    private decimal FormEqualPart(ShareRow row)
+    {
+        var selected = _form.ShareRows.Where(r => r.Selected).ToList();
+        if (!MoneyFormatter.TryParse(_form.Amount, out var total) || total <= 0m || selected.Count == 0)
+        {
+            return 0m;
+        }
+
+        return EqualParts(total, selected.Count)[selected.IndexOf(row)];
+    }
+
+    private string FormShareSummary
+    {
+        get
+        {
+            var sum = _form.ShareRows.Where(r => r.Selected).Sum(r => MoneyFormatter.TryParse(r.Amount, out var v) ? v : 0m);
+            if (!MoneyFormatter.TryParse(_form.Amount, out var total))
+            {
+                return "Informe o valor do lançamento.";
+            }
+
+            var diff = total - sum;
+            return diff == 0m ? "As partes fecham com o total." : diff > 0m ? $"Faltam {MoneyFormatter.Format(diff)} para fechar o total." : $"As partes passam {MoneyFormatter.Format(-diff)} do total.";
+        }
+    }
+
     private void OpenShare(TransactionListItem item)
     {
         _pending = null;
@@ -505,7 +623,7 @@ else
             Total = item.Amount,
             PayerName = payer?.Name,
             HadShares = existing is not null,
-            Rows = [.. _shareOptions.Members.Select(m => new ShareRow
+            Rows = [.. SharePeople.Select(m => new ShareRow
             {
                 MemberId = m.MemberId,
                 Name = m.Name,
@@ -819,6 +937,12 @@ else
         _categories = categories.IsSuccess ? categories.Value : null;
         var shareOptions = await GetShareOptions.Handle(new FinancialApp.Application.Family.GetShareOptionsQuery(), CancellationToken.None);
         _shareOptions = shareOptions.IsSuccess ? shareOptions.Value : _shareOptions;
+        var people = await GetMembers.Handle(new FinancialApp.Application.Workspaces.GetMembersQuery(), CancellationToken.None);
+        if (people.IsSuccess)
+        {
+            _people = [.. people.Value.Members];
+            _myMemberId = _people.FirstOrDefault(p => p.IsMe)?.MemberId;
+        }
         var cards = await GetCards.Handle(new FinancialApp.Application.CreditCards.GetCreditCardsQuery(), CancellationToken.None);
         _cards = cards.IsSuccess ? cards.Value.Cards : [];
         await LoadAsync();
@@ -877,6 +1001,8 @@ else
             Paid = true,
             AccountId = (_accountId ?? _accounts.FirstOrDefault()?.Id)?.ToString() ?? string.Empty,
             ToAccountId = _accounts.Skip(1).FirstOrDefault()?.Id.ToString() ?? string.Empty,
+            ResponsibleId = _myMemberId?.ToString() ?? string.Empty,
+            ShareRows = NewShareRows(null),
         };
         _formError = null;
         _formOpen = true;
@@ -906,7 +1032,12 @@ else
             OccurrenceDate = item.OccurrenceDate,
             Tags = string.Join(", ", item.Tags),
             Notes = item.Notes,
+            ResponsibleId = item.ResponsibleMemberId?.ToString() ?? string.Empty,
+            HadShares = item.Shares is not null,
+            ShareEnabled = item.Shares is not null,
+            ShareRows = NewShareRows(item.Shares),
         };
+        _form.ShareEqual = item.Shares is null || IsEqualSplit([.. item.Shares.Select(x => x.Amount)], item.Amount);
         _formError = null;
         _formOpen = true;
     }
@@ -951,6 +1082,7 @@ else
 
         _busy = true;
         Result result;
+        Guid? savedId = null;
         if (_form.Kind == FormKind.Transfer)
         {
             var to = ParseGuid(_form.ToAccountId);
@@ -976,9 +1108,18 @@ else
             }
 
             var type = _form.Kind == FormKind.Income ? TransactionType.Income : TransactionType.Expense;
-            result = _form.EditingId is { } id
-                ? await UpdateTransaction.Handle(new UpdateTransactionCommand(id, _form.Description, amount, _form.Date, accountId.Value, categoryId.Value, _form.CompetenceDate, null, _form.Notes, tags), CancellationToken.None)
-                : await CreateTransaction.Handle(new CreateTransactionCommand(type, _form.Description, amount, _form.Date, _form.Paid, accountId.Value, categoryId.Value, _form.CompetenceDate, null, _form.Notes, tags), CancellationToken.None);
+            var responsible = ParseGuid(_form.ResponsibleId);
+            if (_form.EditingId is { } id)
+            {
+                result = await UpdateTransaction.Handle(new UpdateTransactionCommand(id, _form.Description, amount, _form.Date, accountId.Value, categoryId.Value, _form.CompetenceDate, responsible, _form.Notes, tags), CancellationToken.None);
+                savedId = id;
+            }
+            else
+            {
+                var created = await CreateTransaction.Handle(new CreateTransactionCommand(type, _form.Description, amount, _form.Date, _form.Paid, accountId.Value, categoryId.Value, _form.CompetenceDate, responsible, _form.Notes, tags), CancellationToken.None);
+                result = created;
+                savedId = created.IsSuccess ? created.Value : null;
+            }
         }
 
         _busy = false;
@@ -989,9 +1130,51 @@ else
         }
 
         _formOpen = false;
-        _message = StatusMessageContent.Success(_form.EditingId is null ? "Lançamento registrado." : "Lançamento atualizado.");
+        var shareNote = savedId is { } saved ? await ApplyFormSharesAsync(saved, amount) : null;
+        _message = shareNote is not null
+            ? StatusMessageContent.Error(shareNote)
+            : StatusMessageContent.Success(_form.EditingId is null ? FormSavedText("Lançamento registrado") : FormSavedText("Lançamento atualizado"));
         await LoadAsync();
     }
+
+    /// <summary>T-303: aplica (ou desfaz) a divisão marcada no formulário depois de salvar. Devolve o erro, se houver.</summary>
+    private async Task<string?> ApplyFormSharesAsync(Guid transactionId, decimal amount)
+    {
+        if (!CanShareInForm || (!_form.ShareEnabled && !_form.HadShares))
+        {
+            return null;
+        }
+
+        var parts = new List<FinancialApp.Application.Family.SharePart>();
+        if (_form.ShareEnabled)
+        {
+            var selected = _form.ShareRows.Where(r => r.Selected).ToList();
+            if (_form.ShareEqual)
+            {
+                var equal = selected.Count == 0 ? [] : EqualParts(amount, selected.Count);
+                parts.AddRange(selected.Select((r, i) => new FinancialApp.Application.Family.SharePart(r.MemberId, equal[i])));
+            }
+            else
+            {
+                foreach (var row in selected)
+                {
+                    if (!MoneyFormatter.TryParse(row.Amount, out var value))
+                    {
+                        return $"Lançamento salvo, mas a divisão não: informe o valor de {row.Name}.";
+                    }
+
+                    parts.Add(new FinancialApp.Application.Family.SharePart(row.MemberId, value));
+                }
+            }
+        }
+
+        var result = await SetShares.Handle(new FinancialApp.Application.Family.SetTransactionSharesCommand(transactionId, parts), CancellationToken.None);
+        return result.IsSuccess
+            ? null
+            : "Lançamento salvo, mas a divisão não: " + (result.Error is ValidationError v ? string.Join(" ", v.Errors.Select(e => e.Message)) : result.Error.Message);
+    }
+
+    private string FormSavedText(string prefix) => CanShareInForm && _form.ShareEnabled ? $"{prefix} e dividido com a família." : $"{prefix}.";
 
     private Task PayAsync(TransactionListItem item) =>
         RunAsync(PayTransaction.Handle(new PayTransactionCommand(item.Id), CancellationToken.None), PaidText(item));
@@ -1043,9 +1226,21 @@ else
         }
 
         _busy = true;
-        var result = _form.EditingId is { } id
-            ? await UpdateCardPurchase.Handle(new FinancialApp.Application.CreditCards.UpdateCardPurchaseCommand(id, _form.Description, amount, _form.Date, categoryId.Value, tags, _form.Notes), CancellationToken.None)
-            : (Result)await CreateCardPurchase.Handle(new FinancialApp.Application.CreditCards.CreateCardPurchaseCommand(cardId, _form.Description, amount, _form.Date, categoryId.Value, _form.Installments, tags, _form.Notes), CancellationToken.None);
+        var responsible = ParseGuid(_form.ResponsibleId);
+        Result result;
+        Guid? savedId = null;
+        if (_form.EditingId is { } id)
+        {
+            result = await UpdateCardPurchase.Handle(new FinancialApp.Application.CreditCards.UpdateCardPurchaseCommand(id, _form.Description, amount, _form.Date, categoryId.Value, tags, _form.Notes, responsible), CancellationToken.None);
+            savedId = id;
+        }
+        else
+        {
+            var created = await CreateCardPurchase.Handle(new FinancialApp.Application.CreditCards.CreateCardPurchaseCommand(cardId, _form.Description, amount, _form.Date, categoryId.Value, _form.Installments, tags, _form.Notes, responsible), CancellationToken.None);
+            result = created;
+            savedId = created.IsSuccess && _form.Installments <= 1 ? created.Value : null;
+        }
+
         _busy = false;
         if (result.IsFailure)
         {
@@ -1054,10 +1249,13 @@ else
         }
 
         _formOpen = false;
+        var shareNote = savedId is { } saved ? await ApplyFormSharesAsync(saved, amount) : null;
         var card = _cards.FirstOrDefault(c => c.Id == cardId)?.Name;
-        _message = StatusMessageContent.Success(_form.EditingId is not null
-            ? "Compra atualizada."
-            : _form.Installments > 1 ? $"Compra parcelada em {_form.Installments}x no {card}. Cada parcela aparece no mês da sua fatura." : $"Compra registrada no {card}.");
+        _message = shareNote is not null
+            ? StatusMessageContent.Error(shareNote)
+            : StatusMessageContent.Success(_form.EditingId is not null
+                ? FormSavedText("Compra atualizada")
+                : _form.Installments > 1 ? $"Compra parcelada em {_form.Installments}x no {card}. Cada parcela aparece no mês da sua fatura." : FormSavedText($"Compra registrada no {card}"));
         await LoadAsync();
     }
 
@@ -1238,6 +1436,16 @@ else
         public bool ApplyToFollowing { get; set; }
 
         public bool IsInstallment { get; set; }
+
+        public string ResponsibleId { get; set; } = string.Empty;
+
+        public bool ShareEnabled { get; set; }
+
+        public bool ShareEqual { get; set; } = true;
+
+        public bool HadShares { get; set; }
+
+        public List<ShareRow> ShareRows { get; set; } = [];
 
         public Guid? CardId => AccountId.StartsWith("card:", StringComparison.Ordinal) && Guid.TryParse(AccountId[5..], out var id) ? id : null;
 

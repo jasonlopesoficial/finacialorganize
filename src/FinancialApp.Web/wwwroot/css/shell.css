@@ -496,3 +496,18 @@
     padding: var(--space-8) var(--space-8) var(--space-12);
   }
 }
+
+/* Convite pendente: ponto no seletor de espaços */
+.ws-switcher__dot {
+  width: 0.55rem;
+  height: 0.55rem;
+  flex: none;
+  border-radius: var(--radius-pill);
+  background: var(--color-accent);
+  box-shadow: 0 0 0 3px var(--color-primary-soft);
+}
+
+.ws-menu__item--invite {
+  text-decoration: none;
+  color: inherit;
+}

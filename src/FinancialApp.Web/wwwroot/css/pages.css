@@ -3351,3 +3351,94 @@
   gap: var(--space-2);
   cursor: pointer;
 }
+
+.share-box {
+  display: grid;
+  gap: var(--space-3);
+  padding: var(--space-3) var(--space-4);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-input);
+  background: var(--color-surface-muted);
+}
+
+span.tag--button {
+  cursor: default;
+}
+
+/* Convites pendentes: boas-vindas, Início e seletor de espaços */
+.invitations {
+  display: grid;
+  gap: var(--space-3);
+  margin-bottom: var(--space-6);
+  padding: var(--space-5);
+  border: 2px solid var(--color-primary);
+  border-radius: var(--radius-card);
+  background: var(--color-primary-soft);
+}
+
+.invitations h2 {
+  margin: 0;
+  font-size: var(--font-size-lg);
+}
+
+.invitations .field-hint {
+  margin: 0;
+}
+
+.invitation-item {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-3) var(--space-4);
+  border-radius: var(--radius-input);
+  background: var(--color-surface);
+}
+
+.invitation-item__icon {
+  display: inline-flex;
+  color: var(--color-primary);
+}
+
+.invitation-item__name {
+  flex: 1;
+  min-width: 8rem;
+}
+
+.invitations__or {
+  margin: 0 0 var(--space-3);
+  color: var(--color-text-muted);
+}
+
+.invitation-banner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-4);
+  margin-bottom: var(--space-5);
+  border: 2px solid var(--color-primary);
+}
+
+.invitation-banner__icon {
+  display: inline-flex;
+  padding: var(--space-3);
+  border-radius: var(--radius-pill);
+  background: var(--color-primary-soft);
+  color: var(--color-primary);
+}
+
+.invitation-banner__text {
+  display: grid;
+  flex: 1;
+  gap: var(--space-1);
+  min-width: 14rem;
+}
+
+.invitation-banner__text span {
+  color: var(--color-text-muted);
+  font-size: var(--font-size-sm);
+}
+
+.invitation-banner__actions {
+  flex-wrap: wrap;
+}

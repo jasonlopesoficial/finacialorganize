@@ -139,6 +139,29 @@ public sealed class FamilySharingTests(PostgresFixture db) : IAsyncLifetime
         (await QueryAsync(scope, new GetFamilyOverviewQuery())).Error.ShouldBe(FamilyErrors.Disabled);
     }
 
+    [Fact]
+    public async Task Card_purchase_records_who_paid_and_can_be_split()
+    {
+        await EnableFlagAsync(_family.Id);
+        await using var owner = As(_owner);
+        var card = (await owner.HandleAsync<FinancialApp.Application.CreditCards.CreateCreditCardCommand, Result<Guid>>(
+            new FinancialApp.Application.CreditCards.CreateCreditCardCommand("Nubank", FinancialApp.Domain.CreditCards.CardBrand.Mastercard, 5000m, 5, 15))).Value;
+        var purchase = (await owner.HandleAsync<FinancialApp.Application.CreditCards.CreateCardPurchaseCommand, Result<Guid>>(
+            new FinancialApp.Application.CreditCards.CreateCardPurchaseCommand(card, "Farmácia", 90m, new DateOnly(2026, 1, 8), _rentCategory, ResponsibleMemberId: Me(_ana)))).Value;
+        (await owner.HandleAsync<SetTransactionSharesCommand, Result>(new SetTransactionSharesCommand(purchase, [new(Me(_owner), 45m), new(Me(_ana), 45m)]))).IsSuccess.ShouldBeTrue();
+
+        var overview = (await QueryAsync(owner, new GetFamilyOverviewQuery())).Value;
+        var transfer = overview.Transfers.ShouldHaveSingleItem("Ana pagou a farmácia: o dono deve a parte dele");
+        transfer.FromMemberId.ShouldBe(Me(_owner));
+        transfer.ToMemberId.ShouldBe(Me(_ana));
+        transfer.Amount.ShouldBe(45m);
+
+        // Editar trocando quem pagou mantém a divisão e inverte o saldo.
+        (await owner.HandleAsync<FinancialApp.Application.CreditCards.UpdateCardPurchaseCommand, Result>(
+            new FinancialApp.Application.CreditCards.UpdateCardPurchaseCommand(purchase, "Farmácia", 90m, new DateOnly(2026, 1, 8), _rentCategory, ResponsibleMemberId: Me(_owner)))).IsSuccess.ShouldBeTrue();
+        (await QueryAsync(owner, new GetFamilyOverviewQuery())).Value.Transfers.ShouldHaveSingleItem().FromMemberId.ShouldBe(Me(_ana));
+    }
+
     private Guid Me(ApplicationUser user) => _memberOf[user.Id];
 
     private async Task<Guid> RentAsync(AsyncServiceScope scope) =>

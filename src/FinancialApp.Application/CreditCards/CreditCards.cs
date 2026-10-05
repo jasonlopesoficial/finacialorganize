@@ -298,7 +298,8 @@ public sealed record CreateCardPurchaseCommand(
     Guid CategoryId,
     int Installments = 1,
     IReadOnlyList<string>? Tags = null,
-    string? Notes = null) : ICommand<Result<Guid>>;
+    string? Notes = null,
+    Guid? ResponsibleMemberId = null) : ICommand<Result<Guid>>;
 
 /// <summary>Edição de compra no cartão (parcela: só descrição, categoria, etiquetas e observações).</summary>
 [RequiresPermission(Permission.TransactionsWrite)]
@@ -309,7 +310,8 @@ public sealed record UpdateCardPurchaseCommand(
     DateOnly Date,
     Guid CategoryId,
     IReadOnlyList<string>? Tags = null,
-    string? Notes = null) : ICommand<Result>;
+    string? Notes = null,
+    Guid? ResponsibleMemberId = null) : ICommand<Result>;
 
 /// <summary>FIN-041: pagamento total ou parcial da fatura do mês de referência, a partir de uma conta.</summary>
 [RequiresPermission(Permission.TransactionsWrite)]
@@ -374,7 +376,12 @@ public sealed class CardPurchaseHandlers(
             return Error.Validation("CreditCard.PurchaseInFuture", "A data da compra não pode estar no futuro.");
         }
 
-        var responsible = await support.ResolveResponsibleAsync(null, cancellationToken);
+        var responsible = await support.ResolveResponsibleAsync(command.ResponsibleMemberId, cancellationToken);
+        if (responsible.IsFailure)
+        {
+            return responsible.Error;
+        }
+
         var tags = await support.ResolveTagsAsync(command.Tags, cancellationToken);
         if (tags.IsFailure)
         {
@@ -459,6 +466,17 @@ public sealed class CardPurchaseHandlers(
         if (updated.IsFailure)
         {
             return updated.Error;
+        }
+
+        if (command.ResponsibleMemberId is not null)
+        {
+            var responsible = await support.ResolveResponsibleAsync(command.ResponsibleMemberId, cancellationToken);
+            if (responsible.IsFailure)
+            {
+                return responsible.Error;
+            }
+
+            transaction.ChangeResponsible(responsible.Value!.Value);
         }
 
         transaction.MarkRecurrenceException();

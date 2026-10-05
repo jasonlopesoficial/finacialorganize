@@ -19,17 +19,19 @@
 @if (_invitations.Count > 0)
 {
     <section class="invitations" aria-labelledby="invitations-title">
-        <h2 id="invitations-title">Você tem convites</h2>
+        <h2 id="invitations-title">Alguém já convidou você</h2>
+        <p class="field-hint">Aceite para entrar no espaço de quem convidou e organizar as finanças juntos. Não é preciso criar um espaço próprio.</p>
         @foreach (var invitation in _invitations)
         {
             <form method="post" @formname="@($"accept-{invitation.InvitationId:N}")" @onsubmit="() => AcceptAsync(invitation.InvitationId)" class="invitation-item">
                 <AntiforgeryToken />
-                <span><strong>@invitation.WorkspaceName</strong></span>
-                <button type="submit" class="btn btn--primary">Aceitar</button>
+                <span class="invitation-item__icon" aria-hidden="true"><Icon Name="family" Size="22" /></span>
+                <span class="invitation-item__name"><strong>@invitation.WorkspaceName</strong></span>
+                <button type="submit" class="btn btn--primary">Aceitar convite</button>
             </form>
         }
-        <p class="field-hint">Ou crie seu próprio espaço abaixo.</p>
     </section>
+    <p class="invitations__or">Ou, se preferir, crie também o seu próprio espaço:</p>
 }
 
 <h1>Como você quer organizar suas finanças?</h1>

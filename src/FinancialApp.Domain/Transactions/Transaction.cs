@@ -697,6 +697,9 @@ public sealed class Transaction : AggregateRoot, IWorkspaceOwned, IAuditable, IS
         return Result.Success();
     }
 
+    /// <summary>Quem pagou uma compra no cartão (a edição de compra não muda o responsável por si só).</summary>
+    public void ChangeResponsible(Guid memberId) => ResponsibleMemberId = Guard.NotEmpty(memberId);
+
     /// <summary>
     /// T-303: rateia a despesa entre membros (2 a 6, distintos, valores positivos com até 2 casas) somando exatamente o
     /// total. Quem pagou é o responsável e precisa estar definido; ele pode ou não ter parte. Lista vazia desfaz o
