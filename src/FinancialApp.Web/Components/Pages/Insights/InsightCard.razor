@@ -1,0 +1,57 @@
+@using FinancialApp.Application.Insights
+@using FinancialApp.Domain.Engines.Insights
+
+@* Um insight: título, texto com os números, detalhes (ex.: lista de assinaturas) e as ações de dispensar. *@
+<article class="card insight insight--@Item.Severity.ToString().ToLowerInvariant()">
+    <div class="insight__head">
+        <span class="insight__icon" aria-hidden="true"><Icon Name="@Icon" Size="20" /></span>
+        <h3 class="insight__title">@Item.Title</h3>
+        @if (Item.IsNew)
+        {
+            <span class="status-badge status-badge--pending">Novo</span>
+        }
+    </div>
+    <p class="insight__message">@Item.Message</p>
+    @if (Item.Details.Count > 0)
+    {
+        <details class="insight__details">
+            <summary>Ver a lista</summary>
+            <ul>
+                @foreach (var detail in Item.Details)
+                {
+                    <li>@detail</li>
+                }
+            </ul>
+        </details>
+    }
+    <div class="row-actions">
+        @if (Item.Link is { } link)
+        {
+            <a class="btn btn--small" href="@link">Ver detalhes</a>
+        }
+        @if (CanAct && OnDismiss.HasDelegate)
+        {
+            <button type="button" class="btn-link" @onclick="() => OnDismiss.InvokeAsync((Item.Id, false))">Dispensar</button>
+            @if (Item.Code is "CATEGORY_SPEND_UP" or "BUDGET_REPEATEDLY_EXCEEDED" or "SUBSCRIPTIONS_COUNT")
+            {
+                <button type="button" class="btn-link" @onclick="() => OnDismiss.InvokeAsync((Item.Id, true))">Não mostrar de novo</button>
+            }
+        }
+    </div>
+</article>
+
+@code {
+    [Parameter, EditorRequired] public InsightView Item { get; set; } = null!;
+
+    [Parameter] public bool CanAct { get; set; }
+
+    [Parameter] public EventCallback<(Guid Id, bool ForSubject)> OnDismiss { get; set; }
+
+    private string Icon => Item.Severity switch
+    {
+        InsightSeverity.Critical => "shield",
+        InsightSeverity.Attention => "trend",
+        InsightSeverity.Positive => "star",
+        _ => "bulb",
+    };
+}

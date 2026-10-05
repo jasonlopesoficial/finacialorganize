@@ -2078,6 +2078,124 @@ namespace FinancialApp.Infrastructure.Persistence.Migrations
                     b.ToTable("import_rows", "integrations");
                 });
 
+            modelBuilder.Entity("FinancialApp.Domain.Insights.FinancialInsight", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<string>("Code")
+                        .IsRequired()
+                        .HasMaxLength(60)
+                        .HasColumnType("character varying(60)")
+                        .HasColumnName("code");
+
+                    b.Property<string>("DedupKey")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("dedup_key");
+
+                    b.PrimitiveCollection<List<string>>("Details")
+                        .IsRequired()
+                        .HasColumnType("text[]")
+                        .HasColumnName("details");
+
+                    b.Property<string>("EngineVersion")
+                        .IsRequired()
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)")
+                        .HasColumnName("engine_version");
+
+                    b.Property<DateTimeOffset>("GeneratedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("generated_at");
+
+                    b.Property<string>("Link")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("link");
+
+                    b.Property<string>("Message")
+                        .IsRequired()
+                        .HasMaxLength(1000)
+                        .HasColumnType("character varying(1000)")
+                        .HasColumnName("message");
+
+                    b.Property<string>("Parameters")
+                        .IsRequired()
+                        .HasColumnType("jsonb")
+                        .HasColumnName("parameters");
+
+                    b.Property<string>("Period")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("period");
+
+                    b.Property<uint>("RowVersion")
+                        .IsConcurrencyToken()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("xid")
+                        .HasColumnName("xmin");
+
+                    b.Property<string>("Severity")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("severity");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("status");
+
+                    b.Property<string>("Subject")
+                        .IsRequired()
+                        .HasMaxLength(120)
+                        .HasColumnType("character varying(120)")
+                        .HasColumnName("subject");
+
+                    b.Property<bool>("SuppressSubject")
+                        .HasColumnType("boolean")
+                        .HasColumnName("suppress_subject");
+
+                    b.Property<string>("Title")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("title");
+
+                    b.Property<DateOnly>("ValidUntil")
+                        .HasColumnType("date")
+                        .HasColumnName("valid_until");
+
+                    b.Property<Guid>("WorkspaceId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("workspace_id");
+
+                    b.HasKey("Id")
+                        .HasName("pk_financial_insights");
+
+                    b.HasIndex("WorkspaceId")
+                        .HasDatabaseName("ix_financial_insights_workspace_id");
+
+                    b.HasIndex("WorkspaceId", "DedupKey")
+                        .IsUnique()
+                        .HasDatabaseName("ix_financial_insights_workspace_id_dedup_key");
+
+                    b.HasIndex("WorkspaceId", "Status", "GeneratedAt")
+                        .HasDatabaseName("ix_financial_insights_workspace_id_status_generated_at");
+
+                    b.ToTable("financial_insights", "intelligence", t =>
+                        {
+                            t.HasCheckConstraint("ck_financial_insights_severity", "severity IN ('Critical','Attention','Info','Positive')");
+
+                            t.HasCheckConstraint("ck_financial_insights_status", "status IN ('New','Seen','Dismissed','Expired')");
+                        });
+                });
+
             modelBuilder.Entity("FinancialApp.Domain.Notifications.Notification", b =>
                 {
                     b.Property<Guid>("Id")
@@ -4415,6 +4533,16 @@ namespace FinancialApp.Infrastructure.Persistence.Migrations
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired()
                         .HasConstraintName("fk_import_rows_import_batches_workspace_id_batch_id");
+                });
+
+            modelBuilder.Entity("FinancialApp.Domain.Insights.FinancialInsight", b =>
+                {
+                    b.HasOne("FinancialApp.Domain.Workspaces.Workspace", null)
+                        .WithMany()
+                        .HasForeignKey("WorkspaceId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_financial_insights_workspace_workspace_id");
                 });
 
             modelBuilder.Entity("FinancialApp.Domain.Notifications.Notification", b =>

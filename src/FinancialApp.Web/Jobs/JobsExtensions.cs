@@ -61,6 +61,11 @@ public static class JobsExtensions
             job => job.RunAsync(CancellationToken.None),
             FinancialApp.Infrastructure.Jobs.CashFlow.CashFlowAlertJob.Cron,
             schedule);
+        recurringJobs.AddOrUpdate<FinancialApp.Infrastructure.Jobs.Insights.InsightJob>(
+            FinancialApp.Infrastructure.Jobs.Insights.InsightJob.RecurringJobId,
+            job => job.RunAsync(CancellationToken.None),
+            FinancialApp.Infrastructure.Jobs.Insights.InsightJob.Cron,
+            schedule);
         recurringJobs.AddOrUpdate<FinancialApp.Infrastructure.Jobs.Health.FinancialHealthSnapshotJob>(
             FinancialApp.Infrastructure.Jobs.Health.FinancialHealthSnapshotJob.RecurringJobId,
             job => job.RunAsync(CancellationToken.None),

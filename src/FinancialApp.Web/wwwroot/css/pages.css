@@ -2774,3 +2774,69 @@
 .purchase-table__alert {
   box-shadow: inset 3px 0 0 var(--color-negative);
 }
+
+/* ---------- Descobertas / insights (T-207) ---------- */
+.insight-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 22rem), 1fr));
+  gap: var(--space-4);
+  margin-bottom: var(--space-4);
+}
+
+.insight {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  border-left: 4px solid var(--color-info);
+}
+
+.insight--critical { border-left-color: var(--color-negative); }
+.insight--attention { border-left-color: var(--color-warning); }
+.insight--positive { border-left-color: var(--color-positive); }
+
+.insight__head {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.insight__icon {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 2.25rem;
+  height: 2.25rem;
+  border-radius: 10px;
+  background: var(--color-surface-muted);
+  color: var(--color-text-muted);
+}
+
+.insight--critical .insight__icon { background: var(--color-negative-soft); color: var(--color-negative); }
+.insight--attention .insight__icon { background: var(--color-warning-soft); color: var(--color-warning); }
+.insight--positive .insight__icon { background: var(--color-positive-soft); color: var(--color-positive); }
+
+.insight__title {
+  flex: 1;
+  margin: 0;
+  font-size: var(--font-size-md);
+}
+
+.insight__message {
+  margin: 0;
+}
+
+.insight__details summary {
+  cursor: pointer;
+  color: var(--color-primary);
+  font-size: var(--font-size-sm);
+}
+
+.insight__details ul {
+  margin: var(--space-2) 0 0;
+  padding-left: var(--space-5);
+  font-size: var(--font-size-sm);
+}
+
+.insight .row-actions {
+  margin-top: auto;
+}

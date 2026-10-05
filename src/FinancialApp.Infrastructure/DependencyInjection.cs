@@ -55,6 +55,7 @@ public static class DependencyInjection
         services.AddScoped<FinancialApp.Infrastructure.Jobs.Recurring.RecurringMaterializationJob>();
         services.AddScoped<FinancialApp.Infrastructure.Jobs.CashFlow.CashFlowAlertJob>();
         services.AddScoped<FinancialApp.Infrastructure.Jobs.Health.FinancialHealthSnapshotJob>();
+        services.AddScoped<FinancialApp.Infrastructure.Jobs.Insights.InsightJob>();
         services.AddScoped<FinancialApp.Infrastructure.Privacy.PersonalDataExporter>();
         services.AddScoped<FinancialApp.Infrastructure.Privacy.PrivacyService>();
         services.AddScoped<FinancialApp.Infrastructure.Privacy.WorkspaceDataPurger>();

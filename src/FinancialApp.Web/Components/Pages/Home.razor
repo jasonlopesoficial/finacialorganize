@@ -12,6 +12,8 @@
 @inject ICommandHandler<SkipChecklistItemCommand, Result> SkipItem
 @inject ICommandHandler<DismissChecklistCommand, Result> DismissChecklist
 @inject ICommandHandler<FinancialApp.Application.Recovery.SetRecoveryModeHiddenCommand, Result> SetRecoveryHidden
+@inject IQueryHandler<FinancialApp.Application.Insights.GetInsightsQuery, Result<FinancialApp.Application.Insights.InsightsOverview>> GetInsights
+@inject ICommandHandler<FinancialApp.Application.Insights.DismissInsightCommand, Result> DismissInsight
 @inject TimeProvider Clock
 @inject IQueryHandler<FinancialApp.Application.Debts.GetDebtsQuery, Result<FinancialApp.Application.Debts.DebtsOverview>> GetDebts
 
@@ -89,21 +91,25 @@ else
                             {
                                 <span class="tag">em breve</span>
                             }
-                            @if (item.State == ChecklistItemState.Skipped)
-                            {
-                                <span class="tag">não se aplica</span>
-                            }
                         </span>
+                        @if (item.State == ChecklistItemState.Done)
+                        {
+                            <span class="checklist__actions checklist__actions--status">Concluído</span>
+                        }
+                        else if (item.State == ChecklistItemState.Skipped)
+                        {
+                            <span class="checklist__actions checklist__actions--status">Não se aplica</span>
+                        }
                         @if (item.State == ChecklistItemState.Pending)
                         {
-                            <span class="row-actions">
+                            <span class="checklist__actions">
                                 @if (ActionFor(item.Item) is { } action)
                                 {
                                     <a class="btn btn--small @(item.Item == _view.Checklist.Next ? "btn--primary" : null)" href="@action.Href">@action.Label</a>
                                 }
                                 @if (item.CanSkip)
                                 {
-                                    <button class="btn-link" @onclick="() => SkipAsync(item.Item)">Não uso cartão</button>
+                                    <button class="btn-link" @onclick="() => SkipAsync(item.Item)">@(item.Item == ChecklistItem.AddCreditCard ? "Não uso cartão" : "Não tenho dívidas")</button>
                                 }
                             </span>
                         }
@@ -111,6 +117,22 @@ else
                 }
             </ul>
             <button class="btn-link" @onclick="DismissAsync">Ocultar checklist</button>
+        </section>
+    }
+
+    @if (_insights is { Items.Count: > 0 } insights)
+    {
+        <section class="home-insights" aria-labelledby="insights-title">
+            <div class="panel-head row-between">
+                <h2 id="insights-title" class="dashboard-panel__title">Descobertas</h2>
+                <a class="btn-link" href="descobertas">Ver todas</a>
+            </div>
+            <div class="insight-grid">
+                @foreach (var item in insights.Items.Take(3))
+                {
+                    <FinancialApp.Web.Components.Pages.Insights.InsightCard Item="item" CanAct="insights.CanAct" OnDismiss="DismissInsightAsync" />
+                }
+            </div>
         </section>
     }
 
@@ -443,6 +465,20 @@ else
 
     protected override Task OnInitializedAsync() => LoadAsync();
 
+    private FinancialApp.Application.Insights.InsightsOverview? _insights;
+
+    private async Task DismissInsightAsync((Guid Id, bool ForSubject) choice)
+    {
+        await DismissInsight.Handle(new FinancialApp.Application.Insights.DismissInsightCommand(choice.Id, choice.ForSubject), CancellationToken.None);
+        await LoadInsightsAsync();
+    }
+
+    private async Task LoadInsightsAsync()
+    {
+        var insights = await GetInsights.Handle(new FinancialApp.Application.Insights.GetInsightsQuery(3), CancellationToken.None);
+        _insights = insights.IsSuccess ? insights.Value : null;
+    }
+
     private async Task HideRecoveryAsync()
     {
         await SetRecoveryHidden.Handle(new FinancialApp.Application.Recovery.SetRecoveryModeHiddenCommand(true), CancellationToken.None);
@@ -455,6 +491,7 @@ else
         _view = result.IsSuccess ? result.Value : null;
         var debts = await GetDebts.Handle(new FinancialApp.Application.Debts.GetDebtsQuery(), CancellationToken.None);
         _debts = debts.IsSuccess ? debts.Value : null;
+        await LoadInsightsAsync();
     }
 
     private async Task SkipAsync(ChecklistItem item)

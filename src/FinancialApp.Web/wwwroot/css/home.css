@@ -1091,3 +1091,56 @@
   font-size: 0.6875rem;
   font-weight: var(--font-weight-bold);
 }
+
+/* Descobertas no Início (T-207): até 3, as mais importantes primeiro. */
+.home-insights {
+  margin-bottom: var(--space-6);
+}
+
+/*
+ * Cartões do checklist: ícone e título em cima, ações sempre na faixa de baixo, alinhadas à esquerda; todos os
+ * cartões da linha têm a mesma altura, então os botões ficam na mesma posição.
+ */
+.checklist .checklist__items {
+  grid-auto-rows: 1fr;
+  margin: var(--space-4) 0 var(--space-3);
+}
+
+.checklist .checklist__item {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  grid-template-rows: auto 1fr;
+  align-items: start;
+  gap: var(--space-3);
+  min-height: 6.25rem;
+  padding: var(--space-3) var(--space-4);
+}
+
+.checklist .checklist__label {
+  align-self: center;
+  font-weight: var(--font-weight-medium);
+  line-height: 1.3;
+}
+
+.checklist .checklist__actions {
+  display: flex;
+  grid-column: 1 / -1;
+  align-self: end;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-3);
+}
+
+.checklist .checklist__actions .btn {
+  min-width: 6.5rem;
+  justify-content: center;
+}
+
+.checklist .checklist__actions--status {
+  color: var(--color-text-muted);
+  font-size: var(--font-size-sm);
+}
+
+.checklist__item--done .checklist__actions--status {
+  color: var(--color-positive);
+}

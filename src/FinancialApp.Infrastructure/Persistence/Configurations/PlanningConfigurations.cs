@@ -369,6 +369,34 @@ internal sealed class LiabilityConfiguration : IEntityTypeConfiguration<Financia
     }
 }
 
+/// <summary><c>intelligence.financial_insights</c> (docs/09): um por chave de deduplicação.</summary>
+internal sealed class FinancialInsightConfiguration : IEntityTypeConfiguration<FinancialApp.Domain.Insights.FinancialInsight>
+{
+    public void Configure(EntityTypeBuilder<FinancialApp.Domain.Insights.FinancialInsight> builder)
+    {
+        builder.ToTable("financial_insights", Schemas.Intelligence, t =>
+        {
+            t.HasCheckConstraint("ck_financial_insights_severity", "severity IN ('Critical','Attention','Info','Positive')");
+            t.HasCheckConstraint("ck_financial_insights_status", "status IN ('New','Seen','Dismissed','Expired')");
+        });
+        builder.HasKey(x => x.Id);
+        builder.Property(x => x.Code).HasMaxLength(FinancialApp.Domain.Insights.FinancialInsight.CodeMaxLength);
+        builder.Property(x => x.Subject).HasMaxLength(FinancialApp.Domain.Insights.FinancialInsight.SubjectMaxLength);
+        builder.Property(x => x.Period).HasMaxLength(20);
+        builder.Property(x => x.DedupKey).HasMaxLength(FinancialApp.Domain.Insights.FinancialInsight.DedupMaxLength);
+        builder.Property(x => x.Severity).HasMaxLength(20);
+        builder.Property(x => x.Status).HasMaxLength(20);
+        builder.Property(x => x.Title).HasMaxLength(200);
+        builder.Property(x => x.Message).HasMaxLength(1000);
+        builder.Property(x => x.Link).HasMaxLength(100);
+        builder.Property(x => x.Parameters).HasColumnType("jsonb");
+        builder.Property(x => x.EngineVersion).HasMaxLength(40);
+        builder.HasOne<Workspace>().WithMany().HasForeignKey(x => x.WorkspaceId).OnDelete(DeleteBehavior.Cascade);
+        builder.HasIndex(x => new { x.WorkspaceId, x.DedupKey }).IsUnique();
+        builder.HasIndex(x => new { x.WorkspaceId, x.Status, x.GeneratedAt });
+    }
+}
+
 /// <summary><c>tenancy.onboarding_profiles</c> (docs/09): um perfil por workspace; listas em <c>text[]</c>.</summary>
 internal sealed class OnboardingProfileConfiguration : IEntityTypeConfiguration<FinancialApp.Domain.Onboarding.OnboardingProfile>
 {

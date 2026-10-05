@@ -1,0 +1,83 @@
+@page "/descobertas"
+@using FinancialApp.Application.Common.Messaging
+@using FinancialApp.Application.Insights
+@using FinancialApp.Domain.Common
+@inject IQueryHandler<GetInsightsQuery, Result<InsightsOverview>> GetInsights
+@inject ICommandHandler<RefreshInsightsCommand, Result<int>> Refresh
+@inject ICommandHandler<DismissInsightCommand, Result> Dismiss
+
+<PageTitle>Descobertas · FinancialApp</PageTitle>
+
+<div class="row-between page-heading">
+    <PageHeader Title="Descobertas" Subtitle="O que mudou no seu dinheiro, com os números que mostram isso" />
+    @if (_view is { CanAct: true })
+    {
+        <button class="btn" disabled="@_busy" @onclick="RefreshAsync">Atualizar agora</button>
+    }
+</div>
+
+<PageMessage Content="_message" />
+
+@if (_view is null)
+{
+    <LoadingSkeleton Label="Carregando descobertas…" />
+}
+else if (_view.Items.Count == 0)
+{
+    <EmptyState Title="Nada a destacar agora" Description="As descobertas aparecem quando um gasto foge do seu padrão, um orçamento estoura de novo, uma meta sai do prazo ou o saldo pode ficar negativo. Elas são atualizadas todos os dias." />
+}
+else
+{
+    <div class="insight-grid">
+        @foreach (var item in _view.Items)
+        {
+            <InsightCard Item="item" CanAct="_view.CanAct" OnDismiss="DismissAsync" />
+        }
+    </div>
+}
+
+@if (_view is not null)
+{
+    <p class="field-hint">
+        Regras fixas sobre os seus lançamentos; nenhum número vem de IA. @(_view.LastGeneratedAt is { } last ? $"Última atualização: {last.ToLocalTime():dd/MM/yyyy HH:mm}." : null) Motor @_view.EngineVersion.
+    </p>
+}
+
+@code {
+    private InsightsOverview? _view;
+    private StatusMessageContent? _message;
+    private bool _busy;
+
+    protected override Task OnInitializedAsync() => LoadAsync();
+
+    private async Task LoadAsync()
+    {
+        var result = await GetInsights.Handle(new GetInsightsQuery(), CancellationToken.None);
+        if (result.IsSuccess)
+        {
+            _view = result.Value;
+        }
+        else
+        {
+            _message = StatusMessageContent.Error(result.Error.Message);
+        }
+    }
+
+    private async Task RefreshAsync()
+    {
+        _busy = true;
+        var result = await Refresh.Handle(new RefreshInsightsCommand(), CancellationToken.None);
+        _busy = false;
+        _message = result.IsFailure
+            ? StatusMessageContent.Error(result.Error.Message)
+            : StatusMessageContent.Success(result.Value switch { 0 => "Nada novo desde a última atualização.", 1 => "1 descoberta nova.", var n => $"{n} descobertas novas." });
+        await LoadAsync();
+    }
+
+    private async Task DismissAsync((Guid Id, bool ForSubject) choice)
+    {
+        var result = await Dismiss.Handle(new DismissInsightCommand(choice.Id, choice.ForSubject), CancellationToken.None);
+        _message = result.IsFailure ? StatusMessageContent.Error(result.Error.Message) : StatusMessageContent.Success(choice.ForSubject ? "Não vamos mostrar de novo para este assunto." : "Descoberta dispensada.");
+        await LoadAsync();
+    }
+}
