@@ -47,6 +47,7 @@ public sealed class InsightService(
     ExpenseHistory history,
     BudgetCalculator budgets,
     GoalAmounts goalAmounts,
+    FinancialApp.Application.CreditCards.InvoiceLedger invoices,
     TimeProvider clock)
 {
     public const int ValidDays = 30;
@@ -114,6 +115,15 @@ public sealed class InsightService(
 
         var charges = chargeRows.Select(r => new ExpenseCharge(r.DescriptionNormalized, r.Description, r.Date, r.Amount)).ToList();
 
+        // FIN-075: padrões de comportamento pela data do gasto (compras parceladas ficam de fora: a parcela não é o gasto do dia).
+        var behavior = db.Set<Transaction>().AsNoTracking()
+            .Where(t => t.Type == TransactionType.Expense && t.Status != TransactionStatus.Canceled && t.Source != TransactionSource.System && t.InstallmentPlanId == null);
+        var daily = await behavior.Where(t => t.Date >= from && t.Date <= today)
+            .GroupBy(t => t.Date)
+            .Select(g => new DailySpend(g.Key, g.Sum(t => t.Amount.Amount)))
+            .ToListAsync(cancellationToken);
+        var historyStart = await behavior.Where(t => t.Date <= today).Select(t => (DateOnly?)t.Date).MinAsync(cancellationToken);
+
         var (cashInput, _) = await cashFlow.BuildAsync(tenant.WorkspaceId, today, today.AddDays(DeficitHorizonDays), cancellationToken);
         var deficit = new CashFlowEngine().Calculate(cashInput).Value.Deficits.FirstOrDefault();
 
@@ -126,7 +136,31 @@ public sealed class InsightService(
             deficit is null ? null : new FutureDeficitFact(deficit.StartDate, deficit.BalanceAtStart, deficit.TriggerEvent.Description),
             await BudgetOverrunsAsync(monthStart, today, cancellationToken),
             await GoalForecastsAsync(today, cancellationToken),
-            [.. closed.Select(m => new MonthResult(m.Month, m.Income, m.Expenses))]);
+            [.. closed.Select(m => new MonthResult(m.Month, m.Income, m.Expenses))],
+            daily,
+            historyStart,
+            await ClosedInvoicesAsync(today, cancellationToken));
+    }
+
+    /// <summary>Última fatura fechada de cada cartão ativo, se fechou nos últimos 31 dias.</summary>
+    private async Task<IReadOnlyList<ClosedInvoiceFact>> ClosedInvoicesAsync(DateOnly today, CancellationToken cancellationToken)
+    {
+        var cards = await db.Set<FinancialApp.Domain.CreditCards.CreditCard>().AsNoTracking()
+            .Where(c => c.Status == FinancialApp.Domain.CreditCards.CreditCardStatus.Active)
+            .ToListAsync(cancellationToken);
+        var facts = new List<ClosedInvoiceFact>();
+        var from = new DateOnly(today.Year, today.Month, 1).AddMonths(-2);
+        foreach (var card in cards)
+        {
+            var list = await invoices.InvoicesAsync(card, today, from, 3, cancellationToken);
+            var last = list.Where(i => i.ClosingDate < today && i.ClosingDate >= today.AddDays(-31)).MaxBy(i => i.ClosingDate);
+            if (last is not null && last.Total > 0m)
+            {
+                facts.Add(new ClosedInvoiceFact(card.Id, card.Name, last.ClosingDate, last.Total));
+            }
+        }
+
+        return facts;
     }
 
     /// <summary>Categorias-mãe acima do planejado em meses fechados seguidos, contando a partir do último.</summary>

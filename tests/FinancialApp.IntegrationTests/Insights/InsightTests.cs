@@ -19,7 +19,7 @@ using static FinancialApp.IntegrationTests.Infrastructure.TestAccounts;
 
 namespace FinancialApp.IntegrationTests.Insights;
 
-/// <summary>T-207 (FIN-073): gasto acima do padrão, deduplicação, "não mostrar de novo", papéis e isolamento.</summary>
+/// <summary>T-207 (FIN-073): gasto acima do padrão, deduplicação, "não mostrar de novo", papéis e isolamento. T-302 (FIN-075): fatura × renda.</summary>
 public sealed class InsightTests(PostgresFixture db) : IAsyncLifetime
 {
     private readonly FakeTimeProvider _clock = new(new DateTimeOffset(2026, 11, 1, 15, 0, 0, TimeSpan.Zero));
@@ -106,6 +106,45 @@ public sealed class InsightTests(PostgresFixture db) : IAsyncLifetime
         {
             (await scope.ServiceProvider.GetRequiredService<InsightJob>().RunAsync(TestContext.Current.CancellationToken)).ShouldBe(0);
         }
+    }
+
+    [Fact]
+    public async Task Fin075_closed_invoice_of_2100_against_income_of_5000_shows_42_percent()
+    {
+        Guid card;
+        Guid salary;
+        await using (var read = db.CreateContext(_family.Id))
+        {
+            salary = await read.Set<Category>().Where(c => c.SystemKey == "income.salario.salario").Select(c => c.Id).SingleAsync(TestContext.Current.CancellationToken);
+        }
+
+        await using (var owner = As(_owner))
+        {
+            card = (await owner.HandleAsync<FinancialApp.Application.CreditCards.CreateCreditCardCommand, Result<Guid>>(
+                new FinancialApp.Application.CreditCards.CreateCreditCardCommand("Nubank", FinancialApp.Domain.CreditCards.CardBrand.Mastercard, 8000m, 5, 15))).Value;
+        }
+
+        foreach (var month in new[] { new DateOnly(2026, 11, 2), new DateOnly(2026, 12, 2), new DateOnly(2027, 1, 2) })
+        {
+            _clock.SetUtcNow(new DateTimeOffset(month.ToDateTime(new TimeOnly(15, 0)), TimeSpan.Zero));
+            await using var owner = As(_owner);
+            (await owner.HandleAsync<CreateTransactionCommand, Result<Guid>>(new CreateTransactionCommand(TransactionType.Income, "Salário", 5000m, month, true, _account, salary))).IsSuccess.ShouldBeTrue();
+        }
+
+        // Compra em 20/01 entra na fatura que fecha em 05/02.
+        _clock.SetUtcNow(new DateTimeOffset(2027, 1, 20, 15, 0, 0, TimeSpan.Zero));
+        await using (var owner = As(_owner))
+        {
+            (await owner.HandleAsync<FinancialApp.Application.CreditCards.CreateCardPurchaseCommand, Result<Guid>>(
+                new FinancialApp.Application.CreditCards.CreateCardPurchaseCommand(card, "Viagem", 2100m, new DateOnly(2027, 1, 20), _delivery))).IsSuccess.ShouldBeTrue();
+        }
+
+        _clock.SetUtcNow(new DateTimeOffset(2027, 2, 8, 15, 0, 0, TimeSpan.Zero));
+        await using var scope = As(_owner);
+        (await scope.HandleAsync<RefreshInsightsCommand, Result<int>>(new RefreshInsightsCommand())).IsSuccess.ShouldBeTrue();
+        var insight = (await QueryAsync(scope, new GetInsightsQuery())).Value.Items.Single(i => i.Code == "CARD_INVOICE_INCOME_RATIO");
+        insight.Message.ShouldBe("Sua fatura do Nubank fechou em R$ 2.100,00 e representa 42% da renda média mensal (R$ 5.000,00).");
+        insight.Link.ShouldBe($"cartoes/{card}");
     }
 
     private async Task Paid(decimal amount, DateOnly date)

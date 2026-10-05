@@ -25,6 +25,12 @@ public sealed record MonthResult(DateOnly Month, decimal Income, decimal Expense
 
 public sealed record FutureDeficitFact(DateOnly Date, decimal Balance, string Trigger);
 
+/// <summary>Total das despesas de um dia (pela data do gasto, inclusive compras no cartão), para padrões de comportamento.</summary>
+public sealed record DailySpend(DateOnly Date, decimal Amount);
+
+/// <summary>Última fatura fechada de um cartão.</summary>
+public sealed record ClosedInvoiceFact(Guid CardId, string CardName, DateOnly ClosingDate, decimal Total);
+
 public sealed record InsightInput(
     Guid WorkspaceId,
     DateOnly AsOf,
@@ -34,7 +40,10 @@ public sealed record InsightInput(
     FutureDeficitFact? Deficit,
     IReadOnlyList<BudgetOverrun> Budgets,
     IReadOnlyList<GoalForecast> Goals,
-    IReadOnlyList<MonthResult> ClosedMonths) : EngineInput(WorkspaceId, AsOf, Currency);
+    IReadOnlyList<MonthResult> ClosedMonths,
+    IReadOnlyList<DailySpend>? DailyExpenses = null,
+    DateOnly? HistoryStart = null,
+    IReadOnlyList<ClosedInvoiceFact>? ClosedInvoices = null) : EngineInput(WorkspaceId, AsOf, Currency);
 
 /// <summary>
 /// Um insight: <c>Subject</c> identifica o assunto (categoria, meta) e <c>Period</c> o recorte (mês); juntos com o código
@@ -52,8 +61,8 @@ public sealed record InsightResult(
     IReadOnlyList<string> Details);
 
 /// <summary>
-/// Insights básicos da V1 (docs/18 §7, FIN-073/074): regras determinísticas sobre agregados reais. Sem dados mínimos a
-/// regra não dispara; os textos só usam números calculados aqui. Nada de IA. Puro.
+/// Insights da V1 (FIN-073/074) e avançados da V2 (FIN-075), docs/18 §7: regras determinísticas sobre agregados reais.
+/// Sem dados mínimos a regra não dispara; os textos só usam números calculados aqui. Nada de IA. Puro.
 /// </summary>
 public sealed class FinancialInsightEngine : IFinancialEngine<InsightInput, IReadOnlyList<InsightResult>>
 {
@@ -64,8 +73,16 @@ public sealed class FinancialInsightEngine : IFinancialEngine<InsightInput, IRea
     public const int SubscriptionMinimumCount = 5;
     public const int SubscriptionMinimumMonths = 3;
     public const decimal SubscriptionTolerance = 0.10m;
+    public const int StaleSubscriptionMonths = 6;
+    public const decimal WeekendRatio = 1.20m;
+    public const decimal WeekendMinimumDailyIncrease = 20m;
+    public const int WeekendMinimumPriorWeekends = 4;
+    public const int WeekendMinimumRecentDays = 2;
+    public const decimal InvoiceIncomeRatio = 0.30m;
+    public const decimal AboveAverageRatio = 1.15m;
+    public const decimal AboveAverageMinimum = 100m;
 
-    public static readonly EngineVersion CurrentVersion = new("FinancialInsightEngine", 1, 0);
+    public static readonly EngineVersion CurrentVersion = new("FinancialInsightEngine", 1, 1);
 
     private static readonly CultureInfo PtBr = CultureInfo.GetCultureInfo("pt-BR");
 
@@ -112,6 +129,22 @@ public sealed class FinancialInsightEngine : IFinancialEngine<InsightInput, IRea
             new Dictionary<string, string> { ["forecast"] = g.ForecastMonth.ToString("yyyy-MM", CultureInfo.InvariantCulture), ["target"] = g.TargetDate.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) },
             [])));
 
+        if (StaleSubscriptions(input) is { } stale)
+        {
+            insights.Add(stale);
+        }
+
+        if (WeekendSpendUp(input, period) is { } weekend)
+        {
+            insights.Add(weekend);
+        }
+
+        insights.AddRange(InvoiceIncome(input));
+        if (AboveAverage(input, period) is { } above)
+        {
+            insights.Add(above);
+        }
+
         var lastThree = input.ClosedMonths.OrderByDescending(m => m.Month).Take(3).ToList();
         if (lastThree.Count == 3 && lastThree.All(m => m.Income > m.Expenses))
         {
@@ -125,7 +158,7 @@ public sealed class FinancialInsightEngine : IFinancialEngine<InsightInput, IRea
         }
 
         IReadOnlyList<InsightResult> ordered = [.. insights.OrderBy(i => i.Severity).ThenBy(i => i.Code, StringComparer.Ordinal).ThenBy(i => i.Subject, StringComparer.Ordinal)];
-        var trace = new ExplanationTrace([new ExplanationStep(1, "RULES", "Regras avaliadas", ExplanationOperator.Note, 6m)]);
+        var trace = new ExplanationTrace([new ExplanationStep(1, "RULES", "Regras avaliadas", ExplanationOperator.Note, 10m)]);
         return new EngineResult<IReadOnlyList<InsightResult>>(ordered, Version, trace, [new Assumption("DETERMINISTIC", "Insights por regras fixas sobre os seus lançamentos; nenhum número é estimado por IA.")], []);
     }
 
@@ -203,6 +236,159 @@ public sealed class FinancialInsightEngine : IFinancialEngine<InsightInput, IRea
             "lancamentos",
             new Dictionary<string, string> { ["count"] = found.Count.ToString(CultureInfo.InvariantCulture), ["total"] = Invariant(total) },
             [.. found.Select(x => $"{x.Name}: {Brl(x.Median)}")]);
+    }
+
+    /// <summary>
+    /// SUBSCRIPTIONS_STALE (FIN-075): cobrança recorrente com o mesmo valor (diferença de até 1 centavo) em 6 meses
+    /// diferentes ou mais e ainda ativa (cobrada nos últimos 45 dias).
+    /// </summary>
+    private static InsightResult? StaleSubscriptions(InsightInput input)
+    {
+        var since = input.AsOf.AddMonths(-7);
+        var stale = input.Charges.Where(c => c.Date > since && c.Date <= input.AsOf && !string.IsNullOrWhiteSpace(c.NormalizedName))
+            .GroupBy(c => c.NormalizedName)
+            .Select(g => (
+                Name: g.OrderByDescending(c => c.Date).First().DisplayName,
+                Amount: g.OrderByDescending(c => c.Date).First().Amount,
+                Months: g.Select(c => (c.Date.Year, c.Date.Month)).Distinct().Count(),
+                Count: g.Count(),
+                Spread: g.Max(c => c.Amount) - g.Min(c => c.Amount),
+                Last: g.Max(c => c.Date)))
+            .Where(x => x.Months >= StaleSubscriptionMonths && x.Count <= x.Months + 1 && x.Spread <= 0.01m && x.Last > input.AsOf.AddDays(-45))
+            .OrderByDescending(x => x.Amount)
+            .ToList();
+        if (stale.Count == 0)
+        {
+            return null;
+        }
+
+        var one = stale.Count == 1;
+        return new InsightResult(
+            "SUBSCRIPTIONS_STALE", "subscriptions", input.AsOf.ToString("yyyy-MM", CultureInfo.InvariantCulture), InsightSeverity.Info,
+            "Assinaturas antigas",
+            one
+                ? "1 assinatura é cobrada há pelo menos 6 meses com o mesmo valor. Vale revisar se você ainda a utiliza."
+                : $"{stale.Count} assinaturas são cobradas há pelo menos 6 meses com o mesmo valor, somando {Brl(stale.Sum(x => x.Amount))} por mês. Vale revisar se você ainda as utiliza.",
+            "lancamentos",
+            new Dictionary<string, string> { ["count"] = stale.Count.ToString(CultureInfo.InvariantCulture), ["total"] = Invariant(stale.Sum(x => x.Amount)) },
+            [.. stale.Select(x => $"{x.Name}: {Brl(x.Amount)} há {x.Months} meses")]);
+    }
+
+    /// <summary>
+    /// WEEKEND_SPEND_UP (FIN-075): média diária de sábados e domingos das últimas 4 semanas ≥ 120% da média das 12
+    /// semanas anteriores, com pelo menos R$ 20 a mais por dia (evita alarde com valores pequenos) e 16 semanas de histórico.
+    /// Dados mínimos: gastos em 4 fins de semana diferentes do período anterior e em 2 dias de fim de semana recentes,
+    /// para que uma compra isolada não vire "padrão".
+    /// </summary>
+    private static InsightResult? WeekendSpendUp(InsightInput input, string period)
+    {
+        var start = input.AsOf.AddDays(-111);
+        if (input.HistoryStart is not { } first || first > start)
+        {
+            return null;
+        }
+
+        var byDay = (input.DailyExpenses ?? []).GroupBy(d => d.Date).ToDictionary(g => g.Key, g => g.Sum(d => d.Amount));
+        decimal Average(DateOnly from, DateOnly to)
+        {
+            var days = Enumerable.Range(0, to.DayNumber - from.DayNumber + 1).Select(from.AddDays)
+                .Where(d => d.DayOfWeek is DayOfWeek.Saturday or DayOfWeek.Sunday)
+                .ToList();
+            return days.Count == 0 ? 0m : days.Sum(d => byDay.GetValueOrDefault(d)) / days.Count;
+        }
+
+        bool IsWeekend(DateOnly d) => d.DayOfWeek is DayOfWeek.Saturday or DayOfWeek.Sunday;
+        var spentDays = byDay.Where(d => d.Value > 0m && IsWeekend(d.Key)).Select(d => d.Key).ToList();
+        var priorWeekends = spentDays.Where(d => d >= start && d < input.AsOf.AddDays(-27)).Select(d => d.AddDays(d.DayOfWeek == DayOfWeek.Sunday ? -1 : 0)).Distinct().Count();
+        var recentDays = spentDays.Count(d => d >= input.AsOf.AddDays(-27) && d <= input.AsOf);
+        if (priorWeekends < WeekendMinimumPriorWeekends || recentDays < WeekendMinimumRecentDays)
+        {
+            return null;
+        }
+
+        var recent = Math.Round(Average(input.AsOf.AddDays(-27), input.AsOf), 2, MidpointRounding.AwayFromZero);
+        var prior = Math.Round(Average(start, input.AsOf.AddDays(-28)), 2, MidpointRounding.AwayFromZero);
+        if (prior <= 0m || recent < prior * WeekendRatio || recent - prior < WeekendMinimumDailyIncrease)
+        {
+            return null;
+        }
+
+        var pct = Math.Round((recent / prior - 1m) * 100m, 0, MidpointRounding.AwayFromZero);
+        return new InsightResult(
+            "WEEKEND_SPEND_UP", "weekend", period, InsightSeverity.Info,
+            "Fins de semana mais caros",
+            $"Seu gasto médio nos fins de semana aumentou {pct.ToString("0", PtBr)}% nas últimas 4 semanas: {Brl(recent)} por dia, contra {Brl(prior)} nas 12 semanas anteriores.",
+            "lancamentos",
+            new Dictionary<string, string> { ["recent"] = Invariant(recent), ["prior"] = Invariant(prior), ["pct"] = Invariant(pct) },
+            []);
+    }
+
+    /// <summary>
+    /// CARD_INVOICE_INCOME_RATIO (FIN-075): fatura fechada ≥ 30% da renda média dos últimos meses fechados (até 3,
+    /// só os que tiveram receita). Um insight por cartão, com link para as faturas dele.
+    /// </summary>
+    private static IEnumerable<InsightResult> InvoiceIncome(InsightInput input)
+    {
+        var incomes = input.ClosedMonths.OrderByDescending(m => m.Month).Take(3).Where(m => m.Income > 0m).Select(m => m.Income).ToList();
+        if (incomes.Count == 0)
+        {
+            yield break;
+        }
+
+        var income = Math.Round(incomes.Average(), 2, MidpointRounding.AwayFromZero);
+        foreach (var invoice in input.ClosedInvoices ?? [])
+        {
+            if (invoice.Total <= 0m || invoice.Total < income * InvoiceIncomeRatio)
+            {
+                continue;
+            }
+
+            var pct = Math.Round(invoice.Total / income * 100m, 0, MidpointRounding.AwayFromZero);
+            yield return new InsightResult(
+                "CARD_INVOICE_INCOME_RATIO", invoice.CardId.ToString(), invoice.ClosingDate.ToString("yyyy-MM", CultureInfo.InvariantCulture), InsightSeverity.Attention,
+                $"Fatura do {invoice.CardName} pesa na renda",
+                $"Sua fatura do {invoice.CardName} fechou em {Brl(invoice.Total)} e representa {pct.ToString("0", PtBr)}% da renda média mensal ({Brl(income)}).",
+                $"cartoes/{invoice.CardId}",
+                new Dictionary<string, string> { ["total"] = Invariant(invoice.Total), ["income"] = Invariant(income), ["pct"] = Invariant(pct) },
+                []);
+        }
+    }
+
+    /// <summary>
+    /// ABOVE_6M_AVERAGE (FIN-075): despesas do mês até hoje ≥ 115% da média do mesmo trecho (dia 1 até o mesmo dia) nos
+    /// 6 meses anteriores, com pelo menos R$ 100 de diferença, a partir do 7º dia e com 6 meses de histórico.
+    /// </summary>
+    private static InsightResult? AboveAverage(InsightInput input, string period)
+    {
+        var monthStart = new DateOnly(input.AsOf.Year, input.AsOf.Month, 1);
+        if (input.AsOf.Day < SpendUpMinimumDay || input.HistoryStart is not { } first || first > monthStart.AddMonths(-6))
+        {
+            return null;
+        }
+
+        var daily = input.DailyExpenses ?? [];
+        decimal Sum(DateOnly from, DateOnly to) => daily.Where(d => d.Date >= from && d.Date <= to).Sum(d => d.Amount);
+        var current = Sum(monthStart, input.AsOf);
+        var previous = Enumerable.Range(1, 6).Select(i =>
+        {
+            var month = monthStart.AddMonths(-i);
+            var day = Math.Min(input.AsOf.Day, DateTime.DaysInMonth(month.Year, month.Month));
+            return Sum(month, month.AddDays(day - 1));
+        }).ToList();
+        var average = Math.Round(previous.Average(), 2, MidpointRounding.AwayFromZero);
+        if (average <= 0m || current < average * AboveAverageRatio || current - average < AboveAverageMinimum)
+        {
+            return null;
+        }
+
+        var pct = Math.Round((current / average - 1m) * 100m, 0, MidpointRounding.AwayFromZero);
+        return new InsightResult(
+            "ABOVE_6M_AVERAGE", "month", period, InsightSeverity.Attention,
+            "Mês acima da média",
+            $"Até hoje você gastou {Brl(current)}, {pct.ToString("0", PtBr)}% acima da média dos últimos 6 meses para este período do mês ({Brl(average)}).",
+            "lancamentos",
+            new Dictionary<string, string> { ["current"] = Invariant(current), ["average"] = Invariant(average), ["pct"] = Invariant(pct) },
+            []);
     }
 
     private static string Brl(decimal value) => value.ToString("C2", PtBr);
