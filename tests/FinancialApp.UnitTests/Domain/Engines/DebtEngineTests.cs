@@ -208,4 +208,25 @@ public sealed class DebtEngineTests
         result.Schedule[1].Paid.ShouldBe(498.33m);
         result.Months.ShouldBe(12);
     }
+
+    [Fact]
+    public void Fin060_custom_order_is_followed_and_compared()
+    {
+        // Consignado (menor taxa) primeiro: a ordem escolhida vence o critério de juros.
+        var result = Engine.Calculate(new DebtPlanInput(Guid.Empty, AsOf, "BRL", Scenario(), 1500m, [Avalanche, Custom], [], CustomOrder: [D4, D2]));
+        var custom = Of(result, Custom);
+
+        custom.PriorityOrder.ShouldBe([D4, D2, D1, D3], "fora da lista, as demais seguem a Avalanche");
+        custom.TotalInterest.ShouldBeGreaterThan(Of(result, Avalanche).TotalInterest);
+        custom.InterestSavedVsMinimum.ShouldBe(Of(result, MinimumOnly).TotalInterest - custom.TotalInterest);
+        DebtEngine.Label(Custom).ShouldBe("Personalizada");
+    }
+
+    [Fact]
+    public void Custom_order_without_list_equals_avalanche()
+    {
+        var result = Engine.Calculate(new DebtPlanInput(Guid.Empty, AsOf, "BRL", Scenario(), 1500m, [Avalanche, Custom], []));
+
+        Of(result, Custom).TotalInterest.ShouldBe(Of(result, Avalanche).TotalInterest);
+    }
 }

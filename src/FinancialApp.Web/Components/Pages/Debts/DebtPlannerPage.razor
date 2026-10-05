@@ -6,6 +6,9 @@
 @using FinancialApp.Domain.Engines.Debt
 @using Syncfusion.Blazor.Charts
 @inject IQueryHandler<GetDebtPlanQuery, Result<DebtPlanView>> GetPlan
+@inject IQueryHandler<GetDebtPlanTrackingQuery, Result<DebtPlanTrackingView>> GetSaved
+@inject ICommandHandler<SaveDebtPlanCommand, Result<Guid>> SavePlan
+@inject ICommandHandler<DeleteDebtPlanCommand, Result> DeletePlan
 @inject IConfiguration Configuration
 
 <PageTitle>Planejar quitação · FinancialApp</PageTitle>
@@ -18,6 +21,13 @@
 @if (_error is not null)
 {
     <div class="status-message status-message--error" role="alert"><strong>Atenção:</strong> @_error</div>
+}
+
+<PageMessage Content="_message" />
+
+@if (_saved is not null)
+{
+    <DebtPlanTracking Plan="_saved" OnDelete="DeleteSavedAsync" />
 }
 
 @if (_plan is null)
@@ -58,6 +68,30 @@ else
                 <button type="submit" class="btn btn--primary" disabled="@_busy">Simular</button>
             </div>
         </form>
+        @if (_plan.Debts.Count > 1)
+        {
+            <details class="more-fields" open="@_useCustom">
+                <summary>Minha ordem de prioridade (opcional)</summary>
+                <p class="field-hint">Para refletir o que o cálculo não conhece, como uma dívida com a família que você quer quitar antes. O extra vai para a primeira da lista.</p>
+                <ol class="custom-order">
+                    @for (var i = 0; i < _order.Count; i++)
+                    {
+                        var index = i;
+                        var debt = _plan.Debts.Single(d => d.Id == _order[index]);
+                        <li class="custom-order__item">
+                            <span class="custom-order__name">@debt.Creditor</span>
+                            <MoneyText Value="debt.Balance" />
+                            <button type="button" class="btn btn--small btn--light" disabled="@(index == 0)" @onclick="() => Move(index, -1)" aria-label="@($"Subir {debt.Creditor}")">↑</button>
+                            <button type="button" class="btn btn--small btn--light" disabled="@(index == _order.Count - 1)" @onclick="() => Move(index, 1)" aria-label="@($"Descer {debt.Creditor}")">↓</button>
+                        </li>
+                    }
+                </ol>
+                <label class="check-row">
+                    <input type="checkbox" checked="@_useCustom" @onchange="async e => { _useCustom = e.Value is true; await SimulateAsync(); }" />
+                    <span class="check-row__label">Comparar a minha ordem com as estratégias automáticas</span>
+                </label>
+            </details>
+        }
         <p class="field-hint">
             O valor mensal inclui as parcelas e mínimos (<MoneyText Value="_plan.TotalMinimums" /> hoje). O que passar disso acelera a quitação.
             Total devido: <MoneyText Value="_plan.TotalBalance" /> em @(_plan.Debts.Count == 1 ? "1 dívida" : $"{_plan.Debts.Count} dívidas").
@@ -76,7 +110,14 @@ else
         </div>
     }
 
-    <ComparisonTable View="_plan.Base" Title="@($"Com {MoneyFormatter.Format(_plan.Base.MonthlyBudget)} por mês")" />
+    @if (_plan.CanSave)
+    {
+        <ComparisonTable View="_plan.Base" Title="@($"Com {MoneyFormatter.Format(_plan.Base.MonthlyBudget)} por mês")" OnSave="SaveAsync" />
+    }
+    else
+    {
+        <ComparisonTable View="_plan.Base" Title="@($"Com {MoneyFormatter.Format(_plan.Base.MonthlyBudget)} por mês")" />
+    }
 
     @if (_plan.WithExtra is { } extra)
     {
@@ -92,7 +133,14 @@ else
                 </span>
             }
         </div>
-        <ComparisonTable View="extra" Title="@($"Com {MoneyFormatter.Format(extra.MonthlyBudget)} por mês")" />
+        @if (_plan.CanSave)
+        {
+            <ComparisonTable View="extra" Title="@($"Com {MoneyFormatter.Format(extra.MonthlyBudget)} por mês")" OnSave="SaveAsync" />
+        }
+        else
+        {
+            <ComparisonTable View="extra" Title="@($"Com {MoneyFormatter.Format(extra.MonthlyBudget)} por mês")" />
+        }
     }
 
     <section class="card cash-flow__section" aria-labelledby="payoff-title">
@@ -160,6 +208,8 @@ else
             <dd>Vai primeiro para a dívida de <strong>menor saldo</strong>. Você quita uma dívida mais cedo, o que ajuda a manter o ritmo.</dd>
             <dt>Liberação de fluxo</dt>
             <dd>Vai primeiro para a dívida cuja parcela é <strong>maior em relação ao saldo</strong>: cada real pago libera mais parcela no mês.</dd>
+            <dt>Personalizada</dt>
+            <dd>Segue a ordem que você escolheu. Útil quando há motivos que o cálculo não conhece.</dd>
             <dt>Só mínimos</dt>
             <dd>Paga só as parcelas e mínimos, sem extra. Serve de comparação.</dd>
         </dl>
@@ -179,6 +229,12 @@ else
     private static readonly CultureInfo PtBr = CultureInfo.GetCultureInfo("pt-BR");
 
     private DebtPlanView? _plan;
+    private DebtPlanTrackingView? _saved;
+    private StatusMessageContent? _message;
+    private List<Guid> _order = [];
+    private bool _useCustom;
+    private decimal? _lastBonus;
+    private DateOnly? _lastBonusMonth;
     private string? _error;
     private bool _noDebts;
     private bool _busy;
@@ -197,11 +253,51 @@ else
     protected override async Task OnInitializedAsync()
     {
         _chartLicensed = !string.IsNullOrWhiteSpace(Configuration["SYNCFUSION_LICENSE_KEY"]);
+        await LoadSavedAsync();
         await RunAsync(new GetDebtPlanQuery());
         if (_plan is not null)
         {
             _budget = MoneyFormatter.ToInput(_plan.Base.MonthlyBudget);
+            _order = [.. _plan.Base.Scenarios.Single(s => s.Strategy == DebtStrategyKind.Avalanche).Payoffs.Select(p => p.DebtId)
+                .Concat(_plan.Debts.Select(d => d.Id)).Distinct()];
         }
+    }
+
+    private async Task LoadSavedAsync()
+    {
+        var saved = await GetSaved.Handle(new GetDebtPlanTrackingQuery(), CancellationToken.None);
+        _saved = saved.IsSuccess ? saved.Value : null;
+    }
+
+    private async Task Move(int index, int delta)
+    {
+        (_order[index], _order[index + delta]) = (_order[index + delta], _order[index]);
+        if (_useCustom)
+        {
+            await SimulateAsync();
+        }
+    }
+
+    private async Task SaveAsync((DebtStrategyKind Strategy, decimal Budget) choice)
+    {
+        _busy = true;
+        var result = await SavePlan.Handle(new SaveDebtPlanCommand(choice.Strategy, choice.Budget, choice.Strategy == DebtStrategyKind.Custom ? _order : null, _lastBonusMonth, _lastBonus), CancellationToken.None);
+        _busy = false;
+        if (result.IsFailure)
+        {
+            _message = StatusMessageContent.Error(result.Error is ValidationError v ? string.Join(" ", v.Errors.Select(e => e.Message)) : result.Error.Message);
+            return;
+        }
+
+        await LoadSavedAsync();
+        _message = StatusMessageContent.Success($"Plano {DebtEngine.Label(choice.Strategy)} salvo. Acompanhe aqui se os pagamentos seguem o previsto.");
+    }
+
+    private async Task DeleteSavedAsync()
+    {
+        var result = await DeletePlan.Handle(new DeleteDebtPlanCommand(), CancellationToken.None);
+        _message = result.IsFailure ? StatusMessageContent.Error(result.Error.Message) : StatusMessageContent.Success("Plano excluído. As simulações continuam disponíveis.");
+        await LoadSavedAsync();
     }
 
     private async Task SimulateAsync()
@@ -233,7 +329,9 @@ else
             bonusMonth = month;
         }
 
-        await RunAsync(new GetDebtPlanQuery(budget, extra, bonusMonth, bonus));
+        _lastBonus = bonus;
+        _lastBonusMonth = bonusMonth;
+        await RunAsync(new GetDebtPlanQuery(budget, extra, bonusMonth, bonus, _useCustom ? _order : null));
     }
 
     private async Task RunAsync(GetDebtPlanQuery query)

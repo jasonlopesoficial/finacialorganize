@@ -82,7 +82,13 @@
                                 <br /><span class="field-hint">@(scenario.MonthsSavedVsMinimum > 0 ? $"{DebtTexts.Months(scenario.MonthsSavedVsMinimum)} antes" : null)</span>
                             }
                         </td>
-                        <td data-label="Ordem">@string.Join(" → ", scenario.Order)</td>
+                        <td data-label="Ordem">
+                            @string.Join(" → ", scenario.Order)
+                            @if (OnSave.HasDelegate && scenario.Strategy != DebtStrategyKind.MinimumOnly && scenario.PaidOff)
+                            {
+                                <br /><button type="button" class="btn btn--small btn--light debt-strategy__save" @onclick="() => OnSave.InvokeAsync((scenario.Strategy, View.MonthlyBudget))">Salvar este plano</button>
+                            }
+                        </td>
                     </tr>
                 }
             </tbody>
@@ -96,6 +102,10 @@
 
     [Parameter, EditorRequired]
     public string Title { get; set; } = string.Empty;
+
+    /// <summary>Quando informado, cada estratégia ganha o botão "Salvar este plano" (estratégia, valor mensal).</summary>
+    [Parameter]
+    public EventCallback<(DebtStrategyKind Strategy, decimal Budget)> OnSave { get; set; }
 
     /// <summary>Menos juros em verde forte; só os mínimos em cinza; as demais em menta.</summary>
     private List<StrategyBar> Bars => [.. View.Scenarios.Select(s => new StrategyBar(

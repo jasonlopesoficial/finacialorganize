@@ -8,6 +8,9 @@ public enum DebtStrategyKind
     Avalanche,
     Snowball,
     CashFlowRelease,
+
+    /// <summary>Ordem escolhida pela pessoa (FIN-060), ex.: dívida com familiar primeiro.</summary>
+    Custom,
 }
 
 /// <summary>
@@ -39,7 +42,8 @@ public sealed record DebtPlanInput(
     decimal MonthlyDebtBudget,
     IReadOnlyList<DebtStrategyKind> Strategies,
     IReadOnlyList<LumpSumContribution> LumpSums,
-    int MaxMonths = DebtEngine.DefaultMaxMonths) : EngineInput(WorkspaceId, AsOf, Currency);
+    int MaxMonths = DebtEngine.DefaultMaxMonths,
+    IReadOnlyList<Guid>? CustomOrder = null) : EngineInput(WorkspaceId, AsOf, Currency);
 
 /// <summary>Linha do cronograma: saldo de cada dívida ao fim do mês.</summary>
 public sealed record DebtScheduleMonth(int Index, DateOnly Month, IReadOnlyDictionary<Guid, decimal> Balances, decimal Paid, decimal Interest)
@@ -81,7 +85,7 @@ public sealed class DebtEngine : IFinancialEngine<DebtPlanInput, DebtComparison>
 {
     public const int DefaultMaxMonths = 600;
 
-    public static readonly EngineVersion CurrentVersion = new("DebtEngine", 1, 0);
+    public static readonly EngineVersion CurrentVersion = new("DebtEngine", 1, 1);
 
     public EngineVersion Version => CurrentVersion;
 
@@ -155,14 +159,32 @@ public sealed class DebtEngine : IFinancialEngine<DebtPlanInput, DebtComparison>
         return new EngineResult<DebtComparison>(comparison, Version, trace, assumptions, warnings);
     }
 
-    /// <summary>Ordem de prioridade do extra; desempate determinístico: critério → menor saldo → id.</summary>
-    public static IReadOnlyList<DebtSnapshot> Order(IEnumerable<DebtSnapshot> debts, DebtStrategyKind strategy) => strategy switch
+    /// <summary>
+    /// Ordem de prioridade do extra; desempate determinístico: critério → menor saldo → id. Na personalizada, as dívidas
+    /// fora da lista informada vão para o fim, em ordem Avalanche.
+    /// </summary>
+    public static IReadOnlyList<DebtSnapshot> Order(IEnumerable<DebtSnapshot> debts, DebtStrategyKind strategy, IReadOnlyList<Guid>? customOrder = null) => strategy switch
     {
+        DebtStrategyKind.Custom => [.. Order(debts, DebtStrategyKind.Avalanche).Select((d, i) => (Debt: d, Rank: RankIn(customOrder, d.DebtId), Fallback: i))
+            .OrderBy(x => x.Rank).ThenBy(x => x.Fallback).Select(x => x.Debt)],
         DebtStrategyKind.Avalanche => [.. debts.OrderBy(d => d.MonthlyRate is null ? 1 : 0).ThenByDescending(Rate).ThenBy(d => d.Balance).ThenBy(d => d.DebtId)],
         DebtStrategyKind.Snowball => [.. debts.OrderBy(d => d.Balance).ThenBy(d => d.DebtId)],
         DebtStrategyKind.CashFlowRelease => [.. debts.OrderByDescending(d => d.MinimumPayment / d.Balance).ThenBy(d => d.Balance).ThenBy(d => d.DebtId)],
         _ => [.. debts.OrderBy(d => d.DebtId)],
     };
+
+    private static int RankIn(IReadOnlyList<Guid>? order, Guid debtId)
+    {
+        for (var i = 0; i < (order?.Count ?? 0); i++)
+        {
+            if (order![i] == debtId)
+            {
+                return i;
+            }
+        }
+
+        return int.MaxValue;
+    }
 
     public static string Label(DebtStrategyKind strategy) => strategy switch
     {
@@ -170,12 +192,13 @@ public sealed class DebtEngine : IFinancialEngine<DebtPlanInput, DebtComparison>
         DebtStrategyKind.Avalanche => "Avalanche",
         DebtStrategyKind.Snowball => "Bola de neve",
         DebtStrategyKind.CashFlowRelease => "Liberação de fluxo",
+        DebtStrategyKind.Custom => "Personalizada",
         _ => strategy.ToString(),
     };
 
     private static DebtPlanResult Simulate(DebtPlanInput input, IReadOnlyList<DebtSnapshot> debts, DebtStrategyKind strategy)
     {
-        var order = Order(debts, strategy == DebtStrategyKind.MinimumOnly ? DebtStrategyKind.Avalanche : strategy);
+        var order = Order(debts, strategy == DebtStrategyKind.MinimumOnly ? DebtStrategyKind.Avalanche : strategy, input.CustomOrder);
         var balance = debts.ToDictionary(d => d.DebtId, d => d.Balance);
         // SAC: amortização constante arredondada; a diferença de centavos vai para a última parcela (docs/15 §1.4).
         var sacAmortization = debts.Where(d => d.System == AmortizationSystem.Sac)

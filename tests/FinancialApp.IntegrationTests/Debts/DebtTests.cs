@@ -180,7 +180,7 @@ public sealed class DebtTests(PostgresFixture db) : IAsyncLifetime
         plan.Base.LowestInterest.ShouldBe(DebtStrategyKind.Avalanche);
         Scenario(plan.WithExtra!, DebtStrategyKind.Avalanche).TotalInterest.ShouldBe(3005.58m);
         Scenario(plan.WithExtra!, DebtStrategyKind.Avalanche).Months.ShouldBe(10);
-        plan.EngineVersion.ShouldBe("DebtEngine/1.0");
+        plan.EngineVersion.ShouldBe(FinancialApp.Domain.Engines.Debt.DebtEngine.CurrentVersion.ToString());
 
         var defaults = (await QueryAsync(scope, new GetDebtPlanQuery())).Value;
         defaults.Base.MonthlyBudget.ShouldBe(1270m);

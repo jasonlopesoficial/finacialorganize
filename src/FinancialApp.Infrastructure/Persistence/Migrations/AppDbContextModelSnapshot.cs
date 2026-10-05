@@ -1477,6 +1477,126 @@ namespace FinancialApp.Infrastructure.Persistence.Migrations
                         });
                 });
 
+            modelBuilder.Entity("FinancialApp.Domain.Debts.DebtPlan", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<DateTimeOffset>("CalculatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("calculated_at");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<Guid?>("CreatedByUserId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("created_by_user_id");
+
+                    b.PrimitiveCollection<List<Guid>>("CustomOrder")
+                        .IsRequired()
+                        .HasColumnType("uuid[]")
+                        .HasColumnName("custom_order");
+
+                    b.PrimitiveCollection<List<Guid>>("DebtIds")
+                        .IsRequired()
+                        .HasColumnType("uuid[]")
+                        .HasColumnName("debt_ids");
+
+                    b.Property<DateTimeOffset?>("DeletedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("deleted_at");
+
+                    b.Property<string>("EngineVersion")
+                        .IsRequired()
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)")
+                        .HasColumnName("engine_version");
+
+                    b.Property<bool>("IsActive")
+                        .HasColumnType("boolean")
+                        .HasColumnName("is_active");
+
+                    b.Property<bool>("IsDeleted")
+                        .HasColumnType("boolean")
+                        .HasColumnName("is_deleted");
+
+                    b.Property<decimal?>("LumpSumAmount")
+                        .HasPrecision(19, 4)
+                        .HasColumnType("numeric(19,4)")
+                        .HasColumnName("lump_sum_amount");
+
+                    b.Property<DateOnly?>("LumpSumMonth")
+                        .HasColumnType("date")
+                        .HasColumnName("lump_sum_month");
+
+                    b.Property<decimal>("MonthlyBudget")
+                        .HasPrecision(19, 4)
+                        .HasColumnType("numeric(19,4)")
+                        .HasColumnName("monthly_budget");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(80)
+                        .HasColumnType("character varying(80)")
+                        .HasColumnName("name");
+
+                    b.Property<uint>("RowVersion")
+                        .IsConcurrencyToken()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("xid")
+                        .HasColumnName("xmin");
+
+                    b.Property<DateOnly>("StartMonth")
+                        .HasColumnType("date")
+                        .HasColumnName("start_month");
+
+                    b.Property<string>("Strategy")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("strategy");
+
+                    b.Property<string>("Summary")
+                        .IsRequired()
+                        .HasColumnType("jsonb")
+                        .HasColumnName("summary");
+
+                    b.Property<DateTimeOffset?>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at");
+
+                    b.Property<Guid?>("UpdatedByUserId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("updated_by_user_id");
+
+                    b.Property<Guid>("WorkspaceId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("workspace_id");
+
+                    b.HasKey("Id")
+                        .HasName("pk_debt_plans");
+
+                    b.HasAlternateKey("WorkspaceId", "Id")
+                        .HasName("ak_debt_plans_workspace_id_id");
+
+                    b.HasIndex("WorkspaceId")
+                        .IsUnique()
+                        .HasDatabaseName("ux_debt_plans_active")
+                        .HasFilter("is_active AND NOT is_deleted");
+
+                    b.ToTable("debt_plans", "debts", t =>
+                        {
+                            t.HasCheckConstraint("ck_debt_plans_budget", "monthly_budget > 0");
+
+                            t.HasCheckConstraint("ck_debt_plans_lump_sum", "lump_sum_amount IS NULL OR lump_sum_amount > 0");
+
+                            t.HasCheckConstraint("ck_debt_plans_strategy", "strategy IN ('Avalanche','Snowball','CashFlowRelease','Custom')");
+                        });
+                });
+
             modelBuilder.Entity("FinancialApp.Domain.Goals.Goal", b =>
                 {
                     b.Property<Guid>("Id")
@@ -4202,6 +4322,16 @@ namespace FinancialApp.Infrastructure.Persistence.Migrations
                         .HasPrincipalKey("WorkspaceId", "Id")
                         .OnDelete(DeleteBehavior.SetNull)
                         .HasConstraintName("fk_debt_payments_transaction_workspace_id_transaction_id");
+                });
+
+            modelBuilder.Entity("FinancialApp.Domain.Debts.DebtPlan", b =>
+                {
+                    b.HasOne("FinancialApp.Domain.Workspaces.Workspace", null)
+                        .WithMany()
+                        .HasForeignKey("WorkspaceId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_debt_plans_workspace_workspace_id");
                 });
 
             modelBuilder.Entity("FinancialApp.Domain.Goals.Goal", b =>

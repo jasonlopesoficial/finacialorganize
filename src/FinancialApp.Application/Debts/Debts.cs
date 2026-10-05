@@ -570,7 +570,8 @@ public sealed record DebtScenarioView(
     decimal UnallocatedAmount,
     IReadOnlyList<string> Order,
     IReadOnlyList<DebtPayoffView> Payoffs,
-    IReadOnlyList<decimal> TotalBalanceByMonth);
+    IReadOnlyList<decimal> TotalBalanceByMonth,
+    IReadOnlyList<decimal> PaidByMonth);
 
 public sealed record DebtComparisonView(
     decimal MonthlyBudget,
@@ -592,16 +593,17 @@ public sealed record DebtPlanView(
     DebtComparisonView? WithExtra,
     decimal ExtraMonthly,
     IReadOnlyList<string> Assumptions,
-    string EngineVersion);
+    string EngineVersion,
+    bool CanSave = false);
 
 /// <summary>
-/// Compara só mínimos, Avalanche, Bola de neve e Liberação de fluxo. Sem valor mensal, usa a soma dos mínimos.
-/// Aporte pontual opcional (bônus) entra no mês informado.
+/// Compara só mínimos, Avalanche, Bola de neve e Liberação de fluxo; com <c>CustomOrder</c>, também a ordem escolhida
+/// (FIN-060). Sem valor mensal, usa a soma dos mínimos. Aporte pontual opcional (bônus) entra no mês informado.
 /// </summary>
 [RequiresPermission(Permission.SimulationsRun)]
-public sealed record GetDebtPlanQuery(decimal? MonthlyBudget = null, decimal ExtraMonthly = 0m, DateOnly? LumpSumMonth = null, decimal? LumpSumAmount = null) : IQuery<Result<DebtPlanView>>;
+public sealed record GetDebtPlanQuery(decimal? MonthlyBudget = null, decimal ExtraMonthly = 0m, DateOnly? LumpSumMonth = null, decimal? LumpSumAmount = null, IReadOnlyList<Guid>? CustomOrder = null) : IQuery<Result<DebtPlanView>>;
 
-public sealed class DebtPlanQueryHandler(IAppDbContext db, WorkspaceClock workspaceClock, FinancialApp.Application.Onboarding.DiagnosisService diagnosis) : IQueryHandler<GetDebtPlanQuery, Result<DebtPlanView>>
+public sealed class DebtPlanQueryHandler(IAppDbContext db, WorkspaceClock workspaceClock, FinancialApp.Application.Onboarding.DiagnosisService diagnosis, CurrentMembership membership) : IQueryHandler<GetDebtPlanQuery, Result<DebtPlanView>>
 {
     private static readonly DebtEngine Engine = new();
     private static readonly DebtStrategyKind[] Strategies = [DebtStrategyKind.Avalanche, DebtStrategyKind.Snowball, DebtStrategyKind.CashFlowRelease];
@@ -628,10 +630,11 @@ public sealed class DebtPlanQueryHandler(IAppDbContext db, WorkspaceClock worksp
         LumpSumContribution[] lumpSums = query.LumpSumMonth is { } month && query.LumpSumAmount is > 0m
             ? [new LumpSumContribution(new DateOnly(month.Year, month.Month, 1), query.LumpSumAmount.Value, "Aporte pontual")]
             : [];
-        var minimums = Engine.Calculate(Input(asOf, snapshots, decimal.MaxValue / 4, lumpSums)).Value.TotalMinimums;
+        var custom = query.CustomOrder is { Count: > 0 } order ? order : null;
+        var minimums = Engine.Calculate(Input(asOf, snapshots, decimal.MaxValue / 4, lumpSums, null)).Value.TotalMinimums;
         var budget = query.MonthlyBudget ?? Math.Max(minimums, 0.01m);
-        var baseResult = Engine.Calculate(Input(asOf, snapshots, budget, lumpSums));
-        var withExtra = query.ExtraMonthly > 0m ? Engine.Calculate(Input(asOf, snapshots, budget + query.ExtraMonthly, lumpSums)) : null;
+        var baseResult = Engine.Calculate(Input(asOf, snapshots, budget, lumpSums, custom));
+        var withExtra = query.ExtraMonthly > 0m ? Engine.Calculate(Input(asOf, snapshots, budget + query.ExtraMonthly, lumpSums, custom)) : null;
 
         // NO_SAFETY_MARGIN (docs/15 §5.4): o valor para dívidas consome toda a sobra do mês (renda − essenciais − cartão).
         var monthly = await diagnosis.BuildAsync(today, cancellationToken);
@@ -648,7 +651,8 @@ public sealed class DebtPlanQueryHandler(IAppDbContext db, WorkspaceClock worksp
             extraView,
             query.ExtraMonthly,
             [.. baseResult.Assumptions.Select(a => a.Description)],
-            baseResult.Version.ToString());
+            baseResult.Version.ToString(),
+            membership.Role is { } role && RolePermissions.Allows(role, Permission.DebtsManage));
     }
 
     private static DebtComparisonView WithSafetyMargin(DebtComparisonView view, decimal income, decimal room)
@@ -662,8 +666,8 @@ public sealed class DebtPlanQueryHandler(IAppDbContext db, WorkspaceClock worksp
         return view with { Warnings = [.. view.Warnings, text] };
     }
 
-    private static DebtPlanInput Input(DateOnly today, IReadOnlyList<DebtSnapshot> debts, decimal budget, IReadOnlyList<LumpSumContribution> lumpSums) =>
-        new(Guid.Empty, today, Money.DefaultCurrency, debts, budget, Strategies, lumpSums);
+    private static DebtPlanInput Input(DateOnly today, IReadOnlyList<DebtSnapshot> debts, decimal budget, IReadOnlyList<LumpSumContribution> lumpSums, IReadOnlyList<Guid>? customOrder) =>
+        new(Guid.Empty, today, Money.DefaultCurrency, debts, budget, customOrder is null ? Strategies : [.. Strategies, DebtStrategyKind.Custom], lumpSums, CustomOrder: customOrder);
 
     private static DebtComparisonView ToView(decimal budget, FinancialApp.Domain.Engines.EngineResult<DebtComparison> result)
     {
@@ -683,7 +687,8 @@ public sealed class DebtPlanQueryHandler(IAppDbContext db, WorkspaceClock worksp
                 s.UnallocatedAmount,
                 [.. s.PriorityOrder.Select(id => names.GetValueOrDefault(id, "?"))],
                 [.. s.Payoffs.Select(p => new DebtPayoffView(p.DebtId, p.Name, p.MonthIndex, p.Month, p.ReleasedPayment))],
-                [.. s.Schedule.Select(m => m.TotalBalance)]))],
+                [.. s.Schedule.Select(m => m.TotalBalance)],
+                [.. s.Schedule.Select(m => m.Paid)]))],
             result.Value.LowestInterest,
             result.Value.FirstPayoffSoonest,
             [.. result.Warnings.Select(w => w.Message)],

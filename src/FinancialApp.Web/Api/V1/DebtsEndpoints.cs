@@ -27,9 +27,21 @@ public static class DebtsEndpoints
                 (await handler.Handle(new GetDebtsQuery(), ct)).ToHttpResult())
             .WithName("ListDebts");
 
-        group.MapGet("/plan", async (decimal? monthlyBudget, decimal? extraMonthly, DateOnly? lumpSumMonth, decimal? lumpSumAmount, IQueryHandler<GetDebtPlanQuery, Result<DebtPlanView>> handler, CancellationToken ct) =>
-                (await handler.Handle(new GetDebtPlanQuery(monthlyBudget, extraMonthly ?? 0m, lumpSumMonth, lumpSumAmount), ct)).ToHttpResult())
+        group.MapGet("/plan", async (decimal? monthlyBudget, decimal? extraMonthly, DateOnly? lumpSumMonth, decimal? lumpSumAmount, Guid[]? customOrder, IQueryHandler<GetDebtPlanQuery, Result<DebtPlanView>> handler, CancellationToken ct) =>
+                (await handler.Handle(new GetDebtPlanQuery(monthlyBudget, extraMonthly ?? 0m, lumpSumMonth, lumpSumAmount, customOrder), ct)).ToHttpResult())
             .WithName("CompareDebtStrategies");
+
+        group.MapGet("/plan/saved", async (IQueryHandler<GetDebtPlanTrackingQuery, Result<DebtPlanTrackingView>> handler, CancellationToken ct) =>
+                (await handler.Handle(new GetDebtPlanTrackingQuery(), ct)).ToHttpResult())
+            .WithName("GetSavedDebtPlan");
+
+        group.MapPut("/plan/saved", async (SaveDebtPlanCommand body, ICommandHandler<SaveDebtPlanCommand, Result<Guid>> handler, CancellationToken ct) =>
+                (await handler.Handle(body, ct)).ToHttpResult())
+            .WithName("SaveDebtPlan");
+
+        group.MapDelete("/plan/saved", async (ICommandHandler<DeleteDebtPlanCommand, Result> handler, CancellationToken ct) =>
+                (await handler.Handle(new DeleteDebtPlanCommand(), ct)).ToHttpResult())
+            .WithName("DeleteDebtPlan");
 
         group.MapGet("/{debtId:guid}", async (Guid debtId, IQueryHandler<GetDebtQuery, Result<DebtDetail>> handler, CancellationToken ct) =>
                 (await handler.Handle(new GetDebtQuery(debtId), ct)).ToHttpResult())

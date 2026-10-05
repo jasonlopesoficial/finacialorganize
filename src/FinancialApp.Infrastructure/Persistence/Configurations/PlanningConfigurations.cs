@@ -203,6 +203,38 @@ internal sealed class DebtConfiguration : IEntityTypeConfiguration<FinancialApp.
     }
 }
 
+/// <summary><c>debts.debt_plans</c> (docs/09): um plano ativo por workspace; resultado congelado em <c>jsonb</c>.</summary>
+internal sealed class DebtPlanConfiguration : IEntityTypeConfiguration<FinancialApp.Domain.Debts.DebtPlan>
+{
+    private static readonly System.Text.Json.JsonSerializerOptions Json = new(System.Text.Json.JsonSerializerDefaults.Web);
+
+    public void Configure(EntityTypeBuilder<FinancialApp.Domain.Debts.DebtPlan> builder)
+    {
+        builder.ToTable("debt_plans", Schemas.Debts, t =>
+        {
+            t.HasCheckConstraint("ck_debt_plans_budget", "monthly_budget > 0");
+            t.HasCheckConstraint("ck_debt_plans_lump_sum", "lump_sum_amount IS NULL OR lump_sum_amount > 0");
+            t.HasCheckConstraint("ck_debt_plans_strategy", "strategy IN ('Avalanche','Snowball','CashFlowRelease','Custom')");
+        });
+        builder.HasKey(x => x.Id);
+        builder.HasAlternateKey(x => new { x.WorkspaceId, x.Id });
+        builder.Property(x => x.Name).HasMaxLength(FinancialApp.Domain.Debts.DebtPlan.NameMaxLength);
+        builder.Property(x => x.Strategy).HasMaxLength(20);
+        builder.Property(x => x.EngineVersion).HasMaxLength(40);
+        builder.Property(x => x.Summary)
+            .HasColumnType("jsonb")
+            .HasConversion(
+                v => System.Text.Json.JsonSerializer.Serialize(v, Json),
+                v => System.Text.Json.JsonSerializer.Deserialize<FinancialApp.Domain.Debts.DebtPlanSummary>(v, Json)!,
+                new Microsoft.EntityFrameworkCore.ChangeTracking.ValueComparer<FinancialApp.Domain.Debts.DebtPlanSummary>(
+                    (a, b) => System.Text.Json.JsonSerializer.Serialize(a, Json) == System.Text.Json.JsonSerializer.Serialize(b, Json),
+                    v => System.Text.Json.JsonSerializer.Serialize(v, Json).GetHashCode(StringComparison.Ordinal),
+                    v => v));
+        builder.HasOne<Workspace>().WithMany().HasForeignKey(x => x.WorkspaceId).OnDelete(DeleteBehavior.Restrict);
+        builder.HasIndex(x => x.WorkspaceId).IsUnique().HasFilter("is_active AND NOT is_deleted").HasDatabaseName("ux_debt_plans_active");
+    }
+}
+
 internal sealed class DebtPaymentConfiguration : IEntityTypeConfiguration<FinancialApp.Domain.Debts.DebtPayment>
 {
     public void Configure(EntityTypeBuilder<FinancialApp.Domain.Debts.DebtPayment> builder)

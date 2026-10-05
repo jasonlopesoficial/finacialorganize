@@ -83,6 +83,7 @@ public sealed class PersonalDataExporter(AppDbContext db, IWorkspaceDirectory di
         var transactions = await db.Set<Transaction>().AsNoTracking().OrderBy(t => t.Date).ToListAsync(ct);
         var recurring = await db.Set<RecurringTransaction>().AsNoTracking().ToListAsync(ct);
         var debts = await db.Set<Debt>().AsNoTracking().Include(d => d.Payments).ToListAsync(ct);
+        var plans = await db.Set<DebtPlan>().AsNoTracking().OrderBy(p => p.CreatedAt).ToListAsync(ct);
         var assets = await db.Set<FinancialApp.Domain.Wealth.Asset>().AsNoTracking().Include(a => a.Valuations).ToListAsync(ct);
         var liabilities = await db.Set<FinancialApp.Domain.Wealth.Liability>().AsNoTracking().ToListAsync(ct);
         var goals = await db.Set<FinancialApp.Domain.Goals.Goal>().AsNoTracking().Include(g => g.Contributions).ToListAsync(ct);
@@ -118,6 +119,8 @@ public sealed class PersonalDataExporter(AppDbContext db, IWorkspaceDirectory di
                 goals.Select(g => new object?[] { g.Name, g.Type, g.TargetAmount, g.TargetDate, g.InitialAmount, g.PlannedMonthlyContribution, g.LinkedAccountId is { } a ? accountNames.GetValueOrDefault(a) : null, g.Status, g.AchievedOn }))),
             ("aportes_em_metas.csv", Csv(["meta", "data", "tipo", "valor", "observacoes"],
                 goals.SelectMany(g => g.Contributions.Select(c => new object?[] { g.Name, c.Date, c.Kind, c.Amount, c.Notes })))),
+            ("planos_de_quitacao.csv", Csv(["nome", "estrategia", "valor_mensal", "inicio", "ativo", "meses", "sem_dividas_em", "juros_previstos", "versao_do_motor"],
+                plans.Select(p => new object?[] { p.Name, p.Strategy, p.MonthlyBudget, p.StartMonth, p.IsActive, p.Summary.Months, p.Summary.DebtFreeMonth, p.Summary.TotalInterest, p.EngineVersion }))),
             ("bens.csv", Csv(["nome", "tipo", "valor_atual", "data_avaliacao", "situacao", "observacoes"],
                 assets.Select(a => new object?[] { a.Name, a.Type, a.CurrentValue, a.ValuationDate, a.Status, a.Notes }))),
             ("avaliacoes_de_bens.csv", Csv(["bem", "data", "valor"],

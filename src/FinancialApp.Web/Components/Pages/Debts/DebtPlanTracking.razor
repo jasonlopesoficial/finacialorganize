@@ -1,0 +1,85 @@
+@using FinancialApp.Application.Debts
+
+@* Plano de quitação salvo (FIN-062): planejado × pago por mês, desvio acumulado e a nova data estimada. *@
+<section class="card cash-flow__section debt-plan-track debt-plan-track--@Plan.Pace.ToString().ToLowerInvariant()" aria-labelledby="saved-plan-title">
+    <div class="row-between">
+        <div>
+            <h2 id="saved-plan-title">Seu plano: @Plan.Name</h2>
+            <p class="field-hint">@Plan.StrategyLabel · <MoneyText Value="Plan.MonthlyBudget" /> por mês · desde @DebtTexts.MonthYear(Plan.StartMonth)</p>
+        </div>
+        <span class="status-badge @Badge">@PaceText</span>
+    </div>
+
+    <dl class="goal__facts debt-plan-track__facts">
+        <div><dt>Livre das dívidas (no plano)</dt><dd>@(Plan.PlannedDebtFreeMonth is { } planned ? DebtTexts.MonthYear(planned) : "—")</dd></div>
+        <div><dt>Nova estimativa</dt><dd>@(Plan.CurrentDebtFreeMonth is { } current ? DebtTexts.MonthYear(current) : "—")</dd></div>
+        <div><dt>Desvio acumulado</dt><dd><MoneyText Value="Plan.Deviation" ShowTone="true" ShowPlusSign="true" /></dd></div>
+        <div>
+            <dt>Saldo hoje@(Plan.PlannedTotalBalanceNow is null ? null : " × previsto")</dt>
+            <dd><MoneyText Value="Plan.ActualTotalBalanceNow" />@if (Plan.PlannedTotalBalanceNow is { } expected) { <span> × </span><MoneyText Value="expected" /> }</dd>
+        </div>
+    </dl>
+
+    @if (Plan.Pace == DebtPlanPace.Behind)
+    {
+        <p class="goal__hint">Os pagamentos ficaram <MoneyText Value="-Plan.Deviation" /> abaixo do previsto nos meses encerrados. Simule de novo para ajustar o plano à realidade.</p>
+    }
+
+    @if (Plan.Months.Count > 0)
+    {
+        <div class="table-scroll">
+            <table class="data-table">
+                <thead>
+                    <tr>
+                        <th scope="col">Mês</th>
+                        <th scope="col" class="numeric">Planejado</th>
+                        <th scope="col" class="numeric">Pago</th>
+                        <th scope="col" class="numeric">Desvio</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var month in Plan.Months)
+                    {
+                        <tr>
+                            <th scope="row">@DebtTexts.MonthYear(month.Month)@(month.IsCurrent ? " (em andamento)" : null)</th>
+                            <td class="numeric nowrap"><MoneyText Value="month.PlannedPaid" /></td>
+                            <td class="numeric nowrap"><MoneyText Value="month.ActualPaid" /></td>
+                            <td class="numeric nowrap">@if (month.IsCurrent) { <span>—</span> } else { <MoneyText Value="month.Deviation" ShowTone="true" ShowPlusSign="true" /> }</td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    }
+    else
+    {
+        <p class="field-hint">O plano começa em @DebtTexts.MonthYear(Plan.StartMonth). Registre os pagamentos nas dívidas para acompanhar aqui.</p>
+    }
+
+    <p class="field-hint">
+        Ordem: @string.Join(" → ", Plan.Order). Pagamentos contam pela data registrada em cada dívida. Simulação salva em @Plan.CalculatedAt.ToLocalTime().ToString("dd/MM/yyyy") com o motor @Plan.EngineVersion.
+    </p>
+    @if (Plan.CanManage && OnDelete.HasDelegate)
+    {
+        <button type="button" class="btn btn--small btn--light" @onclick="OnDelete">Excluir plano</button>
+    }
+</section>
+
+@code {
+    [Parameter, EditorRequired] public DebtPlanTrackingView Plan { get; set; } = null!;
+
+    [Parameter] public EventCallback OnDelete { get; set; }
+
+    private string PaceText => Plan.Pace switch
+    {
+        DebtPlanPace.Behind => "Abaixo do plano",
+        DebtPlanPace.Ahead => "À frente do plano",
+        _ => "No plano",
+    };
+
+    private string Badge => Plan.Pace switch
+    {
+        DebtPlanPace.Behind => "status-badge--pending",
+        _ => "status-badge--ok",
+    };
+}
