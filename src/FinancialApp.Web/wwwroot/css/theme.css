@@ -1199,6 +1199,10 @@ section.empty-state h2 {
 
 .e-input-group.date-input input.e-input,
 .e-input-group.money-input input.e-input {
+  /* A borda é da caixa; o campo interno não desenha a sua (evita a borda dupla com o ícone fora). */
+  border: 0 !important;
+  border-radius: 0 !important;
+  box-shadow: none !important;
   min-height: 2.375rem !important;
   padding: 0 var(--space-3) !important;
   font-family: var(--font-family) !important;

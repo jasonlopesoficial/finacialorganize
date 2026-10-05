@@ -70,7 +70,9 @@ public sealed record ReportView(
     IReadOnlyList<ReportRow> Rows,
     IReadOnlyList<string> Notes,
     bool UsesFilters,
-    bool IsEmpty);
+    bool IsEmpty,
+    DateOnly? FromMonth = null,
+    DateOnly? ToMonth = null);
 
 /// <summary>
 /// Período em meses (inclusive, até 24) e filtros de lançamentos (conta, categoria — com as subcategorias —, membro
@@ -122,7 +124,7 @@ public sealed class ReportHandler(
         var months = Enumerable.Range(0, ((to.Year - from.Year) * 12) + to.Month - from.Month + 1).Select(i => from.AddMonths(i)).ToList();
         var period = from == to ? MonthName(from) : $"{MonthShort(from)} a {MonthShort(to)}";
 
-        return query.Kind switch
+        var view = query.Kind switch
         {
             ReportKind.IncomeVsExpense => await IncomeVsExpenseAsync(query, months, period, cancellationToken),
             ReportKind.ExpensesByCategory => await ByCategoryAsync(query, months, period, cancellationToken),
@@ -133,6 +135,7 @@ public sealed class ReportHandler(
             ReportKind.NetWorth => await NetWorthAsync(months, period, today, cancellationToken),
             _ => await GoalsAsync(today, cancellationToken),
         };
+        return view with { FromMonth = query.Kind == ReportKind.Goals ? null : from, ToMonth = query.Kind == ReportKind.Goals ? null : to };
     }
 
     // ---------- Lançamentos (com filtros) ----------

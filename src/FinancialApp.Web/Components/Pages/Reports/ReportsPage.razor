@@ -23,24 +23,27 @@
 
 <PageMessage Content="_message" />
 
-<section class="card report-filters" aria-label="Filtros">
-    <div class="form-grid">
-        <div class="form-field">
+<section class="card report-filters" aria-label="Filtros do relatório">
+    <div class="report-filters__main">
+        <div class="form-field report-filters__kind">
             <label for="report-kind">Relatório</label>
             <AppSelect TValue="ReportKind" Id="report-kind" Value="_kind" ValueChanged="ChangeKindAsync" Options="KindOptions" />
         </div>
-        <div class="form-field">
-            <label for="report-from">De</label>
-            <SfDatePicker TValue="DateOnly?" ID="report-from" @bind-Value="_from" Start="CalendarView.Year" Depth="CalendarView.Year" Format="MM/yyyy" Placeholder="mm/aaaa" CssClass="date-input" />
-        </div>
-        <div class="form-field">
-            <label for="report-to">Até</label>
-            <SfDatePicker TValue="DateOnly?" ID="report-to" @bind-Value="_to" Start="CalendarView.Year" Depth="CalendarView.Year" Format="MM/yyyy" Placeholder="mm/aaaa" CssClass="date-input" />
-        </div>
+        @if (_kind != ReportKind.Goals)
+        {
+            <fieldset class="report-filters__period">
+                <legend>Período</legend>
+                <div class="report-filters__range">
+                    <SfDatePicker TValue="DateOnly?" ID="report-from" @bind-Value="_from" Start="CalendarView.Year" Depth="CalendarView.Year" Format="MM/yyyy" Placeholder="mm/aaaa" CssClass="date-input" ShowClearButton="false" aria-label="Mês inicial" />
+                    <span class="report-filters__sep" aria-hidden="true">até</span>
+                    <SfDatePicker TValue="DateOnly?" ID="report-to" @bind-Value="_to" Start="CalendarView.Year" Depth="CalendarView.Year" Format="MM/yyyy" Placeholder="mm/aaaa" CssClass="date-input" ShowClearButton="false" aria-label="Mês final" />
+                </div>
+            </fieldset>
+        }
     </div>
     @if (UsesFilters)
     {
-        <div class="form-grid">
+        <div class="report-filters__more">
             <div class="form-field">
                 <label for="report-account">Conta</label>
                 <AppSelect TValue="string" Id="report-account" @bind-Value="_account" Options="@Choices.With("Todas", _accounts)" />
@@ -59,8 +62,13 @@
             </div>
         </div>
     }
-    <div class="row-actions">
-        <button class="btn btn--primary" disabled="@_busy" @onclick="LoadAsync">Gerar</button>
+    <div class="report-filters__actions">
+        <span class="field-hint">@(UsesFilters ? "Por competência. Filtros vazios incluem tudo." : "Este relatório usa só o período.")</span>
+        @if (HasFilters)
+        {
+            <button type="button" class="btn" @onclick="ClearAsync">Limpar filtros</button>
+        }
+        <button type="button" class="btn btn--primary" disabled="@_busy" @onclick="LoadAsync">Gerar relatório</button>
     </div>
 </section>
 
@@ -242,6 +250,14 @@
 
         _message = null;
         _view = result.Value;
+        _from = _view.FromMonth;
+        _to = _view.ToMonth;
+    }
+
+    private async Task ClearAsync()
+    {
+        _account = _category = _member = _tag = string.Empty;
+        await LoadAsync();
     }
 
     private static string Format(ReportCell cell, ReportFormat format) => cell.Value is not { } value
