@@ -53,9 +53,11 @@ public sealed class Transaction : AggregateRoot, IWorkspaceOwned, IAuditable, IS
     public const decimal MaxAmount = 999_999_999_999m;
 
     public const int MaxSplitParts = 10;
+    public const int MaxShareParts = FinancialApp.Domain.Workspaces.Workspace.MaxMembers;
 
     private readonly List<TransactionTag> _tags = [];
     private readonly List<TransactionSplit> _splits = [];
+    private readonly List<TransactionShare> _shares = [];
 
     private Transaction()
     {
@@ -122,6 +124,9 @@ public sealed class Transaction : AggregateRoot, IWorkspaceOwned, IAuditable, IS
 
     /// <summary>Partes por categoria (FIN-033). Vazio: o lançamento inteiro é da <see cref="CategoryId"/>.</summary>
     public IReadOnlyCollection<TransactionSplit> Splits => _splits.AsReadOnly();
+
+    /// <summary>T-303: rateio entre membros. Quem pagou é o responsável (<see cref="ResponsibleMemberId"/>).</summary>
+    public IReadOnlyCollection<TransactionShare> Shares => _shares.AsReadOnly();
 
     public DateTimeOffset CreatedAt { get; private set; }
 
@@ -463,6 +468,7 @@ public sealed class Transaction : AggregateRoot, IWorkspaceOwned, IAuditable, IS
         }
 
         ClearSplitIfChanged(before.Amount, categoryId);
+        ClearSharesIfChanged(before.Amount);
         CategoryId = Guard.NotEmpty(categoryId);
         CreditCardInvoiceId = Guard.NotEmpty(invoiceId);
         RaiseExpenseRecorded();
@@ -511,9 +517,15 @@ public sealed class Transaction : AggregateRoot, IWorkspaceOwned, IAuditable, IS
         }
 
         ClearSplitIfChanged(before.Amount, categoryId);
+        ClearSharesIfChanged(before.Amount);
         AccountId = Guard.NotEmpty(accountId);
         CategoryId = Guard.NotEmpty(categoryId);
         ResponsibleMemberId = responsibleMemberId;
+        if (responsibleMemberId is null)
+        {
+            // Sem quem pagou, o rateio perde a referência.
+            _shares.Clear();
+        }
         RaiseExpenseRecorded();
         return ChangesSince(before);
     }
@@ -685,6 +697,61 @@ public sealed class Transaction : AggregateRoot, IWorkspaceOwned, IAuditable, IS
         return Result.Success();
     }
 
+    /// <summary>
+    /// T-303: rateia a despesa entre membros (2 a 6, distintos, valores positivos com até 2 casas) somando exatamente o
+    /// total. Quem pagou é o responsável e precisa estar definido; ele pode ou não ter parte. Lista vazia desfaz o
+    /// rateio. Membros já validados pelo caso de uso.
+    /// </summary>
+    public Result SetShares(IReadOnlyList<(Guid MemberId, decimal Amount)> parts)
+    {
+        ArgumentNullException.ThrowIfNull(parts);
+        if (Type != TransactionType.Expense || Source == TransactionSource.System)
+        {
+            return TransactionErrors.ShareNotAllowed;
+        }
+
+        if (Status == TransactionStatus.Canceled)
+        {
+            return TransactionErrors.Canceled;
+        }
+
+        if (InstallmentPlanId is not null)
+        {
+            return TransactionErrors.ShareInstallment;
+        }
+
+        if (parts.Count == 0)
+        {
+            _shares.Clear();
+            return Result.Success();
+        }
+
+        if (ResponsibleMemberId is null)
+        {
+            return TransactionErrors.SharePayerRequired;
+        }
+
+        if (parts.Count is < 2 or > MaxShareParts || parts.Select(p => p.MemberId).Distinct().Count() != parts.Count)
+        {
+            return TransactionErrors.InvalidShareParts;
+        }
+
+        if (parts.Any(p => p.Amount <= 0m || decimal.Round(p.Amount, 2) != p.Amount))
+        {
+            return TransactionErrors.InvalidAmount;
+        }
+
+        var total = parts.Sum(p => p.Amount);
+        if (total != Amount.Amount)
+        {
+            return TransactionErrors.ShareMismatch(total, Amount.Amount);
+        }
+
+        _shares.Clear();
+        _shares.AddRange(parts.Select(p => new TransactionShare(WorkspaceId, Id, Guard.NotEmpty(p.MemberId), p.Amount)));
+        return Result.Success();
+    }
+
     public Result SetTags(IReadOnlyCollection<Guid> tagIds)
     {
         var distinct = tagIds.Distinct().ToList();
@@ -754,6 +821,15 @@ public sealed class Transaction : AggregateRoot, IWorkspaceOwned, IAuditable, IS
     }
 
     private (decimal Amount, DateOnly Date, Guid? AccountId) Snapshot() => (Amount.Amount, Date, AccountId);
+
+    /// <summary>Mudou o valor: o rateio deixa de fechar e é desfeito.</summary>
+    private void ClearSharesIfChanged(decimal previousAmount)
+    {
+        if (_shares.Count > 0 && Amount.Amount != previousAmount)
+        {
+            _shares.Clear();
+        }
+    }
 
     /// <summary>Mudou o valor ou a categoria principal: a divisão deixa de fechar e é desfeita.</summary>
     private void ClearSplitIfChanged(decimal previousAmount, Guid newCategoryId)
@@ -830,6 +906,30 @@ public sealed class TransactionSplit : Entity, IWorkspaceOwned
     internal void Add(decimal amount) => Amount += amount;
 }
 
+/// <summary>Parte de um membro numa despesa rateada (T-303).</summary>
+public sealed class TransactionShare : Entity, IWorkspaceOwned
+{
+    private TransactionShare()
+    {
+    }
+
+    internal TransactionShare(Guid workspaceId, Guid transactionId, Guid memberId, decimal amount)
+    {
+        WorkspaceId = workspaceId;
+        TransactionId = transactionId;
+        MemberId = memberId;
+        Amount = amount;
+    }
+
+    public Guid WorkspaceId { get; private set; }
+
+    public Guid TransactionId { get; private set; }
+
+    public Guid MemberId { get; private set; }
+
+    public decimal Amount { get; private set; }
+}
+
 /// <summary>Vínculo transação ↔ tag (BR-TXN-012, BR-CAT-008).</summary>
 public sealed class TransactionTag : Entity, IWorkspaceOwned
 {
@@ -891,6 +991,18 @@ public static class TransactionErrors
     public static readonly Error SplitNotAllowed = Error.Validation("Transaction.SplitNotAllowed", "Só receitas e despesas podem ser divididas entre categorias.");
     public static readonly Error SplitInstallment = Error.Validation("Transaction.SplitInstallment", "Parcelas de compras parceladas não podem ser divididas.");
     public static readonly Error InvalidSplitParts = Error.Validation("Transaction.InvalidSplitParts", $"Divida em 2 a {Transaction.MaxSplitParts} partes, cada uma numa categoria diferente.");
+
+    public static readonly Error ShareNotAllowed = Error.Validation("Transaction.ShareNotAllowed", "Só despesas podem ser rateadas entre membros.");
+    public static readonly Error ShareInstallment = Error.Validation("Transaction.ShareInstallment", "Parcelas de compras parceladas não podem ser rateadas.");
+    public static readonly Error SharePayerRequired = Error.Validation("Transaction.SharePayerRequired", "Defina quem pagou (o responsável pelo lançamento) antes de ratear.");
+    public static readonly Error InvalidShareParts = Error.Validation("Transaction.InvalidShareParts", $"Rateie entre 2 e {Transaction.MaxShareParts} membros diferentes.");
+    public static readonly Error ShareMemberNotFound = Error.Validation("Transaction.ShareMemberNotFound", "Todos do rateio precisam ser membros ativos deste espaço.");
+
+    public static Error ShareMismatch(decimal parts, decimal total)
+    {
+        var culture = System.Globalization.CultureInfo.GetCultureInfo("pt-BR");
+        return Error.Validation("Transaction.ShareMismatch", $"As partes somam {parts.ToString("C2", culture)}, mas o lançamento é de {total.ToString("C2", culture)}: diferença de {Math.Abs(total - parts).ToString("C2", culture)}.");
+    }
 
     public static Error SplitMismatch(decimal parts, decimal total)
     {

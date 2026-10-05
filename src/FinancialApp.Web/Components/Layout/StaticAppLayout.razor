@@ -20,7 +20,7 @@
             {
                 <p class="sidebar__group">@group.Title</p>
                 <ul>
-                    @foreach (var item in group.Items)
+                    @foreach (var item in group.Items.Where(i => i.Feature is null))
                     {
                         <li>
                             <NavLink href="@item.Href" Match="@(item.Exact ? NavLinkMatch.All : NavLinkMatch.Prefix)" class="sidebar__link">

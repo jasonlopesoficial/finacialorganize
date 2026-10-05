@@ -210,7 +210,7 @@ public sealed class TransactionCommandHandlers(
 
     public async Task<Result> Handle(UpdateTransactionCommand command, CancellationToken cancellationToken)
     {
-        var transaction = await db.Set<Transaction>().Include(t => t.Tags).Include(t => t.Splits).SingleOrDefaultAsync(t => t.Id == command.TransactionId, cancellationToken);
+        var transaction = await db.Set<Transaction>().Include(t => t.Tags).Include(t => t.Splits).Include(t => t.Shares).SingleOrDefaultAsync(t => t.Id == command.TransactionId, cancellationToken);
         if (transaction is null)
         {
             return TransactionErrors.NotFound;

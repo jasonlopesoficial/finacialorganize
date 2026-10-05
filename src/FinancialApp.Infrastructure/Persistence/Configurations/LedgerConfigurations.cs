@@ -170,6 +170,11 @@ internal sealed class TransactionConfiguration : IEntityTypeConfiguration<Financ
             .HasPrincipalKey(x => new { x.WorkspaceId, x.Id })
             .OnDelete(DeleteBehavior.Cascade);
         builder.Navigation(x => x.Splits).UsePropertyAccessMode(PropertyAccessMode.Field);
+        builder.HasMany(x => x.Shares).WithOne()
+            .HasForeignKey(l => new { l.WorkspaceId, l.TransactionId })
+            .HasPrincipalKey(x => new { x.WorkspaceId, x.Id })
+            .OnDelete(DeleteBehavior.Cascade);
+        builder.Navigation(x => x.Shares).UsePropertyAccessMode(PropertyAccessMode.Field);
 
         // Índices parciais da docs/09 §5.4 (listagem, saldo, relatórios, a pagar/receber, transferência).
         builder.Property(x => x.ExternalId).HasMaxLength(FinancialApp.Domain.Transactions.Transaction.ExternalIdMaxLength);
@@ -239,6 +244,44 @@ internal sealed class AttachmentConfiguration : IEntityTypeConfiguration<Financi
             .HasPrincipalKey(t => new { t.WorkspaceId, t.Id })
             .OnDelete(DeleteBehavior.Restrict);
         builder.HasIndex(x => new { x.WorkspaceId, x.TransactionId });
+    }
+}
+
+internal sealed class TransactionShareConfiguration : IEntityTypeConfiguration<FinancialApp.Domain.Transactions.TransactionShare>
+{
+    public void Configure(EntityTypeBuilder<FinancialApp.Domain.Transactions.TransactionShare> builder)
+    {
+        builder.ToTable("transaction_shares", Schemas.Ledger, t => t.HasCheckConstraint("ck_transaction_shares_amount", "amount > 0"));
+        builder.HasKey(x => x.Id);
+        builder.HasOne<WorkspaceMember>().WithMany()
+            .HasForeignKey(x => new { x.WorkspaceId, x.MemberId })
+            .HasPrincipalKey(m => new { m.WorkspaceId, m.Id })
+            .OnDelete(DeleteBehavior.Restrict);
+        builder.HasIndex(x => new { x.TransactionId, x.MemberId }).IsUnique();
+        builder.HasIndex(x => new { x.WorkspaceId, x.MemberId });
+    }
+}
+
+internal sealed class MemberSettlementConfiguration : IEntityTypeConfiguration<FinancialApp.Domain.Family.MemberSettlement>
+{
+    public void Configure(EntityTypeBuilder<FinancialApp.Domain.Family.MemberSettlement> builder)
+    {
+        builder.ToTable("member_settlements", Schemas.Ledger, t =>
+        {
+            t.HasCheckConstraint("ck_member_settlements_amount", "amount > 0");
+            t.HasCheckConstraint("ck_member_settlements_members", "from_member_id <> to_member_id");
+        });
+        builder.HasKey(x => x.Id);
+        builder.Property(x => x.Notes).HasMaxLength(FinancialApp.Domain.Family.MemberSettlement.NotesMaxLength);
+        builder.HasOne<WorkspaceMember>().WithMany()
+            .HasForeignKey(x => new { x.WorkspaceId, x.FromMemberId })
+            .HasPrincipalKey(m => new { m.WorkspaceId, m.Id })
+            .OnDelete(DeleteBehavior.Restrict);
+        builder.HasOne<WorkspaceMember>().WithMany()
+            .HasForeignKey(x => new { x.WorkspaceId, x.ToMemberId })
+            .HasPrincipalKey(m => new { m.WorkspaceId, m.Id })
+            .OnDelete(DeleteBehavior.Restrict);
+        builder.HasIndex(x => new { x.WorkspaceId, x.Date }).HasFilter("NOT is_deleted");
     }
 }
 

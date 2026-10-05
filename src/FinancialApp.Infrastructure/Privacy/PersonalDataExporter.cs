@@ -83,6 +83,9 @@ public sealed class PersonalDataExporter(AppDbContext db, IWorkspaceDirectory di
         var transactions = await db.Set<Transaction>().AsNoTracking().OrderBy(t => t.Date).ToListAsync(ct);
         var transactionNames = transactions.ToDictionary(t => t.Id, t => $"{t.Date:yyyy-MM-dd} {t.Description}");
         var attachments = await db.Set<Attachment>().AsNoTracking().OrderBy(a => a.CreatedAt).ToListAsync(ct);
+        var memberNames = await db.Set<FinancialApp.Domain.Workspaces.WorkspaceMember>().AsNoTracking().ToDictionaryAsync(m => m.Id, m => m.DisplayName, ct);
+        var shares = await db.Set<TransactionShare>().AsNoTracking().ToListAsync(ct);
+        var settlements = await db.Set<FinancialApp.Domain.Family.MemberSettlement>().AsNoTracking().OrderBy(s => s.Date).ToListAsync(ct);
         var recurring = await db.Set<RecurringTransaction>().AsNoTracking().ToListAsync(ct);
         var debts = await db.Set<Debt>().AsNoTracking().Include(d => d.Payments).ToListAsync(ct);
         var plans = await db.Set<DebtPlan>().AsNoTracking().OrderBy(p => p.CreatedAt).ToListAsync(ct);
@@ -113,6 +116,10 @@ public sealed class PersonalDataExporter(AppDbContext db, IWorkspaceDirectory di
                 }))),
             ("anexos.csv", Csv(["lancamento", "arquivo", "tipo", "tamanho_bytes", "enviado_em"],
                 attachments.Select(a => new object?[] { transactionNames.GetValueOrDefault(a.TransactionId), a.FileName, a.ContentType, a.SizeBytes, a.CreatedAt }))),
+            ("rateios.csv", Csv(["lancamento", "membro", "parte"],
+                shares.Select(p => new object?[] { transactionNames.GetValueOrDefault(p.TransactionId), memberNames.GetValueOrDefault(p.MemberId), p.Amount }))),
+            ("acertos_entre_membros.csv", Csv(["data", "de", "para", "valor", "observacoes"],
+                settlements.Select(x => new object?[] { x.Date, memberNames.GetValueOrDefault(x.FromMemberId), memberNames.GetValueOrDefault(x.ToMemberId), x.Amount, x.Notes }))),
             ("recorrencias.csv", Csv(["descricao", "tipo", "valor", "frequencia", "intervalo", "inicio", "fim", "situacao", "categoria"],
                 recurring.Select(r => new object?[] { r.Description, r.Type, r.Amount.Amount, r.Frequency, r.Interval, r.StartDate, r.EndDate, r.Status, names.GetValueOrDefault(r.CategoryId) }))),
             ("dividas.csv", Csv(["credor", "tipo", "saldo", "data_saldo", "taxa", "periodo_taxa", "parcela", "minimo", "vencimento", "parcelas_restantes", "situacao"],

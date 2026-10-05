@@ -12,6 +12,7 @@
 | GEN | Regras gerais (dinheiro, datas, tempo) |
 | WS | Workspace |
 | MEM | Membros, papéis e permissões |
+| FAM | Família avançada: rateio, acertos e visão por membro (V2) |
 | INV | Convites |
 | SUB | Assinatura (resumo) |
 | ACC | Contas financeiras e saldo |
@@ -103,8 +104,21 @@ Legenda: ✓ permitido · ◐ restrito (ver nota) · ✗ negado.
 | Exportar dados do workspace | ✓ | ✓ | ✗ | ✗ |
 | Ver log de auditoria do workspace | ✓ | ✓ | ✗ | ✗ |
 | Transferir propriedade / excluir workspace | ✓ | ✗ | ✗ | ✗ |
+| Dividir despesa entre membros (V2, flag `FamilySharing`) | ✓ | ✓ | ◐ (BR-MEM-008) | ✗ |
+| Registrar/excluir acerto entre membros (V2) | ✓ | ✓ | ◐ (BR-FAM-005) | ✗ |
 
 As permissões são implementadas como **policies nomeadas** (`Workspace.Transactions.Write` etc.) mapeadas para papéis, nunca como checagem de string de papel espalhada pelo código.
+
+## FAM — Família avançada (V2, T-303)
+
+| ID | Regra |
+|---|---|
+| BR-FAM-001 | Disponível só em workspace `Family` com a flag `FamilySharing` ligada (globalmente ou para o workspace). Fora disso, os casos de uso devolvem `Family.Disabled`. |
+| BR-FAM-002 | Rateio: uma **despesa** (não parcela de compra parcelada, não lançamento automático) é dividida entre 2 e 6 membros ativos distintos; as partes, positivas com 2 casas, somam exatamente o valor (a mensagem mostra a diferença). Quem pagou é o **responsável** pelo lançamento e precisa estar definido; pode não ter parte (pagou só pelos outros). Em "partes iguais", a diferença de centavos vai para a primeira parte. |
+| BR-FAM-003 | Mudar o valor da despesa ou remover o responsável desfaz o rateio; trocar o responsável mantém as partes (muda quem pagou). |
+| BR-FAM-004 | Saldo entre membros (motor `FamilyBalanceEngine`, puro): cada rateio credita a quem pagou as partes dos outros e debita de cada um a própria parte; acertos reduzem a dívida de quem pagou. Sugestões casam o maior devedor com o maior credor até zerar (no máximo membros − 1 transferências). Considera todos os meses. |
+| BR-FAM-005 | Acerto é só um registro do pagamento feito entre pessoas fora do sistema: **não** é receita, despesa nem transferência entre contas. Owner/Admin registram e excluem qualquer acerto; Member só os de que participa (ou que registrou); Viewer só consulta. Data não pode ser futura. |
+| BR-FAM-006 | Visão por membro no mês, por competência, sem transferências, pagamentos de fatura nem ajustes automáticos: "Pagou" = despesas de que é responsável; "Gasto dele(a)" = despesas não rateadas de que é responsável + as partes dele nos rateios. Lançamentos sem responsável aparecem à parte. |
 
 ## INV — Convites
 

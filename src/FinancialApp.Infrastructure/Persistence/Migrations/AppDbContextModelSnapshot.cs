@@ -1597,6 +1597,92 @@ namespace FinancialApp.Infrastructure.Persistence.Migrations
                         });
                 });
 
+            modelBuilder.Entity("FinancialApp.Domain.Family.MemberSettlement", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<decimal>("Amount")
+                        .HasPrecision(19, 4)
+                        .HasColumnType("numeric(19,4)")
+                        .HasColumnName("amount");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<Guid?>("CreatedByUserId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("created_by_user_id");
+
+                    b.Property<DateOnly>("Date")
+                        .HasColumnType("date")
+                        .HasColumnName("date");
+
+                    b.Property<DateTimeOffset?>("DeletedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("deleted_at");
+
+                    b.Property<Guid>("FromMemberId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("from_member_id");
+
+                    b.Property<bool>("IsDeleted")
+                        .HasColumnType("boolean")
+                        .HasColumnName("is_deleted");
+
+                    b.Property<string>("Notes")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("notes");
+
+                    b.Property<uint>("RowVersion")
+                        .IsConcurrencyToken()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("xid")
+                        .HasColumnName("xmin");
+
+                    b.Property<Guid>("ToMemberId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("to_member_id");
+
+                    b.Property<DateTimeOffset?>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at");
+
+                    b.Property<Guid?>("UpdatedByUserId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("updated_by_user_id");
+
+                    b.Property<Guid>("WorkspaceId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("workspace_id");
+
+                    b.HasKey("Id")
+                        .HasName("pk_member_settlements");
+
+                    b.HasIndex("WorkspaceId")
+                        .HasDatabaseName("ix_member_settlements_workspace_id");
+
+                    b.HasIndex("WorkspaceId", "Date")
+                        .HasDatabaseName("ix_member_settlements_workspace_id_date")
+                        .HasFilter("NOT is_deleted");
+
+                    b.HasIndex("WorkspaceId", "FromMemberId")
+                        .HasDatabaseName("ix_member_settlements_workspace_id_from_member_id");
+
+                    b.HasIndex("WorkspaceId", "ToMemberId")
+                        .HasDatabaseName("ix_member_settlements_workspace_id_to_member_id");
+
+                    b.ToTable("member_settlements", "ledger", t =>
+                        {
+                            t.HasCheckConstraint("ck_member_settlements_amount", "amount > 0");
+
+                            t.HasCheckConstraint("ck_member_settlements_members", "from_member_id <> to_member_id");
+                        });
+                });
+
             modelBuilder.Entity("FinancialApp.Domain.Goals.Goal", b =>
                 {
                     b.Property<Guid>("Id")
@@ -3212,6 +3298,57 @@ namespace FinancialApp.Infrastructure.Persistence.Migrations
                         });
                 });
 
+            modelBuilder.Entity("FinancialApp.Domain.Transactions.TransactionShare", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<decimal>("Amount")
+                        .HasPrecision(19, 4)
+                        .HasColumnType("numeric(19,4)")
+                        .HasColumnName("amount");
+
+                    b.Property<Guid>("MemberId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("member_id");
+
+                    b.Property<uint>("RowVersion")
+                        .IsConcurrencyToken()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("xid")
+                        .HasColumnName("xmin");
+
+                    b.Property<Guid>("TransactionId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("transaction_id");
+
+                    b.Property<Guid>("WorkspaceId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("workspace_id");
+
+                    b.HasKey("Id")
+                        .HasName("pk_transaction_shares");
+
+                    b.HasIndex("WorkspaceId")
+                        .HasDatabaseName("ix_transaction_shares_workspace_id");
+
+                    b.HasIndex("TransactionId", "MemberId")
+                        .IsUnique()
+                        .HasDatabaseName("ix_transaction_shares_transaction_id_member_id");
+
+                    b.HasIndex("WorkspaceId", "MemberId")
+                        .HasDatabaseName("ix_transaction_shares_workspace_id_member_id");
+
+                    b.HasIndex("WorkspaceId", "TransactionId")
+                        .HasDatabaseName("ix_transaction_shares_workspace_id_transaction_id");
+
+                    b.ToTable("transaction_shares", "ledger", t =>
+                        {
+                            t.HasCheckConstraint("ck_transaction_shares_amount", "amount > 0");
+                        });
+                });
+
             modelBuilder.Entity("FinancialApp.Domain.Transactions.TransactionSplit", b =>
                 {
                     b.Property<Guid>("Id")
@@ -4660,6 +4797,25 @@ namespace FinancialApp.Infrastructure.Persistence.Migrations
                         .HasConstraintName("fk_debt_plans_workspace_workspace_id");
                 });
 
+            modelBuilder.Entity("FinancialApp.Domain.Family.MemberSettlement", b =>
+                {
+                    b.HasOne("FinancialApp.Domain.Workspaces.WorkspaceMember", null)
+                        .WithMany()
+                        .HasForeignKey("WorkspaceId", "FromMemberId")
+                        .HasPrincipalKey("WorkspaceId", "Id")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_member_settlements_workspace_member_workspace_id_from_membe");
+
+                    b.HasOne("FinancialApp.Domain.Workspaces.WorkspaceMember", null)
+                        .WithMany()
+                        .HasForeignKey("WorkspaceId", "ToMemberId")
+                        .HasPrincipalKey("WorkspaceId", "Id")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_member_settlements_workspace_member_workspace_id_to_member_");
+                });
+
             modelBuilder.Entity("FinancialApp.Domain.Goals.Goal", b =>
                 {
                     b.HasOne("FinancialApp.Domain.Workspaces.Workspace", null)
@@ -4944,6 +5100,25 @@ namespace FinancialApp.Infrastructure.Persistence.Migrations
                         .HasConstraintName("fk_transactions_workspace_member_workspace_id_responsible_memb");
                 });
 
+            modelBuilder.Entity("FinancialApp.Domain.Transactions.TransactionShare", b =>
+                {
+                    b.HasOne("FinancialApp.Domain.Workspaces.WorkspaceMember", null)
+                        .WithMany()
+                        .HasForeignKey("WorkspaceId", "MemberId")
+                        .HasPrincipalKey("WorkspaceId", "Id")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_transaction_shares_workspace_member_workspace_id_member_id");
+
+                    b.HasOne("FinancialApp.Domain.Transactions.Transaction", null)
+                        .WithMany("Shares")
+                        .HasForeignKey("WorkspaceId", "TransactionId")
+                        .HasPrincipalKey("WorkspaceId", "Id")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_transaction_shares_transactions_workspace_id_transaction_id");
+                });
+
             modelBuilder.Entity("FinancialApp.Domain.Transactions.TransactionSplit", b =>
                 {
                     b.HasOne("FinancialApp.Domain.Categories.Category", null)
@@ -5215,6 +5390,8 @@ namespace FinancialApp.Infrastructure.Persistence.Migrations
 
             modelBuilder.Entity("FinancialApp.Domain.Transactions.Transaction", b =>
                 {
+                    b.Navigation("Shares");
+
                     b.Navigation("Splits");
 
                     b.Navigation("Tags");

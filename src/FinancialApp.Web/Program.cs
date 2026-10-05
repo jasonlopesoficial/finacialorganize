@@ -127,7 +127,7 @@ app.MapGet("/privacy/exports/{exportId:guid}", async (Guid exportId, string? tok
     .RequireAuthorization()
     .ExcludeFromDescription();
 
-app.MapApi().MapTenancyEndpoints().MapAccountsEndpoints().MapCategoriesEndpoints().MapTransactionsEndpoints().MapCardsEndpoints().MapRecurringEndpoints().MapBudgetsEndpoints().MapDashboardEndpoints().MapCashFlowEndpoints().MapHealthEndpoints().MapGoalsEndpoints().MapWealthEndpoints().MapRecoveryEndpoints().MapSimulationEndpoints().MapInsightEndpoints().MapReportEndpoints().MapDebtsEndpoints().MapOnboardingEndpoints().MapImportsEndpoints();
+app.MapApi().MapTenancyEndpoints().MapAccountsEndpoints().MapCategoriesEndpoints().MapTransactionsEndpoints().MapCardsEndpoints().MapRecurringEndpoints().MapBudgetsEndpoints().MapDashboardEndpoints().MapCashFlowEndpoints().MapHealthEndpoints().MapGoalsEndpoints().MapWealthEndpoints().MapRecoveryEndpoints().MapSimulationEndpoints().MapInsightEndpoints().MapReportEndpoints().MapDebtsEndpoints().MapOnboardingEndpoints().MapImportsEndpoints().MapFamilyEndpoints();
 app.MapPaymentWebhooks();
 app.MapThemePreference();
 app.MapJobs();

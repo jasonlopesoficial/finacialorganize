@@ -1,0 +1,363 @@
+@page "/familia"
+@using System.Globalization
+@using FinancialApp.Application.Common.Messaging
+@using FinancialApp.Application.Family
+@using FinancialApp.Domain.Common
+@using FinancialApp.Domain.Workspaces
+@using Syncfusion.Blazor.Popups
+@inject IQueryHandler<GetFamilyOverviewQuery, Result<FamilyOverview>> GetOverview
+@inject ICommandHandler<RecordSettlementCommand, Result<Guid>> RecordSettlement
+@inject ICommandHandler<DeleteSettlementCommand, Result> DeleteSettlement
+
+<PageTitle>Família · FinancialApp</PageTitle>
+
+<div class="row-between page-heading">
+    <PageHeader Title="Família" Subtitle="Quem gastou o quê e como acertar as despesas divididas" />
+</div>
+
+<PageMessage Content="_message" />
+
+@if (_disabled)
+{
+    <EmptyState Title="Recurso indisponível" Description="O rateio entre membros está disponível em espaços familiares com o recurso de família ativado." />
+}
+else if (_overview is not { } view)
+{
+    <LoadingSkeleton Label="Carregando a família…" />
+}
+else
+{
+    <section class="card" aria-labelledby="balance-title">
+        <div class="panel-head">
+            <h2 id="balance-title">Acertos entre vocês</h2>
+            <span class="panel-head__hint">Todas as despesas divididas, de qualquer mês</span>
+        </div>
+        @if (view.ActiveMembers.Count < 2)
+        {
+            <p class="field-hint">Para dividir despesas, convide outra pessoa em <a href="workspace/membros">Membros</a>. Cada uma entra com o próprio login.</p>
+        }
+        else if (view.RecentShared.Count == 0 && view.Settlements.Count == 0)
+        {
+            <p class="field-hint">Nenhuma despesa dividida ainda.</p>
+        }
+        else if (view.Transfers.Count == 0)
+        {
+            <p class="family-settled"><Icon Name="check" Size="18" /> Tudo acertado: ninguém deve nada a ninguém.</p>
+        }
+        else
+        {
+            <ul class="item-list family-transfers">
+                @foreach (var transfer in view.Transfers)
+                {
+                    <li class="item-row">
+                        <span class="item-row__icon" aria-hidden="true"><Icon Name="transfer" Size="20" /></span>
+                        <span class="item-row__main">
+                            <span class="item-row__title">@transfer.FromName deve <MoneyText Value="transfer.Amount" /> a @transfer.ToName</span>
+                        </span>
+                        @if (CanRecord(transfer.FromMemberId, transfer.ToMemberId))
+                        {
+                            <button class="btn btn--small btn--primary" @onclick="() => OpenSettlement(transfer.FromMemberId, transfer.ToMemberId, transfer.Amount)">Registrar acerto</button>
+                        }
+                    </li>
+                }
+            </ul>
+        }
+
+        @if (view.Balances.Any(b => b.PaidForOthers > 0m || b.OwnSharesPaidByOthers > 0m || b.SettlementsPaid > 0m || b.SettlementsReceived > 0m))
+        {
+            <div class="table-scroll">
+                <table class="data-table">
+                    <caption class="visually-hidden">Saldo de cada membro no rateio</caption>
+                    <thead>
+                        <tr>
+                            <th scope="col">Membro</th>
+                            <th scope="col" class="num">Pagou pelos outros</th>
+                            <th scope="col" class="num">Parte paga por outros</th>
+                            <th scope="col" class="num">Acertos feitos</th>
+                            <th scope="col" class="num">Acertos recebidos</th>
+                            <th scope="col" class="num">Saldo</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var balance in view.Balances)
+                        {
+                            <tr>
+                                <th scope="row">@balance.Name</th>
+                                <td class="num"><MoneyText Value="balance.PaidForOthers" /></td>
+                                <td class="num"><MoneyText Value="balance.OwnSharesPaidByOthers" /></td>
+                                <td class="num"><MoneyText Value="balance.SettlementsPaid" /></td>
+                                <td class="num"><MoneyText Value="balance.SettlementsReceived" /></td>
+                                <td class="num"><strong><MoneyText Value="balance.Net" ShowTone="true" ShowPlusSign="@(balance.Net > 0m)" /></strong></td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+            <p class="field-hint">Saldo positivo: tem a receber. Negativo: deve aos outros.</p>
+        }
+        @if (view.CanRecordOwn && view.ActiveMembers.Count >= 2)
+        {
+            <div class="row-actions family-actions">
+                <button class="btn btn--small" @onclick="() => OpenSettlement(null, null, null)"><Icon Name="plus" Size="16" />Registrar outro acerto</button>
+            </div>
+        }
+    </section>
+
+    <section class="card" aria-labelledby="members-month-title">
+        <div class="panel-head family-month-head">
+            <h2 id="members-month-title">Por membro</h2>
+            <div class="month-nav" role="group" aria-label="Mês">
+                <button class="btn btn--small" @onclick="() => ShiftMonthAsync(-1)" aria-label="Mês anterior">‹</button>
+                <strong class="month-nav__label">@MonthLabel(view.Month)</strong>
+                <button class="btn btn--small" @onclick="() => ShiftMonthAsync(1)" aria-label="Próximo mês">›</button>
+            </div>
+        </div>
+        <div class="family-members">
+            @foreach (var member in view.Members)
+            {
+                <article class="family-member">
+                    <header class="family-member__head">
+                        <span class="avatar" aria-hidden="true">@FinancialApp.Web.Components.Layout.AppNavigation.Initial(member.Name)</span>
+                        <span>
+                            <strong>@member.Name</strong>
+                            <span class="family-member__role">@RoleName(member.Role)</span>
+                        </span>
+                    </header>
+                    <dl class="family-member__figures">
+                        <div><dt>Receitas</dt><dd><MoneyText Value="member.Income" /></dd></div>
+                        <div><dt>Pagou</dt><dd><MoneyText Value="member.Paid" /></dd></div>
+                        <div><dt>Gasto dele(a)</dt><dd><strong><MoneyText Value="member.Consumption" /></strong></dd></div>
+                    </dl>
+                    @if (member.TopCategories.Count > 0)
+                    {
+                        <ul class="family-member__categories" aria-label="@($"Maiores gastos de {member.Name}")">
+                            @foreach (var category in member.TopCategories)
+                            {
+                                <li><span>@category.Category</span><MoneyText Value="category.Amount" /></li>
+                            }
+                        </ul>
+                    }
+                    else
+                    {
+                        <p class="field-hint">Sem despesas no mês.</p>
+                    }
+                </article>
+            }
+        </div>
+        @if (view.UnassignedIncome > 0m || view.UnassignedExpenses > 0m)
+        {
+            <p class="field-hint">Sem responsável definido no mês: <MoneyText Value="view.UnassignedIncome" /> em receitas e <MoneyText Value="view.UnassignedExpenses" /> em despesas. Defina o responsável no lançamento para que entrem na conta de alguém.</p>
+        }
+        <p class="field-hint">"Pagou" é o que saiu do bolso de cada um (lançamentos de que é responsável). "Gasto dele(a)" é o que ficou para a pessoa depois das divisões. Por competência, sem transferências nem pagamentos de fatura.</p>
+    </section>
+
+    <section class="card" aria-labelledby="shared-title">
+        <div class="panel-head"><h2 id="shared-title">Despesas divididas recentes</h2></div>
+        @if (view.RecentShared.Count == 0)
+        {
+            <p class="field-hint">Nenhuma ainda. Em Lançamentos, abra "Mais ações" de uma despesa e escolha "Dividir entre membros".</p>
+        }
+        else
+        {
+            <ul class="item-list">
+                @foreach (var item in view.RecentShared)
+                {
+                    <li class="item-row">
+                        <span class="item-row__main">
+                            <span class="item-row__title">@item.Description</span>
+                            <span class="item-row__meta">@item.Date.ToString("dd/MM/yyyy", PtBr) · pago por @item.PayerName · @string.Join(", ", item.Shares.Select(s => $"{s.Name} {MoneyFormatter.Format(s.Amount)}"))</span>
+                        </span>
+                        <strong><MoneyText Value="item.Total" /></strong>
+                    </li>
+                }
+            </ul>
+        }
+    </section>
+
+    @if (view.Settlements.Count > 0)
+    {
+        <section class="card" aria-labelledby="settlements-title">
+            <div class="panel-head"><h2 id="settlements-title">Acertos registrados</h2></div>
+            <ul class="item-list">
+                @foreach (var settlement in view.Settlements)
+                {
+                    <li class="item-row">
+                        <span class="item-row__main">
+                            <span class="item-row__title">@settlement.FromName pagou <MoneyText Value="settlement.Amount" /> a @settlement.ToName</span>
+                            <span class="item-row__meta">@settlement.Date.ToString("dd/MM/yyyy", PtBr)@(settlement.Notes is null ? null : $" · {settlement.Notes}")</span>
+                        </span>
+                        @if (settlement.CanDelete)
+                        {
+                            <button class="icon-button icon-button--danger" disabled="@_busy" @onclick="() => DeleteAsync(settlement)" aria-label="@($"Excluir acerto de {settlement.FromName}")" title="Excluir"><Icon Name="trash" Size="18" /></button>
+                        }
+                    </li>
+                }
+            </ul>
+        </section>
+    }
+
+    <p class="assumptions-note">Acertos são pagamentos feitos entre vocês fora do sistema: não entram como receita nem despesa. Quem pagou uma despesa é o responsável pelo lançamento. Motor @view.EngineVersion.</p>
+
+    <SfDialog Width="min(480px, 94vw)" IsModal="true" ShowCloseIcon="true" CloseOnEscape="true" @bind-Visible="_settlementOpen">
+        <DialogTemplates>
+            <Header>Registrar acerto</Header>
+            <Content>
+                <div class="form-stack">
+                    @if (_formError is not null)
+                    {
+                        <div class="status-message status-message--error" role="alert">@_formError</div>
+                    }
+                    <div class="form-grid">
+                        <div class="form-field">
+                            <label for="settle-from">Quem pagou</label>
+                            <AppSelect TValue="string" Id="settle-from" @bind-Value="_form.From" Options="MemberOptions" />
+                        </div>
+                        <div class="form-field">
+                            <label for="settle-to">Para quem</label>
+                            <AppSelect TValue="string" Id="settle-to" @bind-Value="_form.To" Options="MemberOptions" />
+                        </div>
+                    </div>
+                    <div class="form-grid">
+                        <div class="form-field">
+                            <label for="settle-amount">Valor</label>
+                            <MoneyInput Id="settle-amount" @bind-Value="_form.Amount" />
+                        </div>
+                        <div class="form-field">
+                            <label for="settle-date">Data</label>
+                            <Syncfusion.Blazor.Calendars.SfDatePicker TValue="DateOnly" ID="settle-date" @bind-Value="_form.Date" Max="@view.Today.ToDateTime(TimeOnly.MinValue)" Format="dd/MM/yyyy" Placeholder="dd/mm/aaaa" ShowClearButton="false" CssClass="date-input" DayHeaderFormat="Syncfusion.Blazor.Calendars.DayHeaderFormats.Narrow" />
+                        </div>
+                    </div>
+                    <div class="form-field">
+                        <label for="settle-notes">Observações</label>
+                        <InputText id="settle-notes" @bind-Value="_form.Notes" maxlength="200" placeholder="Ex.: Pix de 10/10" />
+                    </div>
+                    <div class="row-actions">
+                        <button type="button" class="btn btn--primary" disabled="@_busy" @onclick="SaveSettlementAsync">Registrar</button>
+                        <button type="button" class="btn" @onclick="() => _settlementOpen = false">Cancelar</button>
+                    </div>
+                </div>
+            </Content>
+        </DialogTemplates>
+    </SfDialog>
+}
+
+@code {
+    private static readonly CultureInfo PtBr = CultureInfo.GetCultureInfo("pt-BR");
+
+    private FamilyOverview? _overview;
+    private StatusMessageContent? _message;
+    private DateOnly? _month;
+    private bool _disabled;
+    private bool _busy;
+    private bool _settlementOpen;
+    private string? _formError;
+    private SettlementForm _form = new();
+
+    private List<SelectOption<string>> MemberOptions => [.. (_overview?.ActiveMembers ?? []).Select(m => new SelectOption<string>(m.MemberId.ToString(), m.Name))];
+
+    protected override Task OnInitializedAsync() => LoadAsync();
+
+    private async Task LoadAsync()
+    {
+        var result = await GetOverview.Handle(new GetFamilyOverviewQuery(_month), CancellationToken.None);
+        if (result.IsFailure)
+        {
+            _disabled = result.Error.Code == FinancialApp.Domain.Family.FamilyErrors.Disabled.Code;
+            if (!_disabled)
+            {
+                _message = StatusMessageContent.Error(result.Error.Message);
+            }
+
+            return;
+        }
+
+        _overview = result.Value;
+        _month = result.Value.Month;
+    }
+
+    private async Task ShiftMonthAsync(int delta)
+    {
+        _month = (_month ?? _overview!.Month).AddMonths(delta);
+        await LoadAsync();
+    }
+
+    private bool CanRecord(Guid from, Guid to) =>
+        _overview!.CanRecordAny || (_overview.CanRecordOwn && (_overview.MyMemberId == from || _overview.MyMemberId == to));
+
+    private void OpenSettlement(Guid? from, Guid? to, decimal? amount)
+    {
+        _formError = null;
+        _form = new SettlementForm
+        {
+            From = (from ?? _overview!.MyMemberId)?.ToString() ?? string.Empty,
+            To = to?.ToString() ?? string.Empty,
+            Amount = amount is { } a ? MoneyFormatter.ToInput(a) : string.Empty,
+            Date = _overview!.Today,
+        };
+        _settlementOpen = true;
+    }
+
+    private async Task SaveSettlementAsync()
+    {
+        if (!Guid.TryParse(_form.From, out var from) || !Guid.TryParse(_form.To, out var to))
+        {
+            _formError = "Escolha quem pagou e para quem.";
+            return;
+        }
+
+        if (!MoneyFormatter.TryParse(_form.Amount, out var amount))
+        {
+            _formError = "Informe o valor.";
+            return;
+        }
+
+        _busy = true;
+        var result = await RecordSettlement.Handle(new RecordSettlementCommand(from, to, amount, _form.Date, _form.Notes), CancellationToken.None);
+        _busy = false;
+        if (result.IsFailure)
+        {
+            _formError = result.Error is ValidationError v ? string.Join(" ", v.Errors.Select(e => e.Message)) : result.Error.Message;
+            return;
+        }
+
+        _settlementOpen = false;
+        _message = StatusMessageContent.Success("Acerto registrado.");
+        await LoadAsync();
+    }
+
+    private async Task DeleteAsync(SettlementView settlement)
+    {
+        _busy = true;
+        var result = await DeleteSettlement.Handle(new DeleteSettlementCommand(settlement.Id), CancellationToken.None);
+        _busy = false;
+        _message = result.IsSuccess ? StatusMessageContent.Success("Acerto excluído.") : StatusMessageContent.Error(result.Error.Message);
+        await LoadAsync();
+    }
+
+    private static string MonthLabel(DateOnly month)
+    {
+        var text = month.ToString("MMMM 'de' yyyy", PtBr);
+        return char.ToUpperInvariant(text[0]) + text[1..];
+    }
+
+    private static string RoleName(WorkspaceRole role) => role switch
+    {
+        WorkspaceRole.Owner => "Proprietário(a)",
+        WorkspaceRole.Admin => "Administrador(a)",
+        WorkspaceRole.Member => "Membro",
+        _ => "Visualizador(a)",
+    };
+
+    private sealed class SettlementForm
+    {
+        public string From { get; set; } = string.Empty;
+
+        public string To { get; set; } = string.Empty;
+
+        public string Amount { get; set; } = string.Empty;
+
+        public DateOnly Date { get; set; }
+
+        public string? Notes { get; set; }
+    }
+}

@@ -3244,3 +3244,110 @@
   color: var(--color-text-muted);
   font-size: var(--font-size-sm);
 }
+
+/* T-303: família avançada (rateio, acertos, visão por membro) */
+.family-settled {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin: 0 0 var(--space-3);
+  color: var(--color-positive);
+  font-weight: var(--font-weight-strong);
+}
+
+.family-transfers {
+  margin-bottom: var(--space-4);
+}
+
+.family-actions {
+  justify-content: flex-start;
+  margin-top: var(--space-3);
+}
+
+.family-month-head {
+  flex-wrap: wrap;
+  gap: var(--space-3);
+}
+
+.family-members {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(15rem, 1fr));
+  gap: var(--space-4);
+}
+
+.family-member {
+  display: grid;
+  gap: var(--space-3);
+  align-content: start;
+  padding: var(--space-4);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-input);
+  background: var(--color-surface-muted);
+}
+
+.family-member__head {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+}
+
+.family-member__head > span:last-child {
+  display: grid;
+}
+
+.family-member__role {
+  color: var(--color-text-muted);
+  font-size: var(--font-size-xs);
+}
+
+.family-member__figures {
+  display: grid;
+  gap: var(--space-1);
+  margin: 0;
+}
+
+.family-member__figures div {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+
+.family-member__figures dt {
+  color: var(--color-text-muted);
+}
+
+.family-member__figures dd {
+  margin: 0;
+}
+
+.family-member__categories {
+  display: grid;
+  gap: var(--space-1);
+  margin: 0;
+  padding: var(--space-3) 0 0;
+  border-top: 1px solid var(--color-border);
+  list-style: none;
+  font-size: var(--font-size-sm);
+}
+
+.family-member__categories li {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+
+.assumptions-note {
+  color: var(--color-text-muted);
+  font-size: var(--font-size-xs);
+}
+
+.share-row {
+  grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr);
+}
+
+.share-row__member {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  cursor: pointer;
+}

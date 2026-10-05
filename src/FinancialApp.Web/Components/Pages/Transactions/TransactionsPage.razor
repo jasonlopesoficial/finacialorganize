@@ -26,6 +26,8 @@
 @inject NavigationManager Navigation
 @inject ICommandHandler<FinancialApp.Application.Recurring.UpdateRecurringFromCommand, Result<Guid>> UpdateRecurringFrom
 @inject ICommandHandler<SplitTransactionCommand, Result> SplitTransaction
+@inject IQueryHandler<FinancialApp.Application.Family.GetShareOptionsQuery, Result<FinancialApp.Application.Family.ShareOptions>> GetShareOptions
+@inject ICommandHandler<FinancialApp.Application.Family.SetTransactionSharesCommand, Result> SetShares
 
 <PageTitle>Lançamentos · FinancialApp</PageTitle>
 
@@ -358,6 +360,10 @@ else
                     {
                         <button class="btn" @onclick="() => OpenSplit(item)">@(item.Splits is null ? "Dividir em categorias" : "Editar divisão")</button>
                     }
+                    @if (_shareOptions.Available && _shareOptions.Members.Count >= 2 && item.Type == TransactionType.Expense && item.Source != TransactionSource.System && item.InstallmentNumber is null)
+                    {
+                        <button class="btn" @onclick="() => OpenShare(item)">@(item.Shares is null ? "Dividir entre membros" : "Editar divisão entre membros")</button>
+                    }
                     <button class="btn" @onclick="() => { _pending = null; _attachmentsFor = item; }">@(item.AttachmentCount > 0 ? $"Comprovantes ({item.AttachmentCount})" : "Anexar comprovante")</button>
                     <button class="btn" @onclick="() => CancelAsync(item)">Cancelar lançamento</button>
                     <button class="btn btn--danger" @onclick="() => DeleteAsync(item)">Excluir</button>
@@ -414,12 +420,225 @@ else
     </DialogTemplates>
 </SfDialog>
 
+<SfDialog Width="min(560px, 94vw)" IsModal="true" ShowCloseIcon="true" CloseOnEscape="true" @bind-Visible="_shareOpen">
+    <DialogTemplates>
+        <Header>Dividir entre membros · @_share.Description</Header>
+        <Content>
+            <div class="form-stack">
+                @if (_share.PayerName is null)
+                {
+                    <p class="field-hint">Defina quem pagou (o responsável) editando o lançamento antes de dividir.</p>
+                }
+                else
+                {
+                    <p class="field-hint">Pago por <strong>@_share.PayerName</strong>. Marque quem divide os <MoneyText Value="_share.Total" />; quem pagou pode ficar de fora se pagou só pelos outros.</p>
+                    @if (_shareError is not null)
+                    {
+                        <div class="status-message status-message--error" role="alert">@_shareError</div>
+                    }
+                    <div class="segmented" role="group" aria-label="Forma de divisão">
+                        <button type="button" class="segmented__option" aria-pressed="@(_share.Equal ? "true" : "false")" @onclick="() => SetShareMode(true)">Partes iguais</button>
+                        <button type="button" class="segmented__option" aria-pressed="@(!_share.Equal ? "true" : "false")" @onclick="() => SetShareMode(false)">Valores</button>
+                    </div>
+                    <ul class="split-parts">
+                        @foreach (var row in _share.Rows)
+                        {
+                            <li class="split-parts__row share-row">
+                                <label class="share-row__member">
+                                    <input type="checkbox" checked="@row.Selected" @onchange="e => ToggleShare(row, (bool)e.Value!)" />
+                                    <span>@row.Name</span>
+                                </label>
+                                @if (_share.Equal)
+                                {
+                                    <span class="num">@(row.Selected ? MoneyFormatter.Format(MoneyFormatter.TryParse(row.Amount, out var v) ? v : 0m) : "—")</span>
+                                }
+                                else
+                                {
+                                    <MoneyInput Id="@($"share-{row.MemberId}")" @bind-Value="row.Amount" Disabled="@(!row.Selected)" />
+                                }
+                            </li>
+                        }
+                    </ul>
+                    <div class="split-summary @(ShareDifference == 0m ? "split-summary--ok" : "split-summary--off")" role="status">
+                        <span>Soma das partes: <strong><MoneyText Value="ShareSum" /></strong></span>
+                        <span>@(ShareDifference == 0m ? "Fecha com o total." : ShareDifference > 0m ? $"Faltam {MoneyFormatter.Format(ShareDifference)}." : $"Passa {MoneyFormatter.Format(-ShareDifference)} do total.")</span>
+                    </div>
+                    <div class="row-actions">
+                        <button type="button" class="btn btn--primary" disabled="@_busy" @onclick="SaveSharesAsync">Salvar divisão</button>
+                        @if (_share.HadShares)
+                        {
+                            <button type="button" class="btn" disabled="@_busy" @onclick="UndoSharesAsync">Desfazer divisão</button>
+                        }
+                        <button type="button" class="btn" @onclick="() => _shareOpen = false">Cancelar</button>
+                    </div>
+                }
+            </div>
+        </Content>
+    </DialogTemplates>
+</SfDialog>
+
 <InstallmentPlanDialog PlanId="_planId" OnClose="() => _planId = null" OnChanged="PlanChangedAsync" />
 
 <AttachmentsDialog TransactionId="_attachmentsFor?.Id" Description="@_attachmentsFor?.Description" OnClose="() => _attachmentsFor = null" OnChanged="LoadAsync" />
 
 @code {
     private TransactionListItem? _attachmentsFor;
+    private FinancialApp.Application.Family.ShareOptions _shareOptions = new(false, []);
+    private bool _shareOpen;
+    private string? _shareError;
+    private ShareForm _share = new();
+
+    private decimal ShareSum => _share.Rows.Where(r => r.Selected).Sum(r => MoneyFormatter.TryParse(r.Amount, out var v) ? v : 0m);
+
+    private decimal ShareDifference => _share.Total - ShareSum;
+
+    private void OpenShare(TransactionListItem item)
+    {
+        _pending = null;
+        _shareError = null;
+        var payer = item.ResponsibleMemberId is { } id ? _shareOptions.Members.FirstOrDefault(m => m.MemberId == id) : null;
+        var existing = item.Shares?.ToDictionary(s => s.MemberId, s => s.Amount);
+        _share = new ShareForm
+        {
+            TransactionId = item.Id,
+            Description = item.Description,
+            Total = item.Amount,
+            PayerName = payer?.Name,
+            HadShares = existing is not null,
+            Rows = [.. _shareOptions.Members.Select(m => new ShareRow
+            {
+                MemberId = m.MemberId,
+                Name = m.Name,
+                Selected = existing?.ContainsKey(m.MemberId) ?? true,
+                Amount = existing is not null && existing.TryGetValue(m.MemberId, out var a) ? MoneyFormatter.ToInput(a) : string.Empty,
+            })],
+        };
+
+        // Divisão salva com partes diferentes abre em "Valores"; nova, em partes iguais entre todos.
+        _share.Equal = existing is null || existing.Values.Distinct().Count() <= 1 || IsEqualSplit(existing.Values.ToList(), item.Amount);
+        if (_share.Equal)
+        {
+            Redistribute();
+        }
+
+        _shareOpen = true;
+    }
+
+    private static bool IsEqualSplit(IReadOnlyList<decimal> amounts, decimal total)
+    {
+        var expected = EqualParts(total, amounts.Count);
+        return amounts.OrderByDescending(a => a).SequenceEqual(expected.OrderByDescending(a => a));
+    }
+
+    /// <summary>Partes iguais em centavos; a diferença de arredondamento vai para a primeira (regra do projeto).</summary>
+    private static List<decimal> EqualParts(decimal total, int count)
+    {
+        var each = Math.Floor(total / count * 100m) / 100m;
+        var parts = Enumerable.Repeat(each, count).ToList();
+        parts[0] += total - (each * count);
+        return parts;
+    }
+
+    private void SetShareMode(bool equal)
+    {
+        _share.Equal = equal;
+        if (equal)
+        {
+            Redistribute();
+        }
+    }
+
+    private void ToggleShare(ShareRow row, bool selected)
+    {
+        row.Selected = selected;
+        if (!selected)
+        {
+            row.Amount = string.Empty;
+        }
+
+        if (_share.Equal)
+        {
+            Redistribute();
+        }
+    }
+
+    private void Redistribute()
+    {
+        var selected = _share.Rows.Where(r => r.Selected).ToList();
+        if (selected.Count == 0)
+        {
+            return;
+        }
+
+        var parts = EqualParts(_share.Total, selected.Count);
+        for (var i = 0; i < selected.Count; i++)
+        {
+            selected[i].Amount = MoneyFormatter.ToInput(parts[i]);
+        }
+    }
+
+    private async Task SaveSharesAsync()
+    {
+        var parts = new List<FinancialApp.Application.Family.SharePart>();
+        foreach (var row in _share.Rows.Where(r => r.Selected))
+        {
+            if (!MoneyFormatter.TryParse(row.Amount, out var amount))
+            {
+                _shareError = $"Informe o valor de {row.Name}.";
+                return;
+            }
+
+            parts.Add(new FinancialApp.Application.Family.SharePart(row.MemberId, amount));
+        }
+
+        await ApplySharesAsync(parts, "Despesa dividida entre membros.");
+    }
+
+    private Task UndoSharesAsync() => ApplySharesAsync([], "Divisão entre membros desfeita.");
+
+    private async Task ApplySharesAsync(IReadOnlyList<FinancialApp.Application.Family.SharePart> parts, string success)
+    {
+        _busy = true;
+        var result = await SetShares.Handle(new FinancialApp.Application.Family.SetTransactionSharesCommand(_share.TransactionId, parts), CancellationToken.None);
+        _busy = false;
+        if (result.IsFailure)
+        {
+            _shareError = result.Error is ValidationError v ? string.Join(" ", v.Errors.Select(e => e.Message)) : result.Error.Message;
+            return;
+        }
+
+        _shareOpen = false;
+        _message = StatusMessageContent.Success(success);
+        await LoadAsync();
+    }
+
+    private sealed class ShareForm
+    {
+        public Guid TransactionId { get; set; }
+
+        public string Description { get; set; } = string.Empty;
+
+        public decimal Total { get; set; }
+
+        public string? PayerName { get; set; }
+
+        public bool HadShares { get; set; }
+
+        public bool Equal { get; set; } = true;
+
+        public List<ShareRow> Rows { get; set; } = [];
+    }
+
+    private sealed class ShareRow
+    {
+        public Guid MemberId { get; set; }
+
+        public string Name { get; set; } = string.Empty;
+
+        public bool Selected { get; set; }
+
+        public string Amount { get; set; } = string.Empty;
+    }
 
     private Guid? _planId;
 
@@ -598,6 +817,8 @@ else
 
         var categories = await GetCategories.Handle(new GetCategoriesQuery(), CancellationToken.None);
         _categories = categories.IsSuccess ? categories.Value : null;
+        var shareOptions = await GetShareOptions.Handle(new FinancialApp.Application.Family.GetShareOptionsQuery(), CancellationToken.None);
+        _shareOptions = shareOptions.IsSuccess ? shareOptions.Value : _shareOptions;
         var cards = await GetCards.Handle(new FinancialApp.Application.CreditCards.GetCreditCardsQuery(), CancellationToken.None);
         _cards = cards.IsSuccess ? cards.Value.Cards : [];
         await LoadAsync();

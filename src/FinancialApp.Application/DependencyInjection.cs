@@ -18,6 +18,7 @@ public static class DependencyInjection
         services.AddScoped<ScopedExecutionGate>();
         services.AddScoped<FinancialApp.Application.Common.Abstractions.WorkspaceClock>();
         services.AddScoped<FinancialApp.Application.Transactions.TransactionSupport>();
+        services.AddScoped<FinancialApp.Application.Family.FamilySharingGate>();
         services.AddScoped<FinancialApp.Application.CreditCards.InvoiceLedger>();
         services.AddScoped<FinancialApp.Application.Recurring.RecurringMaterializer>();
         services.AddScoped<FinancialApp.Application.Budgets.BudgetCalculator>();
