@@ -59,7 +59,8 @@ public sealed class WorkspaceDeletionHandlers(
     {
         var userId = currentUser.UserId!.Value;
         var workspace = await LoadAsync(cancellationToken);
-        if (!string.Equals(command.ConfirmationName.Trim(), workspace.Name.Trim(), StringComparison.OrdinalIgnoreCase))
+        // Sem diferenciar acentos, maiúsculas nem espaços extras ("familia lopes" confirma "Família Lopes").
+        if (TextNormalizer.Normalize(command.ConfirmationName) != TextNormalizer.Normalize(workspace.Name))
         {
             return WorkspaceErrors.DeletionConfirmationMismatch;
         }

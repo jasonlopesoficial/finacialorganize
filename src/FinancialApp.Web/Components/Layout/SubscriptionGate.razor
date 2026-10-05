@@ -29,6 +29,9 @@
 
     private bool IsOnSubscriptionPage => NavigationManager.ToBaseRelativePath(NavigationManager.Uri).StartsWith("assinatura", StringComparison.OrdinalIgnoreCase);
 
+    /// <summary>Sem assinatura, ainda dá para excluir o espaço (BR-WS-009, LGPD): a página de configurações não é redirecionada.</summary>
+    private bool IsOnWorkspaceSettings => NavigationManager.ToBaseRelativePath(NavigationManager.Uri).StartsWith("workspace/configuracoes", StringComparison.OrdinalIgnoreCase);
+
     protected override async Task OnInitializedAsync()
     {
         // Exclusão agendada: o aviso da exclusão tem prioridade (a assinatura já foi cancelada de propósito).
@@ -44,7 +47,7 @@
         }
 
         _view = result.Value;
-        if (_view.Access == SubscriptionAccess.Blocked && !IsOnSubscriptionPage)
+        if (_view.Access == SubscriptionAccess.Blocked && !IsOnSubscriptionPage && !IsOnWorkspaceSettings)
         {
             NavigationManager.NavigateTo("assinatura", forceLoad: true);
             return;

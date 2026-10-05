@@ -42,14 +42,20 @@ else
                 <div class="form-field">
                     <label for="delete-name">Digite o nome do espaço: <strong>@view.WorkspaceName</strong></label>
                     @* Atualiza a cada tecla: o botão libera assim que o nome confere, sem precisar sair do campo. *@
-                    <input id="delete-name" type="text" @bind="_form.ConfirmationName" @bind:event="oninput" autocomplete="off" />
+                    <input id="delete-name" type="text" @bind="_form.ConfirmationName" @bind:event="oninput" autocomplete="off" aria-describedby="delete-name-check" />
+                    @if (!string.IsNullOrWhiteSpace(_form.ConfirmationName))
+                    {
+                        <span id="delete-name-check" class="@(NameMatches ? "field-ok" : "field-error")" aria-live="polite">
+                            @(NameMatches ? "✓ O nome confere." : $"O nome ainda não confere com \"{view.WorkspaceName}\".")
+                        </span>
+                    }
                 </div>
                 <div class="form-field">
                     <label for="delete-password">Sua senha</label>
-                    <InputText id="delete-password" type="password" @bind-Value="_form.Password" autocomplete="current-password" />
+                    <input id="delete-password" type="password" @bind="_form.Password" @bind:event="oninput" autocomplete="current-password" />
                 </div>
                 <div class="row-actions danger-zone__actions">
-                    <button type="submit" class="btn btn--danger" disabled="@(_busy || !NameMatches)">Excluir este espaço</button>
+                    <button type="submit" class="btn btn--danger" disabled="@(_busy || string.IsNullOrWhiteSpace(_form.ConfirmationName) || string.IsNullOrEmpty(_form.Password))">Excluir este espaço</button>
                 </div>
             </EditForm>
         }
@@ -62,7 +68,7 @@ else
     private DeleteForm _form = new();
     private bool _busy;
 
-    private bool NameMatches => _view is not null && string.Equals(_form.ConfirmationName?.Trim(), _view.WorkspaceName.Trim(), StringComparison.OrdinalIgnoreCase);
+    private bool NameMatches => _view is not null && FinancialApp.Domain.Common.TextNormalizer.Normalize(_form.ConfirmationName) == FinancialApp.Domain.Common.TextNormalizer.Normalize(_view.WorkspaceName);
 
     protected override async Task OnInitializedAsync()
     {

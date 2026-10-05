@@ -57,7 +57,7 @@ public sealed class WorkspaceDeletionTests(PostgresFixture db) : IAsyncLifetime
                 .Error.ShouldBe(WorkspaceErrors.DeletionConfirmationMismatch);
             (await owner.HandleAsync<RequestWorkspaceDeletionCommand, Result<DateTimeOffset>>(new RequestWorkspaceDeletionCommand("senha errada", "família lopes")))
                 .Error.Code.ShouldBe("Workspace.WrongPassword");
-            (await owner.HandleAsync<RequestWorkspaceDeletionCommand, Result<DateTimeOffset>>(new RequestWorkspaceDeletionCommand(Password, " família lopes ")))
+            (await owner.HandleAsync<RequestWorkspaceDeletionCommand, Result<DateTimeOffset>>(new RequestWorkspaceDeletionCommand(Password, " familia  LOPES ")))
                 .Value.ShouldBe(_clock.GetUtcNow().AddDays(30));
         }
 

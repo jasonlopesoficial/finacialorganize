@@ -1398,3 +1398,8 @@ section.empty-state h2 {
   white-space: nowrap;
   border: 0;
 }
+
+.field-ok {
+  color: var(--color-positive);
+  font-size: var(--font-size-xs);
+}
