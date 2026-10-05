@@ -17,9 +17,27 @@ public sealed partial class StatementReader : IStatementReader
 
     static StatementReader() => Encoding.RegisterProvider(CodePagesEncodingProvider.Instance);
 
-    public Result<RawStatement> Read(byte[] content, string fileName)
+    public IReadOnlyList<string> Sheets(byte[] content, string fileName)
     {
         ArgumentNullException.ThrowIfNull(content);
+        return XlsxReader.LooksLikeXlsx(content, fileName) && XlsxReader.Read(content, null) is { IsSuccess: true } read ? read.Value.Sheets : [];
+    }
+
+    public Result<RawStatement> Read(byte[] content, string fileName, string? sheet = null)
+    {
+        ArgumentNullException.ThrowIfNull(content);
+        if (XlsxReader.LooksLikeXlsx(content, fileName))
+        {
+            var workbook = XlsxReader.Read(content, sheet);
+            if (workbook.IsFailure)
+            {
+                return workbook.Error;
+            }
+
+            var tabular = FromRows([.. workbook.Value.Rows], "xlsx");
+            return tabular.IsFailure ? tabular.Error : tabular.Value with { Sheets = workbook.Value.Sheets, Sheet = workbook.Value.Sheet };
+        }
+
         var head = Encoding.ASCII.GetString(content, 0, Math.Min(content.Length, 512)).TrimStart('﻿', ' ', '\r', '\n', '\t');
         var isOfx = fileName.EndsWith(".ofx", StringComparison.OrdinalIgnoreCase) || head.StartsWith("OFXHEADER", StringComparison.OrdinalIgnoreCase)
             || head.Contains("<OFX>", StringComparison.OrdinalIgnoreCase) || head.Contains("<?OFX", StringComparison.OrdinalIgnoreCase);
@@ -80,7 +98,17 @@ public sealed partial class StatementReader : IStatementReader
         }
 
         var delimiter = new[] { ';', ',', '\t' }.OrderByDescending(c => CountOutsideQuotes(rawLines[0], c)).First();
-        var rows = rawLines.Select(l => (IReadOnlyList<string>)SplitCsv(l, delimiter)).ToList();
+        return FromRows([.. rawLines.Select(l => (IReadOnlyList<string>)SplitCsv(l, delimiter))], encoding.WebName);
+    }
+
+    /// <summary>Linhas já separadas em células (CSV ou planilha): cabeçalho, corpo e sugestão de colunas.</summary>
+    private static Result<RawStatement> FromRows(List<IReadOnlyList<string>> rows, string encoding)
+    {
+        if (rows.Count == 0)
+        {
+            return ImportReadErrors.Empty;
+        }
+
         var hasHeader = !rows[0].Any(c => StatementValues.TryParseDate(c, out _));
         var width = rows.Max(r => r.Count);
         IReadOnlyList<string> headers = hasHeader
@@ -92,7 +120,7 @@ public sealed partial class StatementReader : IStatementReader
             return ImportReadErrors.NoTransactions;
         }
 
-        return new RawStatement(StatementFormat.Csv, encoding.WebName, [], headers, cells, Suggest(headers, cells));
+        return new RawStatement(StatementFormat.Csv, encoding, [], headers, cells, Suggest(headers, cells));
     }
 
     /// <summary>Sugestão de colunas pelo nome do cabeçalho; sem nome, pelo conteúdo da primeira linha.</summary>
@@ -220,5 +248,5 @@ public sealed partial class StatementReader : IStatementReader
 public static class ImportReadErrors
 {
     public static readonly Error Empty = Error.Validation("Import.Empty", "O arquivo está vazio.");
-    public static readonly Error NoTransactions = Error.Validation("Import.NoTransactions", "Não encontramos lançamentos no arquivo. Confira se é um extrato OFX ou CSV.");
+    public static readonly Error NoTransactions = Error.Validation("Import.NoTransactions", "Não encontramos lançamentos no arquivo. Confira se é um extrato OFX, CSV ou planilha Excel.");
 }

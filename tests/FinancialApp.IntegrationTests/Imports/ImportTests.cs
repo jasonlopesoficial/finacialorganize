@@ -121,6 +121,61 @@ public sealed class ImportTests(PostgresFixture db) : IAsyncLifetime
     }
 
     [Fact]
+    public async Task Fin101_xlsx_choose_the_sheet_and_follow_the_csv_flow()
+    {
+        await using var scope = Owner();
+        var xlsx = Xlsx(("Capa", [["Relatório anual"]]), ("Extrato", [["Data", "Descrição", "Valor"], ["46287", "Compra Mercado Bom Preço", "-89.9"]]));
+
+        (await QueryAsync(scope, new GetWorkbookSheetsQuery("extrato.xlsx", xlsx))).Value.ShouldBe(["Capa", "Extrato"]);
+        var batchId = (await scope.HandleAsync<UploadStatementCommand, Result<Guid>>(new UploadStatementCommand(_itau, "extrato.xlsx", xlsx, "Extrato"))).Value;
+        var mapping = (await QueryAsync(scope, new GetImportBatchQuery(batchId))).Value;
+        mapping.Status.ShouldBe(ImportStatus.Mapping);
+        mapping.Headers.ShouldBe(["Data", "Descrição", "Valor"]);
+
+        (await scope.HandleAsync<MapCsvColumnsCommand, Result>(new MapCsvColumnsCommand(batchId, mapping.SuggestedMapping!))).IsSuccess.ShouldBeTrue();
+        var row = Row((await QueryAsync(scope, new GetImportBatchQuery(batchId))).Value, 1);
+        row.Date.ShouldBe(new DateOnly(2026, 9, 22));
+        row.Amount.ShouldBe(-89.9m);
+        (await scope.HandleAsync<ConfirmImportCommand, Result<int>>(new ConfirmImportCommand(batchId))).Value.ShouldBe(1);
+    }
+
+    /// <summary>XLSX mínimo: células de texto inline; a 1ª coluna das linhas de dados com estilo de data (formato 14).</summary>
+    private static byte[] Xlsx(params (string Name, string[][] Rows)[] sheets)
+    {
+        static string Cell(int row, int col, string value, bool isData) =>
+            isData && col == 0 && double.TryParse(value, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out _)
+                ? $"<c r=\"{(char)('A' + col)}{row}\" s=\"1\"><v>{value}</v></c>"
+                : double.TryParse(value, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out _)
+                    ? $"<c r=\"{(char)('A' + col)}{row}\"><v>{value}</v></c>"
+                    : $"<c r=\"{(char)('A' + col)}{row}\" t=\"inlineStr\"><is><t>{System.Security.SecurityElement.Escape(value)}</t></is></c>";
+
+        const string Main = "http://schemas.openxmlformats.org/spreadsheetml/2006/main";
+        var files = new Dictionary<string, string>
+        {
+            ["xl/workbook.xml"] = $"<workbook xmlns=\"{Main}\" xmlns:r=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships\"><sheets>{string.Concat(sheets.Select((s, i) => $"<sheet name=\"{s.Name}\" sheetId=\"{i + 1}\" r:id=\"rId{i + 1}\"/>"))}</sheets></workbook>",
+            ["xl/_rels/workbook.xml.rels"] = $"<Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\">{string.Concat(sheets.Select((_, i) => $"<Relationship Id=\"rId{i + 1}\" Type=\"worksheet\" Target=\"worksheets/sheet{i + 1}.xml\"/>"))}</Relationships>",
+            ["xl/styles.xml"] = $"<styleSheet xmlns=\"{Main}\"><cellXfs count=\"2\"><xf numFmtId=\"0\"/><xf numFmtId=\"14\"/></cellXfs></styleSheet>",
+        };
+        for (var i = 0; i < sheets.Length; i++)
+        {
+            var rows = sheets[i].Rows.Select((cells, r) => $"<row r=\"{r + 1}\">{string.Concat(cells.Select((v, c) => Cell(r + 1, c, v, r > 0)))}</row>");
+            files[$"xl/worksheets/sheet{i + 1}.xml"] = $"<worksheet xmlns=\"{Main}\"><sheetData>{string.Concat(rows)}</sheetData></worksheet>";
+        }
+
+        using var memory = new MemoryStream();
+        using (var zip = new System.IO.Compression.ZipArchive(memory, System.IO.Compression.ZipArchiveMode.Create, leaveOpen: true))
+        {
+            foreach (var (path, xml) in files)
+            {
+                using var writer = new StreamWriter(zip.CreateEntry(path).Open(), new UTF8Encoding(false));
+                writer.Write(xml);
+            }
+        }
+
+        return memory.ToArray();
+    }
+
+    [Fact]
     public async Task Fin098_brazilian_csv_with_column_mapping()
     {
         await using var scope = Owner();

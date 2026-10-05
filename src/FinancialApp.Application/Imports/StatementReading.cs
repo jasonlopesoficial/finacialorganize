@@ -25,12 +25,20 @@ public sealed record RawStatement(
     IReadOnlyList<StatementLine> Lines,
     IReadOnlyList<string> Headers,
     IReadOnlyList<IReadOnlyList<string>> Cells,
-    CsvMapping? SuggestedMapping);
+    CsvMapping? SuggestedMapping,
+    IReadOnlyList<string>? Sheets = null,
+    string? Sheet = null);
 
-/// <summary>Porta de leitura de extratos (implementada na Infrastructure: OFX 1.x/2.x e CSV).</summary>
+/// <summary>
+/// Porta de leitura de extratos (implementada na Infrastructure: OFX 1.x/2.x, CSV e planilha XLSX). Planilhas seguem o
+/// fluxo do CSV (FIN-101); `sheet` escolhe a aba (nulo: a primeira).
+/// </summary>
 public interface IStatementReader
 {
-    Result<RawStatement> Read(byte[] content, string fileName);
+    Result<RawStatement> Read(byte[] content, string fileName, string? sheet = null);
+
+    /// <summary>Abas de uma planilha XLSX; vazio quando o arquivo não é planilha.</summary>
+    IReadOnlyList<string> Sheets(byte[] content, string fileName);
 }
 
 /// <summary>Valores de extrato no formato brasileiro (e variações comuns de bancos).</summary>

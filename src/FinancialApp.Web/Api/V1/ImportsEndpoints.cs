@@ -5,8 +5,11 @@ using FinancialApp.Domain.Imports;
 
 namespace FinancialApp.Web.Api.V1;
 
-/// <summary>Arquivo em Base64 num corpo JSON (não multipart: formulário de outro site não envia JSON sem preflight).</summary>
-public sealed record ImportUploadRequest(Guid AccountId, string FileName, string ContentBase64);
+/// <summary>
+/// Arquivo em Base64 num corpo JSON (não multipart: formulário de outro site não envia JSON sem preflight). <c>Sheet</c>: aba
+/// da planilha XLSX (FIN-101); nula = a primeira.
+/// </summary>
+public sealed record ImportUploadRequest(Guid AccountId, string FileName, string ContentBase64, string? Sheet = null);
 
 public sealed record ImportRowDecisionRequest(ImportDecision Decision, Guid? CategoryId, bool? CreateRule);
 
@@ -33,7 +36,7 @@ public static class ImportsEndpoints
                     return Result.Failure(Error.Validation("Import.InvalidContent", "Conteúdo do arquivo inválido (Base64).")).ToHttpResult();
                 }
 
-                return (await handler.Handle(new UploadStatementCommand(body.AccountId, body.FileName, content), ct))
+                return (await handler.Handle(new UploadStatementCommand(body.AccountId, body.FileName, content, body.Sheet), ct))
                     .ToHttpResult(id => TypedResults.Created($"{ApiExtensions.V1}/workspaces/{workspaceId}/imports/{id}", new CreatedResponse(id)));
             })
             .WithName("UploadStatement");

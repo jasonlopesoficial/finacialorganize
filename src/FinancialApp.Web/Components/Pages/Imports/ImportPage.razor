@@ -15,6 +15,7 @@
 @inject IQueryHandler<GetImportBatchQuery, Result<ImportBatchView>> GetBatch
 @inject IQueryHandler<GetCategorizationRulesQuery, Result<IReadOnlyList<CategorizationRuleView>>> GetRules
 @inject ICommandHandler<UploadStatementCommand, Result<Guid>> Upload
+@inject IQueryHandler<GetWorkbookSheetsQuery, Result<IReadOnlyList<string>>> GetSheets
 @inject ICommandHandler<MapCsvColumnsCommand, Result> MapColumns
 @inject ICommandHandler<DecideImportRowCommand, Result> Decide
 @inject ICommandHandler<ConfirmImportCommand, Result<int>> Confirm
@@ -70,7 +71,7 @@
                     </fieldset>
 
                     <div class="dropzone @(_file is not null ? "dropzone--ready" : null)">
-                        <InputFile id="imp-file" class="dropzone__input" accept=".ofx,.csv,.txt" OnChange="OnFileAsync" aria-describedby="imp-file-hint" />
+                        <InputFile id="imp-file" class="dropzone__input" accept=".ofx,.csv,.txt,.xlsx" OnChange="OnFileAsync" aria-describedby="imp-file-hint" />
                         @if (_file is null)
                         {
                             <span class="dropzone__icon" aria-hidden="true"><Icon Name="upload" Size="28" /></span>
@@ -79,6 +80,7 @@
                             <span class="dropzone__chips" id="imp-file-hint">
                                 <span class="chip">OFX · recomendado</span>
                                 <span class="chip">CSV</span>
+                                <span class="chip">Excel (.xlsx)</span>
                                 <span class="chip">até 5 MB</span>
                             </span>
                         }
@@ -89,6 +91,15 @@
                             <span class="dropzone__text" id="imp-file-hint">@FileSizeText · <span class="dropzone__link">trocar arquivo</span></span>
                         }
                     </div>
+
+                    @if (_sheets.Count > 1)
+                    {
+                        <div class="form-field">
+                            <label for="imp-sheet">Aba da planilha</label>
+                            <AppSelect TValue="string" Id="imp-sheet" @bind-Value="_sheet" Options="@([.. _sheets.Select(n => new SelectOption<string>(n, n))])" />
+                            <span class="field-hint">Escolha a aba com os lançamentos. Depois você confirma as colunas, como no CSV.</span>
+                        </div>
+                    }
 
                     <button type="submit" class="btn btn--primary btn--block" disabled="@(_busy || _file is null)">
                         @(_busy ? "Lendo o arquivo…" : "Ler arquivo e revisar")
@@ -403,6 +414,9 @@ else
         }
     }
 
+    private IReadOnlyList<string> _sheets = [];
+    private string _sheet = string.Empty;
+
     private async Task OnFileAsync(InputFileChangeEventArgs e)
     {
         _message = null;
@@ -418,6 +432,11 @@ else
         await stream.CopyToAsync(memory);
         _file = memory.ToArray();
         _fileName = e.File.Name;
+
+        // FIN-101: planilha com várias abas pede a escolha antes de ler.
+        var sheets = await GetSheets.Handle(new GetWorkbookSheetsQuery(_fileName, _file), CancellationToken.None);
+        _sheets = sheets.IsSuccess ? sheets.Value : [];
+        _sheet = _sheets.FirstOrDefault() ?? string.Empty;
     }
 
     private async Task UploadAsync()
@@ -428,7 +447,7 @@ else
         }
 
         _busy = true;
-        var result = await Upload.Handle(new UploadStatementCommand(account, _fileName, _file), CancellationToken.None);
+        var result = await Upload.Handle(new UploadStatementCommand(account, _fileName, _file, string.IsNullOrEmpty(_sheet) ? null : _sheet), CancellationToken.None);
         _busy = false;
         if (result.IsFailure)
         {

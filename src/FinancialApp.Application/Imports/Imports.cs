@@ -68,7 +68,11 @@ public sealed record GetCategorizationRulesQuery : IQuery<Result<IReadOnlyList<C
 
 /// <summary>FIN-097/098: lê o arquivo e abre o lote. Nada vira lançamento até a confirmação (BR-IMP-003).</summary>
 [RequiresPermission(Permission.ImportsRun)]
-public sealed record UploadStatementCommand(Guid AccountId, string FileName, byte[] Content) : ICommand<Result<Guid>>;
+public sealed record UploadStatementCommand(Guid AccountId, string FileName, byte[] Content, string? Sheet = null) : ICommand<Result<Guid>>;
+
+/// <summary>FIN-101: abas de uma planilha XLSX, para a pessoa escolher antes de enviar (o arquivo não é guardado).</summary>
+[RequiresPermission(Permission.ImportsRun)]
+public sealed record GetWorkbookSheetsQuery(string FileName, byte[] Content) : IQuery<Result<IReadOnlyList<string>>>;
 
 [RequiresPermission(Permission.ImportsRun)]
 public sealed record MapCsvColumnsCommand(Guid BatchId, CsvMapping Mapping) : ICommand<Result>;
@@ -170,6 +174,14 @@ public sealed class ImportRowBuilder(IAppDbContext db, ITenantContext tenant, Wo
     }
 }
 
+public sealed class WorkbookSheetsHandler(IStatementReader reader) : IQueryHandler<GetWorkbookSheetsQuery, Result<IReadOnlyList<string>>>
+{
+    public Task<Result<IReadOnlyList<string>>> Handle(GetWorkbookSheetsQuery query, CancellationToken cancellationToken) =>
+        Task.FromResult<Result<IReadOnlyList<string>>>(query.Content is null || query.Content.Length > ImportBatch.MaxFileBytes
+            ? ImportErrors.TooLarge
+            : Result.Success(reader.Sheets(query.Content, query.FileName ?? string.Empty)));
+}
+
 public sealed class ImportCommandHandlers(
     IAppDbContext db,
     ITenantContext tenant,
@@ -206,7 +218,7 @@ public sealed class ImportCommandHandlers(
             return account.Error;
         }
 
-        var read = reader.Read(command.Content, command.FileName ?? string.Empty);
+        var read = reader.Read(command.Content, command.FileName ?? string.Empty, command.Sheet);
         if (read.IsFailure)
         {
             return read.Error;
