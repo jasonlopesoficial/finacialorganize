@@ -56,8 +56,8 @@
             <Authorized>
                 <div class="sidebar__user">
                     <a href="Account/Manage" class="sidebar__account" title="Minha conta">
-                        <span class="avatar" aria-hidden="true">@Initial(context.User.Identity?.Name)</span>
-                        <span class="sidebar__email">@context.User.Identity?.Name</span>
+                        <span class="avatar" aria-hidden="true">@Initial(FinancialApp.Web.Identity.AppClaimsPrincipalFactory.DisplayName(context.User))</span>
+                        <span class="sidebar__email" title="@context.User.Identity?.Name">@FinancialApp.Web.Identity.AppClaimsPrincipalFactory.DisplayName(context.User)</span>
                     </a>
                     <form method="post" action="Account/Logout">
                         <AntiforgeryToken />
