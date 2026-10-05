@@ -219,6 +219,9 @@ public sealed class FinancialSnapshot : Entity, IWorkspaceOwned
 
     public decimal? NetWorth { get; private set; }
 
+    /// <summary>Etapa atual do plano de recuperação no fechamento (1 a 7; nulo quando todas concluídas ou sem cálculo).</summary>
+    public short? RecoveryStep { get; private set; }
+
     public string Metrics { get; private set; } = "{}";
 
     public string EngineVersion { get; private set; } = string.Empty;
@@ -238,6 +241,8 @@ public sealed class FinancialSnapshot : Entity, IWorkspaceOwned
         EngineVersion = engineVersion;
         CreatedAt = now;
     }
+
+    public void FillRecovery(int? step) => RecoveryStep = step is null ? null : (short)step.Value;
 
     public void FillNetWorth(decimal assets, decimal liabilities)
     {

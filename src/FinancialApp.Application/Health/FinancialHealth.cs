@@ -118,7 +118,7 @@ public sealed record FinancialHealthView(
 [RequiresPermission(Permission.WorkspaceView)]
 public sealed record GetFinancialHealthQuery : IQuery<Result<FinancialHealthView>>;
 
-public sealed class FinancialHealthService(IAppDbContext db, ITenantContext tenant, HealthInputBuilder builder, NetWorthService netWorth, ReserveService reserve, IAuditService audit, WorkspaceClock workspaceClock, TimeProvider clock)
+public sealed class FinancialHealthService(IAppDbContext db, ITenantContext tenant, HealthInputBuilder builder, NetWorthService netWorth, ReserveService reserve, FinancialApp.Application.Recovery.RecoveryPlanService recovery, IAuditService audit, WorkspaceClock workspaceClock, TimeProvider clock)
 {
     public const int HistoryMonths = 24;
     private static readonly FinancialHealthEngine Engine = new();
@@ -165,6 +165,7 @@ public sealed class FinancialHealthService(IAppDbContext db, ITenantContext tena
         var snapshot = FinancialSnapshot.Create(tenant.WorkspaceId, closedMonthEnd, SnapshotKind.Monthly, now);
         snapshot.Fill(accounts.Sum(a => AccountBalances.For(a, movements).Current), view.AverageIncome, view.AverageExpenses, debtTotal, JsonSerializer.Serialize(view, DiagnosisService.Json), view.EngineVersion, now);
         snapshot.FillNetWorth(wealth.Assets, wealth.Liabilities);
+        snapshot.FillRecovery((int?)(await recovery.CalculateAsync(today, cancellationToken)).Value.CurrentStep);
         db.Set<FinancialSnapshot>().Add(snapshot);
         await db.SaveChangesAsync(cancellationToken);
         if (previousTarget is { } changed)

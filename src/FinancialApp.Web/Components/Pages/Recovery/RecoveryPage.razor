@@ -1,0 +1,201 @@
+@page "/recuperacao"
+@using FinancialApp.Application.Common.Messaging
+@using FinancialApp.Application.Recovery
+@using FinancialApp.Domain.Common
+@using FinancialApp.Domain.Engines.Health
+@using FinancialApp.Domain.Engines.Recovery
+@using Syncfusion.Blazor.ProgressBar
+@inject IQueryHandler<GetRecoveryPlanQuery, Result<RecoveryPlanView>> GetPlan
+@inject ICommandHandler<SetRecoveryModeHiddenCommand, Result> SetHidden
+
+<PageTitle>Plano de recuperação · FinancialApp</PageTitle>
+
+<div class="row-between page-heading">
+    <PageHeader Title="Plano de recuperação" Subtitle="Sete etapas, uma de cada vez, com os seus números" />
+</div>
+
+<PageMessage Content="_message" />
+
+@if (_view is null)
+{
+    <LoadingSkeleton Label="Montando o plano…" />
+}
+else
+{
+    <ol class="recovery-steps" aria-label="Etapas">
+        @foreach (var step in _view.Steps)
+        {
+            <li class="recovery-steps__item recovery-steps__item--@step.Status.ToString().ToLowerInvariant()" aria-current="@(step.Status == RecoveryStepStatus.Current ? "step" : null)">
+                <span class="recovery-steps__dot" aria-hidden="true">@if (step.Status == RecoveryStepStatus.Done) { <Icon Name="check" Size="16" /> } else { @((int)step.Step) }</span>
+                <span class="recovery-steps__label">@step.Title</span>
+                <span class="visually-hidden">@StatusText(step.Status)</span>
+            </li>
+        }
+    </ol>
+
+    @if (_view.CurrentStep is null)
+    {
+        <section class="card cash-flow__section">
+            <h2>Todas as etapas concluídas 🎉</h2>
+            <p>Fluxo positivo, sem dívidas caras, reserva completa e patrimônio crescendo. Continue acompanhando as metas e o patrimônio.</p>
+        </section>
+    }
+
+    @foreach (var step in _view.Steps.Where(s => s.Status == RecoveryStepStatus.Current))
+    {
+        <section class="card recovery-current" aria-labelledby="current-step">
+            <span class="goal__label">Etapa @((int)step.Step) de 7 · agora</span>
+            <h2 id="current-step">@step.Title</h2>
+            <p>@step.Objective</p>
+            <div class="recovery-current__progress">
+                <SfProgressBar Type="ProgressType.Linear" Value="@((double)(step.Progress * 100m))" Minimum="0" Maximum="100" Height="16" TrackThickness="10" ProgressThickness="10"
+                               CornerRadius="CornerType.Round" ProgressColor="#4fb07e" TrackColor="rgba(127,127,127,0.18)" />
+                <strong>@Percent(step.Progress)</strong>
+            </div>
+            @if (step.EstimatedMonths is { } months)
+            {
+                <p class="field-hint">Prazo estimado: cerca de @(months == 1 ? "1 mês" : $"{months} meses"), se o resultado médio se mantiver.</p>
+            }
+            <h3 class="cash-flow__subtitle">Sugestões</h3>
+            <ul class="recovery-actions">
+                @foreach (var action in step.Actions)
+                {
+                    <li>@action</li>
+                }
+            </ul>
+            <dl class="goal__facts recovery-current__facts">
+                @foreach (var indicator in step.Indicators)
+                {
+                    <div><dt>@indicator.Label</dt><dd>@indicator.Value</dd></div>
+                }
+            </dl>
+            <p class="field-hint"><strong>Concluída quando:</strong> @step.DoneWhen</p>
+            @if (step.Link is { } link)
+            {
+                <a class="btn btn--primary" href="@link">@LinkText(link)</a>
+            }
+        </section>
+    }
+
+    <section class="card cash-flow__section" aria-labelledby="all-steps">
+        <h2 id="all-steps">Todas as etapas</h2>
+        @foreach (var step in _view.Steps)
+        {
+            <details class="recovery-step" open="@(step.Status == RecoveryStepStatus.Current)">
+                <summary>
+                    <span class="status-badge @Badge(step.Status)">@StatusText(step.Status)</span>
+                    <strong>@((int)step.Step). @step.Title</strong>
+                    <span class="recovery-step__progress">@Percent(step.Progress)</span>
+                </summary>
+                <p>@step.Objective <span class="field-hint">Concluída quando: @step.DoneWhen</span></p>
+                @if (step.Actions.Count > 0 && step.Status != RecoveryStepStatus.Done)
+                {
+                    <ul class="recovery-actions">
+                        @foreach (var action in step.Actions)
+                        {
+                            <li>@action</li>
+                        }
+                    </ul>
+                }
+                <dl class="goal__facts">
+                    @foreach (var indicator in step.Indicators)
+                    {
+                        <div><dt>@indicator.Label</dt><dd>@indicator.Value</dd></div>
+                    }
+                </dl>
+            </details>
+        }
+    </section>
+
+    @if (_view.History.Any(h => h.Step is not null))
+    {
+        <section class="card cash-flow__section" aria-labelledby="recovery-history">
+            <h2 id="recovery-history">Etapa em cada fechamento</h2>
+            <ul class="item-list">
+                @foreach (var point in _view.History.AsEnumerable().Reverse())
+                {
+                    <li class="item-row">
+                        <span class="item-row__main"><span class="item-row__title">@point.Month.ToString("MMMM 'de' yyyy", PtBr)</span></span>
+                        <span class="item-row__value">@(point.Step is { } n ? $"Etapa {n}: {RecoveryPlanEngine.StepTitle((RecoveryStep)n)}" : "Todas concluídas")</span>
+                    </li>
+                }
+            </ul>
+        </section>
+    }
+
+    <section class="card cash-flow__section" aria-labelledby="recovery-how">
+        <h2 id="recovery-how">Como o plano funciona</h2>
+        <ul class="assumptions">
+            <li>A etapa atual é a primeira cujo critério ainda não foi cumprido. Etapas posteriores já cumpridas aparecem concluídas.</li>
+            @foreach (var assumption in _view.Assumptions)
+            {
+                <li>@assumption</li>
+            }
+            <li>São sugestões com base nos dados cadastrados, não recomendação de investimento nem promessa de resultado.</li>
+        </ul>
+        <p class="field-hint">Recalculado a cada visita; a etapa de cada mês fica registrada no fechamento mensal. Motor @_view.EngineVersion.</p>
+        @if (_view.CanChangeDisplay)
+        {
+            <label class="check-row recovery-toggle">
+                <input type="checkbox" checked="@(!_view.RecoveryModeHidden)" @onchange="e => ToggleAsync(e.Value is true)" />
+                <span class="check-row__label">Destacar este plano no Início quando houver atraso, déficit ou parcelas pesadas</span>
+            </label>
+        }
+    </section>
+}
+
+@code {
+    private static readonly System.Globalization.CultureInfo PtBr = System.Globalization.CultureInfo.GetCultureInfo("pt-BR");
+
+    private RecoveryPlanView? _view;
+    private StatusMessageContent? _message;
+
+    protected override Task OnInitializedAsync() => LoadAsync();
+
+    private async Task LoadAsync()
+    {
+        var result = await GetPlan.Handle(new GetRecoveryPlanQuery(), CancellationToken.None);
+        if (result.IsSuccess)
+        {
+            _view = result.Value;
+        }
+        else
+        {
+            _message = StatusMessageContent.Error(result.Error.Message);
+        }
+    }
+
+    private async Task ToggleAsync(bool show)
+    {
+        var result = await SetHidden.Handle(new SetRecoveryModeHiddenCommand(!show), CancellationToken.None);
+        _message = result.IsFailure ? StatusMessageContent.Error(result.Error.Message) : StatusMessageContent.Success(show ? "O Início volta a destacar o plano quando for preciso." : "O plano não será mais destacado no Início.");
+        await LoadAsync();
+    }
+
+    private static string Percent(decimal fraction) => Math.Round(fraction * 100m, 0, MidpointRounding.AwayFromZero).ToString("0", PtBr) + "%";
+
+    private static string StatusText(RecoveryStepStatus status) => status switch
+    {
+        RecoveryStepStatus.Done => "Concluída",
+        RecoveryStepStatus.Current => "Agora",
+        _ => "Depois",
+    };
+
+    private static string Badge(RecoveryStepStatus status) => status switch
+    {
+        RecoveryStepStatus.Done => "status-badge--ok",
+        RecoveryStepStatus.Current => "status-badge--pending",
+        _ => "status-badge--muted",
+    };
+
+    private static string LinkText(string link) => link switch
+    {
+        "fluxo-de-caixa" => "Abrir o fluxo de caixa",
+        "lancamentos" => "Ver os lançamentos",
+        "orcamento" => "Montar o orçamento",
+        "reserva" => "Definir a reserva",
+        "dividas/planejar" => "Abrir o planejador de dívidas",
+        "patrimonio" => "Ver o patrimônio",
+        _ => "Abrir",
+    };
+}

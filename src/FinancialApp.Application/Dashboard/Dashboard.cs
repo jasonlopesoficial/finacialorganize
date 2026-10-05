@@ -54,7 +54,11 @@ public sealed record DashboardView(
     MonthForecast? Forecast = null,
     DiagnosisSummary? Diagnosis = null,
     IReadOnlyList<BalancePoint>? BalanceTrend = null,
-    IReadOnlyList<SpendingSlice>? SpendingByCategory = null);
+    IReadOnlyList<SpendingSlice>? SpendingByCategory = null,
+    RecoverySummary? Recovery = null);
+
+/// <summary>Modo recuperação (FIN-114): a etapa atual do plano, quando o destaque está ativo e não foi ocultado.</summary>
+public sealed record RecoverySummary(int StepNumber, string StepTitle, decimal Progress, string? FirstAction, bool CanHide);
 
 /// <summary>Saldo disponível projetado no fim de cada dia (fluxo de caixa, próximos 30 dias). Projeção, não garantia.</summary>
 public sealed record BalancePoint(DateOnly Date, decimal Balance);
@@ -93,7 +97,8 @@ public sealed class DashboardQueryHandler(
     WorkspaceClock workspaceClock,
     InvoiceLedger ledger,
     BudgetCalculator budgets,
-    CurrentMembership membership)
+    CurrentMembership membership,
+    FinancialApp.Application.Recovery.RecoveryPlanService recovery)
     : IQueryHandler<GetDashboardQuery, Result<DashboardView>>
 {
     public const int UpcomingDays = 7;
@@ -197,7 +202,8 @@ public sealed class DashboardQueryHandler(
             forecast,
             await DiagnosisAsync(cancellationToken),
             trend,
-            spending);
+            spending,
+            await RecoveryAsync(today, cancellationToken));
     }
 
     private async Task<IReadOnlyList<SpendingSlice>> SpendingByCategoryAsync(DateOnly monthStart, DateOnly monthEnd, CancellationToken cancellationToken)
@@ -233,6 +239,24 @@ public sealed class DashboardQueryHandler(
         }
 
         return result;
+    }
+
+    private async Task<RecoverySummary?> RecoveryAsync(DateOnly today, CancellationToken cancellationToken)
+    {
+        if (await db.Set<OnboardingChecklist>().AnyAsync(c => c.RecoveryModeHidden, cancellationToken))
+        {
+            return null;
+        }
+
+        var plan = (await recovery.CalculateAsync(today, cancellationToken)).Value;
+        if (!plan.RecoveryMode || plan.CurrentStep is not { } step)
+        {
+            return null;
+        }
+
+        var current = plan.Steps.Single(s => s.Step == step);
+        return new RecoverySummary((int)step, current.Title, current.Progress, current.Actions.FirstOrDefault(),
+            membership.Role is { } role && RolePermissions.Allows(role, Permission.SettingsManage));
     }
 
     private async Task<DiagnosisSummary?> DiagnosisAsync(CancellationToken cancellationToken)

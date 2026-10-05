@@ -36,6 +36,9 @@ public sealed class OnboardingChecklist : Entity, IWorkspaceOwned, IAuditable
 
     public DateTimeOffset? DismissedAt { get; private set; }
 
+    /// <summary>A pessoa escolheu não destacar o plano de recuperação no painel (FIN-114).</summary>
+    public bool RecoveryModeHidden { get; private set; }
+
     public DateTimeOffset CreatedAt { get; private set; }
 
     public Guid? CreatedByUserId { get; private set; }
@@ -69,4 +72,6 @@ public sealed class OnboardingChecklist : Entity, IWorkspaceOwned, IAuditable
     }
 
     public void Dismiss(DateTimeOffset now) => DismissedAt ??= now;
+
+    public void SetRecoveryModeHidden(bool hidden) => RecoveryModeHidden = hidden;
 }

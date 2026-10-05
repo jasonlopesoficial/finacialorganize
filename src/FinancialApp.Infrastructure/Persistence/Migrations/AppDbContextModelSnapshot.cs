@@ -2212,6 +2212,10 @@ namespace FinancialApp.Infrastructure.Persistence.Migrations
                         .HasColumnType("numeric(19,4)")
                         .HasColumnName("net_worth");
 
+                    b.Property<short?>("RecoveryStep")
+                        .HasColumnType("smallint")
+                        .HasColumnName("recovery_step");
+
                     b.Property<uint>("RowVersion")
                         .IsConcurrencyToken()
                         .ValueGeneratedOnAddOrUpdate()
@@ -2281,6 +2285,10 @@ namespace FinancialApp.Infrastructure.Persistence.Migrations
                     b.Property<bool>("NoDebts")
                         .HasColumnType("boolean")
                         .HasColumnName("no_debts");
+
+                    b.Property<bool>("RecoveryModeHidden")
+                        .HasColumnType("boolean")
+                        .HasColumnName("recovery_mode_hidden");
 
                     b.Property<uint>("RowVersion")
                         .IsConcurrencyToken()

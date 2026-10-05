@@ -11,6 +11,7 @@
 @inject IQueryHandler<GetDashboardQuery, Result<DashboardView>> GetDashboard
 @inject ICommandHandler<SkipChecklistItemCommand, Result> SkipItem
 @inject ICommandHandler<DismissChecklistCommand, Result> DismissChecklist
+@inject ICommandHandler<FinancialApp.Application.Recovery.SetRecoveryModeHiddenCommand, Result> SetRecoveryHidden
 @inject TimeProvider Clock
 @inject IQueryHandler<FinancialApp.Application.Debts.GetDebtsQuery, Result<FinancialApp.Application.Debts.DebtsOverview>> GetDebts
 
@@ -40,6 +41,28 @@ else
             </a>
         }
     </header>
+
+    @if (_view.Recovery is { } recovery)
+    {
+        <section class="card recovery-banner" aria-labelledby="recovery-title">
+            <span class="alert-card__icon" aria-hidden="true"><Icon Name="trend" Size="22" /></span>
+            <div class="recovery-banner__main">
+                <span class="goal__label">Plano de recuperação · etapa @recovery.StepNumber de 7 · @((recovery.Progress * 100m).ToString("0", PtBr))%</span>
+                <h2 id="recovery-title" class="dashboard-panel__title">@recovery.StepTitle</h2>
+                @if (recovery.FirstAction is { } action)
+                {
+                    <p>@action</p>
+                }
+            </div>
+            <div class="row-actions">
+                <a class="btn btn--primary" href="recuperacao">Ver o plano</a>
+                @if (recovery.CanHide)
+                {
+                    <button class="btn-link" @onclick="HideRecoveryAsync">Não destacar</button>
+                }
+            </div>
+        </section>
+    }
 
     @if (_view.Checklist.Visible)
     {
@@ -419,6 +442,12 @@ else
     private double ChecklistPercent => _view!.Checklist.Total == 0 ? 0 : 100.0 * _view.Checklist.Completed / _view.Checklist.Total;
 
     protected override Task OnInitializedAsync() => LoadAsync();
+
+    private async Task HideRecoveryAsync()
+    {
+        await SetRecoveryHidden.Handle(new FinancialApp.Application.Recovery.SetRecoveryModeHiddenCommand(true), CancellationToken.None);
+        await LoadAsync();
+    }
 
     private async Task LoadAsync()
     {

@@ -272,6 +272,7 @@ Legenda de papel mínimo: **O** Owner · **A** Admin · **M** Member · **V** Vi
 | GET | `/workspaces/{wid}/financial-health` | V | **Implementado (2026-10, T-201):** 8 indicadores (valor, classificação, explicação, números usados, ações) e `history` dos fechamentos mensais. |
 | GET/PUT | `/workspaces/{wid}/emergency-fund` · GET `/net-worth` · POST/PUT/DELETE `/assets`, `/assets/{id}/valuations`, `/liabilities` | V / A | **Implementado (2026-10, T-203):** reserva (DEM, alvo, acumulado, contas de reserva) e patrimônio (composição e evolução). Bens e passivos exigem `AccountsManage`; configurar a reserva, `GoalsManage`. |
 | GET/PUT/DELETE | `/workspaces/{wid}/debts/plan/saved` | V / A | **Implementado (2026-10, T-200):** plano de quitação salvo e acompanhamento (planejado × pago, desvio, nova data). `GET /debts/plan` aceita `customOrder` (estratégia personalizada). |
+| GET · PUT | `/workspaces/{wid}/recovery-plan` · `/recovery-plan/dashboard` | V / A | **Implementado (2026-10, T-204):** as 7 etapas do plano de recuperação e o histórico mensal; o PUT liga ou desliga o destaque no Início (`SettingsManage`). |
 | POST | `/workspaces/{wid}/simulations/purchase` | V | "Posso comprar?" `{ description, amount, paymentMode: "cash"\|"installments"\|"card", installments?, creditCardId?, accountId?, date }` → cenários com impacto em orçamento, fluxo, comprometimento de renda, metas e plano de dívidas. Sem persistência. |
 | GET | `/workspaces/{wid}/payables` | V | Contas a pagar/receber `?from&to&status` (inclui faturas). |
 
