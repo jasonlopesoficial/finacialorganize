@@ -16,6 +16,7 @@ internal sealed class WorkspaceConfiguration : IEntityTypeConfiguration<Workspac
             t.HasCheckConstraint("ck_workspaces_type", "type IN ('Individual','Family')");
             t.HasCheckConstraint("ck_workspaces_status", "status IN ('Active','ReadOnly','PendingDeletion','Deleted')");
             t.HasCheckConstraint("ck_workspaces_currency", "currency = 'BRL'");
+            t.HasCheckConstraint("ck_workspaces_deletion_requested", "status <> 'PendingDeletion' OR deletion_requested_at IS NOT NULL");
             t.HasCheckConstraint(
                 "ck_workspaces_ownership_transfer_pair",
                 "(pending_owner_member_id IS NULL) = (ownership_transfer_requested_at IS NULL)");

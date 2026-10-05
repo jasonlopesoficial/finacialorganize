@@ -5,6 +5,11 @@ namespace FinancialApp.Domain.Workspaces;
 /// <summary>Erros de negócio de workspaces, membros e convites (códigos estáveis).</summary>
 public static class WorkspaceErrors
 {
+    public static readonly Error OnlyOwnerDeletes = Error.Forbidden("Workspace.OnlyOwnerDeletes", "Só o dono pode excluir o espaço ou cancelar a exclusão.");
+    public static readonly Error DeletionAlreadyRequested = Error.Conflict("Workspace.DeletionAlreadyRequested", "A exclusão deste espaço já foi pedida.");
+    public static readonly Error NoDeletionRequested = Error.Conflict("Workspace.NoDeletionRequested", "Este espaço não está com exclusão pendente.");
+    public static readonly Error PendingDeletion = Error.Forbidden("Workspace.PendingDeletion", "Este espaço está com exclusão agendada. Só o dono pode cancelar a exclusão.");
+    public static readonly Error DeletionConfirmationMismatch = Error.Validation("Workspace.DeletionConfirmationMismatch", "Digite o nome do espaço exatamente como aparece para confirmar.");
     public static readonly Error OnlyOwnerTransfers = Error.Forbidden("Workspace.OnlyOwnerTransfers", "Só o dono pode transferir a propriedade do espaço.");
     public static readonly Error TransferNeedsAdmin = Error.Validation("Workspace.TransferNeedsAdmin", "A propriedade só pode ir para um administrador do espaço. Torne a pessoa administradora antes.");
     public static readonly Error NoPendingTransfer = Error.NotFound("Workspace.NoPendingTransfer", "Não há transferência de propriedade pendente para você neste espaço.");

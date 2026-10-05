@@ -59,11 +59,12 @@ public static class RolePermissions
 
 /// <summary>
 /// O que cada nível de acesso da assinatura permite (docs/13 §5). Suspensa: só leitura, exportação e regularização.
-/// Expirada ou sem assinatura: só assinatura e exportação (LGPD).
+/// Expirada ou sem assinatura: só assinatura, exportação e exclusão do espaço (LGPD; a exclusão cancela a
+/// assinatura, então o dono precisa poder desistir dela mesmo sem assinatura ativa).
 /// </summary>
 public static class SubscriptionPermissions
 {
-    private static readonly HashSet<Permission> AlwaysAllowed = [Permission.SubscriptionView, Permission.BillingManage, Permission.DataExport];
+    private static readonly HashSet<Permission> AlwaysAllowed = [Permission.SubscriptionView, Permission.BillingManage, Permission.DataExport, Permission.WorkspaceDelete];
 
     private static readonly HashSet<Permission> ReadOnlyAllowed =
         [.. AlwaysAllowed, Permission.WorkspaceView, Permission.SimulationsRun, Permission.AuditView, Permission.MembersManage, Permission.AdminsManage, Permission.SettingsManage];

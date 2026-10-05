@@ -31,7 +31,8 @@
 
     protected override async Task OnInitializedAsync()
     {
-        if (CurrentWorkspace.Current is null)
+        // Exclusão agendada: o aviso da exclusão tem prioridade (a assinatura já foi cancelada de propósito).
+        if (CurrentWorkspace.Current is null || CurrentWorkspace.Current.Status == FinancialApp.Domain.Workspaces.WorkspaceStatus.PendingDeletion)
         {
             return;
         }

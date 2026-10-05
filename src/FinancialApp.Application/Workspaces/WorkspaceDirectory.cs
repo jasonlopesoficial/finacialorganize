@@ -2,7 +2,8 @@ using FinancialApp.Domain.Workspaces;
 
 namespace FinancialApp.Application.Workspaces;
 
-public sealed record WorkspaceMembership(Guid WorkspaceId, string WorkspaceName, WorkspaceType Type, WorkspaceRole Role);
+/// <summary>Vínculo do usuário com um espaço. <c>Status</c> em <c>PendingDeletion</c> faz a interface mostrar o bloqueio da exclusão agendada (BR-WS-009).</summary>
+public sealed record WorkspaceMembership(Guid WorkspaceId, string WorkspaceName, WorkspaceType Type, WorkspaceRole Role, WorkspaceStatus Status = WorkspaceStatus.Active, DateTimeOffset? DeletionRequestedAt = null);
 
 public sealed record PendingInvitation(Guid InvitationId, Guid WorkspaceId, string WorkspaceName, WorkspaceRole Role, DateTimeOffset ExpiresAt);
 
@@ -15,6 +16,8 @@ public interface IWorkspaceDirectory
     Task<IReadOnlyList<WorkspaceMembership>> GetMembershipsAsync(Guid userId, CancellationToken cancellationToken);
 
     Task<WorkspaceRole?> GetRoleAsync(Guid workspaceId, Guid userId, CancellationToken cancellationToken);
+
+    Task<WorkspaceStatus?> GetStatusAsync(Guid workspaceId, CancellationToken cancellationToken);
 
     Task<Invitation?> FindInvitationByTokenHashAsync(byte[] tokenHash, CancellationToken cancellationToken);
 

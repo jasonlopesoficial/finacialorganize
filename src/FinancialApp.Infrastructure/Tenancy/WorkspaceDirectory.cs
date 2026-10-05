@@ -21,7 +21,7 @@ internal sealed class WorkspaceDirectory(AppDbContext db) : IWorkspaceDirectory
                      && member.Status == MemberStatus.Active
                      && workspace.Status != WorkspaceStatus.Deleted
                orderby workspace.Name
-               select new WorkspaceMembership(workspace.Id, workspace.Name, workspace.Type, member.Role))
+               select new WorkspaceMembership(workspace.Id, workspace.Name, workspace.Type, member.Role, workspace.Status, workspace.DeletionRequestedAt))
             .AsNoTracking()
             .ToListAsync(cancellationToken);
 
@@ -30,6 +30,9 @@ internal sealed class WorkspaceDirectory(AppDbContext db) : IWorkspaceDirectory
             .Where(m => m.WorkspaceId == workspaceId && m.UserId == userId && m.Status == MemberStatus.Active)
             .Select(m => (WorkspaceRole?)m.Role)
             .SingleOrDefaultAsync(cancellationToken);
+
+    public async Task<WorkspaceStatus?> GetStatusAsync(Guid workspaceId, CancellationToken cancellationToken) =>
+        await db.Set<Workspace>().Where(w => w.Id == workspaceId).Select(w => (WorkspaceStatus?)w.Status).SingleOrDefaultAsync(cancellationToken);
 
     public Task<Invitation?> FindInvitationByTokenHashAsync(byte[] tokenHash, CancellationToken cancellationToken) =>
         db.Set<Invitation>().IgnoreQueryFilters(TenantFilter)

@@ -81,6 +81,11 @@ public static class JobsExtensions
             job => job.RunAsync(CancellationToken.None),
             FinancialApp.Infrastructure.Privacy.AccountPurgeJob.Cron,
             schedule);
+        recurringJobs.AddOrUpdate<FinancialApp.Infrastructure.Privacy.WorkspacePurgeJob>(
+            FinancialApp.Infrastructure.Privacy.WorkspacePurgeJob.RecurringJobId,
+            job => job.RunAsync(CancellationToken.None),
+            FinancialApp.Infrastructure.Privacy.WorkspacePurgeJob.Cron,
+            schedule);
         recurringJobs.AddOrUpdate<SubscriptionDailyCheckJob>(
             SubscriptionDailyCheckJob.RecurringJobId,
             job => job.RunAsync(CancellationToken.None),

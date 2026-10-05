@@ -67,6 +67,8 @@ public static class DependencyInjection
             .Bind(configuration.GetSection(FinancialApp.Infrastructure.Attachments.AttachmentStorageOptions.SectionName));
         services.AddSingleton<FinancialApp.Application.Transactions.IAttachmentStorage, FinancialApp.Infrastructure.Attachments.LocalAttachmentStorage>();
         services.AddScoped<FinancialApp.Infrastructure.Privacy.AccountPurgeJob>();
+        services.AddScoped<FinancialApp.Infrastructure.Privacy.WorkspacePurgeJob>();
+        services.AddScoped<FinancialApp.Application.Common.Abstractions.IPasswordVerifier, FinancialApp.Infrastructure.Identity.PasswordVerifier>();
         services.AddMemoryCache();
         services.AddScoped<FinancialApp.Infrastructure.Admin.AdminDirectory>();
         services.AddScoped<FinancialApp.Infrastructure.Admin.FeatureFlagService>();

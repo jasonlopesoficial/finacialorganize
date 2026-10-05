@@ -63,7 +63,7 @@
 | BR-WS-006 | Nome do workspace: 2 a 60 caracteres, sem unicidade global. |
 | BR-WS-007 | Fuso horário, idioma e moeda são definidos na criação; fuso e idioma podem ser alterados pelo Owner/Admin. Alterar o fuso não reprocessa datas `DateOnly` já registradas. |
 | BR-WS-008 | O workspace só aceita gravações financeiras se a assinatura estiver em estado que permita escrita (ver BR-SUB-003). Leitura e exportação permanecem conforme BR-SUB-004. |
-| BR-WS-009 | Exclusão de workspace: somente o Owner, com reautenticação. Entra em `PendingDeletion` por **30 dias** (cancelável), depois os dados financeiros são eliminados definitivamente (ver BR-DEL e `12-lgpd.md`). A assinatura é cancelada imediatamente ao solicitar. |
+| BR-WS-009 | Exclusão de workspace: somente o Owner, com reautenticação. Entra em `PendingDeletion` por **30 dias** (cancelável), depois os dados financeiros são eliminados definitivamente (ver BR-DEL e `12-lgpd.md`). A assinatura é cancelada imediatamente ao solicitar. **Implementado (2026-10-05):** confirmação com a senha e o nome do espaço; durante a carência só se consulta a assinatura e o dono cancela a exclusão (`Workspace.PendingDeletion` para o resto); excluir/cancelar fica liberado mesmo sem assinatura ativa; job diário `workspace-purge` elimina os dados (inclusive anexos) e deixa "Espaço excluído". |
 
 ## MEM — Membros, papéis e permissões
 

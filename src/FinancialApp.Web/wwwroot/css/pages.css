@@ -3442,3 +3442,50 @@ span.tag--button {
 .invitation-banner__actions {
   flex-wrap: wrap;
 }
+
+/* BR-WS-009: exclusão de espaço */
+.danger-zone {
+  border: 1px solid var(--color-negative);
+}
+
+.danger-zone__list {
+  display: grid;
+  gap: var(--space-2);
+  margin: 0 0 var(--space-3);
+  padding-left: var(--space-5);
+  color: var(--color-text-muted);
+}
+
+.danger-zone__actions {
+  justify-content: flex-start;
+}
+
+.deletion-gate {
+  display: grid;
+  justify-items: center;
+  gap: var(--space-3);
+  max-width: 40rem;
+  margin: var(--space-8) auto;
+  text-align: center;
+}
+
+.deletion-gate h1 {
+  margin: 0;
+  font-size: var(--font-size-xl);
+}
+
+.deletion-gate p {
+  margin: 0;
+}
+
+.deletion-gate__icon {
+  display: inline-flex;
+  padding: var(--space-4);
+  border-radius: var(--radius-pill);
+  background: var(--color-negative-soft);
+  color: var(--color-negative);
+}
+
+.deletion-gate__actions {
+  justify-content: center;
+}

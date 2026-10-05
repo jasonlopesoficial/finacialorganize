@@ -3791,6 +3791,10 @@ namespace FinancialApp.Infrastructure.Persistence.Migrations
                         .HasColumnName("currency")
                         .IsFixedLength();
 
+                    b.Property<DateTimeOffset?>("DeletionRequestedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("deletion_requested_at");
+
                     b.Property<string>("Locale")
                         .IsRequired()
                         .HasMaxLength(10)
@@ -3856,6 +3860,8 @@ namespace FinancialApp.Infrastructure.Persistence.Migrations
                     b.ToTable("workspaces", "tenancy", t =>
                         {
                             t.HasCheckConstraint("ck_workspaces_currency", "currency = 'BRL'");
+
+                            t.HasCheckConstraint("ck_workspaces_deletion_requested", "status <> 'PendingDeletion' OR deletion_requested_at IS NOT NULL");
 
                             t.HasCheckConstraint("ck_workspaces_name_length", "char_length(name) >= 2");
 

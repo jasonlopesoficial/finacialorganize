@@ -39,6 +39,9 @@ public sealed class Workspace : AggregateRoot, IAuditable
 
     public DateTimeOffset? OwnershipTransferRequestedAt { get; private set; }
 
+    /// <summary>Pedido de exclusão (BR-WS-009): o espaço fica em <see cref="WorkspaceStatus.PendingDeletion"/> pela carência.</summary>
+    public DateTimeOffset? DeletionRequestedAt { get; private set; }
+
     public IReadOnlyCollection<WorkspaceMember> Members => _members.AsReadOnly();
 
     public DateTimeOffset CreatedAt { get; private set; }
@@ -72,11 +75,51 @@ public sealed class Workspace : AggregateRoot, IAuditable
         return workspace;
     }
 
-    /// <summary>Espaço eliminado com a conta do dono (FIN-093): sem nome nem dados; só o registro de cobrança permanece.</summary>
+    /// <summary>Espaço eliminado (conta do dono excluída, FIN-093, ou fim da carência, BR-WS-009): sem nome nem dados; só o registro de cobrança permanece.</summary>
     public void MarkDeleted()
     {
         Name = "Espaço excluído";
         Status = WorkspaceStatus.Deleted;
+    }
+
+    /// <summary>
+    /// BR-WS-009: só o dono pede a exclusão. O espaço fica bloqueado para todos, salvo para o dono cancelar, até o fim
+    /// da carência; uma transferência de propriedade pendente é desfeita.
+    /// </summary>
+    public Result RequestDeletion(Guid actorUserId, DateTimeOffset now)
+    {
+        if (RoleOf(actorUserId) != WorkspaceRole.Owner)
+        {
+            return WorkspaceErrors.OnlyOwnerDeletes;
+        }
+
+        if (Status != WorkspaceStatus.Active && Status != WorkspaceStatus.ReadOnly)
+        {
+            return WorkspaceErrors.DeletionAlreadyRequested;
+        }
+
+        CancelOwnershipTransfer();
+        Status = WorkspaceStatus.PendingDeletion;
+        DeletionRequestedAt = now;
+        Raise(new WorkspaceDeletionRequested(Id, actorUserId, now));
+        return Result.Success();
+    }
+
+    public Result CancelDeletion(Guid actorUserId)
+    {
+        if (RoleOf(actorUserId) != WorkspaceRole.Owner)
+        {
+            return WorkspaceErrors.OnlyOwnerDeletes;
+        }
+
+        if (Status != WorkspaceStatus.PendingDeletion)
+        {
+            return WorkspaceErrors.NoDeletionRequested;
+        }
+
+        Status = WorkspaceStatus.Active;
+        DeletionRequestedAt = null;
+        return Result.Success();
     }
 
     public Result Rename(string name)
@@ -286,6 +329,9 @@ public sealed class Workspace : AggregateRoot, IAuditable
 
 [DomainEventName("tenancy.ownership-transferred.v1")]
 public sealed record OwnershipTransferred(Guid WorkspaceId, Guid PreviousOwnerUserId, Guid NewOwnerUserId, DateTimeOffset OccurredAt) : IWorkspaceEvent;
+
+[DomainEventName("tenancy.workspace-deletion-requested.v1")]
+public sealed record WorkspaceDeletionRequested(Guid WorkspaceId, Guid OwnerUserId, DateTimeOffset OccurredAt) : IWorkspaceEvent;
 
 [DomainEventName("tenancy.workspace-created.v1")]
 public sealed record WorkspaceCreated(Guid WorkspaceId, Guid OwnerUserId, WorkspaceType Type, DateTimeOffset OccurredAt) : IWorkspaceEvent;

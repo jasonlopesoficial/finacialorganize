@@ -52,6 +52,19 @@ internal sealed class WorkspaceAuthorization(
             return MissingPermission;
         }
 
+        // BR-WS-009: com exclusão agendada, só sobra ver a assinatura e (para o dono) cancelar a exclusão.
+        var status = await directory.GetStatusAsync(tenant.WorkspaceId, cancellationToken);
+        if (status == FinancialApp.Domain.Workspaces.WorkspaceStatus.Deleted)
+        {
+            return NotMember;
+        }
+
+        if (status == FinancialApp.Domain.Workspaces.WorkspaceStatus.PendingDeletion
+            && permission is not (Permission.WorkspaceDelete or Permission.SubscriptionView))
+        {
+            return FinancialApp.Domain.Workspaces.WorkspaceErrors.PendingDeletion;
+        }
+
         // Estado real da assinatura vem do banco (webhooks/jobs), nunca do front-end.
         var access = await subscriptions.GetAccessAsync(cancellationToken);
         if (SubscriptionPermissions.Allows(access, permission.Value))

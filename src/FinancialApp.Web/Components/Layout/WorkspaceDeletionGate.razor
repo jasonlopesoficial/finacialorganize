@@ -1,0 +1,71 @@
+@using FinancialApp.Application.Common.Messaging
+@using FinancialApp.Application.Workspaces
+@using FinancialApp.Domain.Common
+@using FinancialApp.Domain.Workspaces
+@using FinancialApp.Web.Tenancy
+@inject CurrentWorkspace CurrentWorkspace
+@inject ICommandHandler<CancelWorkspaceDeletionCommand, Result> CancelDeletion
+@inject NavigationManager Navigation
+
+@*
+    BR-WS-009: com a exclusão agendada, o conteúdo do espaço dá lugar a este aviso. O dono pode cancelar; os demais
+    trocam de espaço pelo seletor no topo. O backend recusa as operações do mesmo jeito (Workspace.PendingDeletion).
+*@
+@if (CurrentWorkspace.Current is { Status: WorkspaceStatus.PendingDeletion } current)
+{
+    <section class="card deletion-gate" role="alert" aria-labelledby="deletion-gate-title">
+        <span class="deletion-gate__icon" aria-hidden="true"><Icon Name="trash" Size="26" /></span>
+        <h1 id="deletion-gate-title">Este espaço está com exclusão agendada</h1>
+        <p>
+            "@current.WorkspaceName" será apagado definitivamente
+            @if (current.DeletionRequestedAt is { } requested)
+            {
+                <text>em <strong>@requested.Add(WorkspaceDeletion.GracePeriod).ToBrasilia().ToString("dd/MM/yyyy")</strong></text>
+            }
+            else
+            {
+                <text>ao fim da carência de 30 dias</text>
+            }. Até lá, ninguém consegue usar o espaço.
+        </p>
+        @if (_error is not null)
+        {
+            <p class="field-error" role="alert">@_error</p>
+        }
+        @if (current.Role == WorkspaceRole.Owner)
+        {
+            <div class="row-actions deletion-gate__actions">
+                <button type="button" class="btn btn--primary" disabled="@_busy" @onclick="CancelAsync">Cancelar a exclusão</button>
+            </div>
+            <p class="field-hint">A assinatura foi cancelada ao pedir a exclusão. Se cancelar, reative-a em Assinatura.</p>
+        }
+        else
+        {
+            <p class="field-hint">O dono do espaço pediu a exclusão. Use o seletor de espaços no topo para ir a outro espaço.</p>
+        }
+    </section>
+}
+else
+{
+    @ChildContent
+}
+
+@code {
+    [Parameter] public RenderFragment? ChildContent { get; set; }
+
+    private bool _busy;
+    private string? _error;
+
+    private async Task CancelAsync()
+    {
+        _busy = true;
+        var result = await CancelDeletion.Handle(new CancelWorkspaceDeletionCommand(), CancellationToken.None);
+        if (result.IsFailure)
+        {
+            _busy = false;
+            _error = result.Error.Message;
+            return;
+        }
+
+        Navigation.NavigateTo("inicio", forceLoad: true);
+    }
+}

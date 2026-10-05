@@ -1,0 +1,101 @@
+@page "/workspace/configuracoes"
+@using FinancialApp.Application.Common.Messaging
+@using FinancialApp.Application.Workspaces
+@using FinancialApp.Domain.Common
+@inject IQueryHandler<GetWorkspaceDeletionQuery, Result<WorkspaceDeletionView>> GetDeletion
+@inject ICommandHandler<RequestWorkspaceDeletionCommand, Result<DateTimeOffset>> RequestDeletion
+@inject NavigationManager Navigation
+
+<PageTitle>Espaço · FinancialApp</PageTitle>
+
+<PageHeader Title="Espaço" Subtitle="Dados gerais e exclusão do espaço financeiro atual" />
+
+<PageMessage Content="_message" />
+
+@if (_view is not { } view)
+{
+    <LoadingSkeleton Label="Carregando o espaço…" />
+}
+else
+{
+    <section class="card" aria-labelledby="ws-title">
+        <div class="panel-head"><h2 id="ws-title">@view.WorkspaceName</h2></div>
+        <p class="field-hint">@view.MemberCount @(view.MemberCount == 1 ? "pessoa participa" : "pessoas participam") deste espaço. Nome e membros ficam em <a href="workspace/membros">Membros</a>.</p>
+    </section>
+
+    <section class="card danger-zone" aria-labelledby="delete-title">
+        <div class="panel-head"><h2 id="delete-title">Excluir espaço</h2></div>
+        @if (!view.IsOwner)
+        {
+            <p class="field-hint">Só o dono do espaço pode excluí-lo. Para sair dele, peça ao dono que remova você em Membros.</p>
+        }
+        else
+        {
+            <ul class="danger-zone__list">
+                <li>A assinatura deste espaço é cancelada na hora.</li>
+                <li>O espaço fica bloqueado para todos @(view.MemberCount > 1 ? $"os {view.MemberCount} participantes " : null)por 30 dias; nesse prazo, você pode cancelar a exclusão.</li>
+                <li>Depois disso, contas, lançamentos, cartões, dívidas, metas, orçamentos e comprovantes são apagados de vez. Registros de cobrança e de auditoria ficam pelo prazo legal.</li>
+                <li>Seus outros espaços e sua conta não são afetados.</li>
+            </ul>
+            <p class="field-hint">Quer guardar uma cópia antes? Exporte seus dados em <a href="Account/Manage/Privacy">Minha conta › Privacidade</a>.</p>
+            <EditForm Model="_form" OnValidSubmit="DeleteAsync" FormName="delete-workspace" class="form-stack">
+                <div class="form-field">
+                    <label for="delete-name">Digite o nome do espaço: <strong>@view.WorkspaceName</strong></label>
+                    <InputText id="delete-name" @bind-Value="_form.ConfirmationName" autocomplete="off" />
+                </div>
+                <div class="form-field">
+                    <label for="delete-password">Sua senha</label>
+                    <InputText id="delete-password" type="password" @bind-Value="_form.Password" autocomplete="current-password" />
+                </div>
+                <div class="row-actions danger-zone__actions">
+                    <button type="submit" class="btn btn--danger" disabled="@(_busy || !NameMatches)">Excluir este espaço</button>
+                </div>
+            </EditForm>
+        }
+    </section>
+}
+
+@code {
+    private WorkspaceDeletionView? _view;
+    private StatusMessageContent? _message;
+    private DeleteForm _form = new();
+    private bool _busy;
+
+    private bool NameMatches => _view is not null && string.Equals(_form.ConfirmationName?.Trim(), _view.WorkspaceName.Trim(), StringComparison.OrdinalIgnoreCase);
+
+    protected override async Task OnInitializedAsync()
+    {
+        var result = await GetDeletion.Handle(new GetWorkspaceDeletionQuery(), CancellationToken.None);
+        if (result.IsSuccess)
+        {
+            _view = result.Value;
+        }
+        else
+        {
+            _message = StatusMessageContent.Error(result.Error.Message);
+        }
+    }
+
+    private async Task DeleteAsync()
+    {
+        _busy = true;
+        var result = await RequestDeletion.Handle(new RequestWorkspaceDeletionCommand(_form.Password ?? string.Empty, _form.ConfirmationName ?? string.Empty), CancellationToken.None);
+        _busy = false;
+        if (result.IsFailure)
+        {
+            _form.Password = string.Empty;
+            _message = StatusMessageContent.Error(result.Error is ValidationError v ? string.Join(" ", v.Errors.Select(e => e.Message)) : result.Error.Message);
+            return;
+        }
+
+        // Novo circuito: o layout passa a mostrar o bloqueio da exclusão agendada.
+        Navigation.NavigateTo("inicio", forceLoad: true);
+    }
+
+    private sealed class DeleteForm
+    {
+        public string? ConfirmationName { get; set; }
+
+        public string? Password { get; set; }
+    }
+}

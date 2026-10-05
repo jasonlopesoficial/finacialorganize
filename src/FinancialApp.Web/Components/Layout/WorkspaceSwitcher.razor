@@ -42,7 +42,7 @@
                         <span class="ws-switcher__avatar" aria-hidden="true"><Icon Name="@IconFor(workspace.Type)" Size="18" /></span>
                         <span class="ws-menu__text">
                             <span class="ws-menu__name">@workspace.WorkspaceName</span>
-                            <span class="ws-menu__meta">@TypeText(workspace.Type) · @RoleText(workspace.Role)</span>
+                            <span class="ws-menu__meta">@(workspace.Status == WorkspaceStatus.PendingDeletion ? "Exclusão agendada" : $"{TypeText(workspace.Type)} · {RoleText(workspace.Role)}")</span>
                         </span>
                         @if (selected)
                         {

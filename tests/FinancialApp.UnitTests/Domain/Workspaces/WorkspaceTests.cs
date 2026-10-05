@@ -104,4 +104,26 @@ public sealed class WorkspaceTests
     }
 
     private static Workspace Family() => Workspace.Create("Família", WorkspaceType.Family, Owner, "Jason", Now).Value;
+
+    [Fact]
+    public void Only_the_owner_requests_and_cancels_deletion()
+    {
+        var workspace = Workspace.Create("Família Lopes", WorkspaceType.Family, Owner, "Jason", Now).Value;
+        var ana = Guid.CreateVersion7();
+        var admin = workspace.AddMember(ana, "Ana", WorkspaceRole.Admin, MemberRelationship.Spouse, Now).Value;
+        workspace.RequestOwnershipTransfer(Owner, admin.Id, Now).IsSuccess.ShouldBeTrue();
+
+        workspace.RequestDeletion(ana, Now).Error.ShouldBe(WorkspaceErrors.OnlyOwnerDeletes);
+        workspace.RequestDeletion(Owner, Now).IsSuccess.ShouldBeTrue();
+        workspace.Status.ShouldBe(WorkspaceStatus.PendingDeletion);
+        workspace.DeletionRequestedAt.ShouldBe(Now);
+        workspace.PendingOwnerMemberId.ShouldBeNull("pedir a exclusão desfaz a transferência pendente");
+        workspace.RequestDeletion(Owner, Now).Error.ShouldBe(WorkspaceErrors.DeletionAlreadyRequested);
+
+        workspace.CancelDeletion(ana).Error.ShouldBe(WorkspaceErrors.OnlyOwnerDeletes);
+        workspace.CancelDeletion(Owner).IsSuccess.ShouldBeTrue();
+        workspace.Status.ShouldBe(WorkspaceStatus.Active);
+        workspace.DeletionRequestedAt.ShouldBeNull();
+        workspace.CancelDeletion(Owner).Error.ShouldBe(WorkspaceErrors.NoDeletionRequested);
+    }
 }
