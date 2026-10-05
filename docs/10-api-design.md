@@ -198,7 +198,8 @@ Legenda de papel mínimo: **O** Owner · **A** Admin · **M** Member · **V** Vi
 | POST | `/workspaces/{wid}/transactions/{id}/cancel` | M¹ | `Canceled`. |
 | PUT | `/workspaces/{wid}/transactions/{id}/splits` | M¹ | Define/remove split (BR-TXN-011). |
 | POST | `/workspaces/{wid}/transactions/{id}/attachments` | M¹ | `multipart/form-data` (BR-TXN-013). |
-| GET | `/workspaces/{wid}/attachments/{aid}` | V | Download via URL temporária assinada. |
+| GET | `/workspaces/{wid}/transactions/{id}/attachments` | V | Lista os anexos e se quem chama pode alterá-los. |
+| GET | `/workspaces/{wid}/attachments/{aid}` | V | Download pelo próprio endpoint autorizado, sempre como `attachment` (ADR-017). |
 | DELETE | `/workspaces/{wid}/attachments/{aid}` | M¹ | — |
 | POST | `/workspaces/{wid}/transfers` ★ | M | `{ fromAccountId, toAccountId, amount, date, status, description? }` → duas pernas (BR-TXN-009). |
 | PUT/DELETE | `/workspaces/{wid}/transfers/{transferGroupId}` | M¹ | Altera/exclui as duas pernas. |

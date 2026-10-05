@@ -21,6 +21,7 @@
 | [ADR-014](adr/ADR-014-ids-guid-v7-and-money-types.md) | IDs e tipos monetários | Aceito | 2026-10-01 | Guid v7; `decimal`/`numeric(19,4)`; `Money`/`Rate` |
 | [ADR-015](adr/ADR-015-stripe-gateway.md) | Gateway de pagamento inicial (D1) | Aceito | 2026-10-03 | Stripe (SetupIntent + Billing com teste em dias); Mercado Pago possível depois pela mesma porta |
 | [ADR-016](adr/ADR-016-hostinger-vps.md) | Hospedagem (D7) | Aceito | 2026-10-03 | VPS KVM Hostinger em São Paulo, Docker Compose com Caddy, backups e deploy por GitHub Actions |
+| [ADR-017](adr/ADR-017-attachment-storage-local-volume.md) | Armazenamento de anexos | Aceito | 2026-10-04 | Volume Docker local fora do webroot, chaves geradas, download por endpoint autorizado, backup cifrado junto do banco |
 
 ## ADRs previstos (a redigir quando a decisão for tomada)
 

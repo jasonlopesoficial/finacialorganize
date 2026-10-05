@@ -124,6 +124,7 @@ Cada deploy faz: backup pré-deploy → `pull` das imagens → migrações (imag
 
 - `scripts/backup.sh`: `pg_dump -Fc` direto para `gpg --symmetric --cipher-algo AES256` (o dump nunca fica em texto puro no disco), cópia ao destino externo com `rclone`, retenção local de 7 dias e remota de 30 (ajustáveis no `.env`).
 - `scripts/restore.sh <arquivo> [contêiner] [banco]`: decifra e aplica com `pg_restore --clean`. No banco de produção exige `CONFIRM_PRODUCTION_RESTORE=sim` e a app parada.
+- **Anexos (ADR-017):** volume `attachments-data` montado em `/var/lib/financialapp/attachments`. O `backup.sh` gera também `financialapp-attachments-<data>.tar.gz.gpg` (tar de dentro do contêiner da app, compactado e cifrado no servidor com a mesma frase-senha) e envia ao mesmo destino externo. `scripts/restore-attachments.sh <arquivo>` restaura; use o arquivo do mesmo horário do dump do banco. Ensaio local de cópia e leitura em 2026-10-04.
 - **Ensaio de restauração (2026-10-04):** backup do banco local, restauração em um PostgreSQL descartável e comparação da contagem de linhas das 57 tabelas — **idênticas**. Repetir a cada trimestre e após mudanças grandes de esquema, registrando a data aqui.
 - Snapshots do VPS (painel da Hostinger) como camada adicional, não substituem o backup externo.
 

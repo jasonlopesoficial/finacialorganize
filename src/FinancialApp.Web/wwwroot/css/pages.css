@@ -3158,3 +3158,68 @@
   justify-content: flex-start;
   flex-wrap: wrap;
 }
+
+/* FIN-032: comprovantes anexados */
+.tag--button {
+  display: inline-flex;
+  margin-left: var(--space-1);
+  vertical-align: middle;
+  font-size: var(--font-size-xs);
+  font-weight: var(--font-weight-strong);
+  align-items: center;
+  gap: 0.2rem;
+  font-family: inherit;
+  color: var(--color-text-muted);
+  cursor: pointer;
+}
+
+.tag--button:hover {
+  border-color: var(--color-primary);
+  color: var(--color-primary);
+}
+
+.attachment-list {
+  display: grid;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.attachment-list__item {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-input);
+  background: var(--color-surface-muted);
+}
+
+.attachment-list__icon {
+  display: inline-flex;
+  color: var(--color-primary);
+}
+
+.attachment-list__main {
+  display: grid;
+  flex: 1;
+  min-width: 0;
+}
+
+.attachment-list__name {
+  overflow: hidden;
+  font-weight: var(--font-weight-strong);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.attachment-list__meta {
+  color: var(--color-text-muted);
+  font-size: var(--font-size-xs);
+}
+
+.attachment-drop {
+  padding: var(--space-5);
+  cursor: pointer;
+}

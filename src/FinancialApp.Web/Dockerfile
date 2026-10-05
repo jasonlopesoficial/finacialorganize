@@ -41,6 +41,9 @@ WORKDIR /app
 ENV ASPNETCORE_HTTP_PORTS=8080 \
     DOTNET_SYSTEM_GLOBALIZATION_INVARIANT=false
 COPY --from=build /app/publish .
+# Anexos (ADR-017): diretório do volume, criado com o dono certo para que o volume nomeado herde a permissão.
+RUN mkdir -p /var/lib/financialapp/attachments && chown -R $APP_UID /var/lib/financialapp
+ENV Attachments__RootPath=/var/lib/financialapp/attachments
 # Usuário não root embutido nas imagens oficiais do .NET (APP_UID).
 USER $APP_UID
 EXPOSE 8080

@@ -60,7 +60,8 @@ public sealed record TransactionListItem(
     Guid? RecurringTransactionId = null,
     DateOnly? OccurrenceDate = null,
     IReadOnlyList<SplitPartView>? Splits = null,
-    Guid? InstallmentPlanId = null);
+    Guid? InstallmentPlanId = null,
+    int AttachmentCount = 0);
 
 /// <summary>Parte de um lançamento dividido (FIN-033).</summary>
 public sealed record SplitPartView(Guid CategoryId, string CategoryName, string? Color, decimal Amount);
@@ -245,6 +246,12 @@ public sealed class TransactionQueryHandlers(IAppDbContext db, TransactionSuppor
                 .Select(t => new { t.Id, t.TransferGroupId, t.AccountId })
                 .ToListAsync(cancellationToken);
         var myMemberId = await support.MyMemberIdAsync(cancellationToken);
+        var rowIds = rows.Select(r => r.Id).ToList();
+        var attachmentCounts = await db.Set<Attachment>().AsNoTracking()
+            .Where(a => rowIds.Contains(a.TransactionId))
+            .GroupBy(a => a.TransactionId)
+            .Select(g => new { g.Key, Count = g.Count() })
+            .ToDictionaryAsync(x => x.Key, x => x.Count, cancellationToken);
         var cards = rows.Any(r => r.CreditCardId is not null)
             ? await db.Set<FinancialApp.Domain.CreditCards.CreditCard>().AsNoTracking().ToDictionaryAsync(c => c.Id, c => c.Name, cancellationToken)
             : [];
@@ -288,7 +295,8 @@ public sealed class TransactionQueryHandlers(IAppDbContext db, TransactionSuppor
                 t.RecurringTransactionId,
                 t.OccurrenceDate,
                 t.Splits.Count == 0 ? null : [.. t.Splits.OrderByDescending(p => p.Amount).Select(p => new SplitPartView(p.CategoryId, categories.GetValueOrDefault(p.CategoryId)?.Name ?? "Categoria", categories.GetValueOrDefault(p.CategoryId)?.Color, p.Amount))],
-                t.InstallmentPlanId);
+                t.InstallmentPlanId,
+                attachmentCounts.GetValueOrDefault(t.Id));
         })];
     }
 }

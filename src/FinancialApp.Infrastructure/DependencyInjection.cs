@@ -60,6 +60,9 @@ public static class DependencyInjection
         services.AddScoped<FinancialApp.Infrastructure.Privacy.PersonalDataExporter>();
         services.AddScoped<FinancialApp.Infrastructure.Privacy.PrivacyService>();
         services.AddScoped<FinancialApp.Infrastructure.Privacy.WorkspaceDataPurger>();
+        services.AddOptions<FinancialApp.Infrastructure.Attachments.AttachmentStorageOptions>()
+            .Bind(configuration.GetSection(FinancialApp.Infrastructure.Attachments.AttachmentStorageOptions.SectionName));
+        services.AddSingleton<FinancialApp.Application.Transactions.IAttachmentStorage, FinancialApp.Infrastructure.Attachments.LocalAttachmentStorage>();
         services.AddScoped<FinancialApp.Infrastructure.Privacy.AccountPurgeJob>();
         services.AddMemoryCache();
         services.AddScoped<FinancialApp.Infrastructure.Admin.AdminDirectory>();

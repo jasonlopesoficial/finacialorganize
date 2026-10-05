@@ -790,7 +790,7 @@ CHECK ((recurring_transaction_id IS NULL) = (occurrence_date IS NULL))
 
 **`ledger.transaction_tags`** [T] — PK `(transaction_id, tag_id)`; FKs compostas; índice `(workspace_id, tag_id)`.
 
-**`ledger.attachments`** [A] [S] [T] — `id`, `transaction_id`, `file_name varchar(200)`, `content_type varchar(100)`, `size_bytes bigint CHECK (size_bytes BETWEEN 1 AND 10485760)`, `storage_key varchar(300) UNIQUE`, `sha256 bytea`, `scan_status varchar(20)` (antivírus — V1).
+**`ledger.attachments`** [A] [T] — `id`, `workspace_id`, `transaction_id` (FK composta `(workspace_id, transaction_id)`), `file_name varchar(200)`, `content_type varchar(100)`, `size_bytes bigint CHECK (size_bytes BETWEEN 1 AND 10485760)`, `storage_key varchar(300) UNIQUE`, `sha256 bytea`. Sem exclusão lógica: excluir remove registro e arquivo (ADR-017). `scan_status` (antivírus) fica para quando houver o scanner.
 
 ### 5.5 `cards`
 

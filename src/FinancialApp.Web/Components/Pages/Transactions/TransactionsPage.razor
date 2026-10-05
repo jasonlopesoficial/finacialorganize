@@ -154,6 +154,10 @@ else
                                         {
                                             <span class="installment">@number/@item.InstallmentCount</span>
                                         }
+                                        @if (item.AttachmentCount > 0)
+                                        {
+                                            <button type="button" class="tag tag--button" @onclick="() => _attachmentsFor = item" aria-label="@($"Ver {item.AttachmentCount} anexo(s) de {item.Description}")" title="Comprovantes anexados"><Icon Name="clip" Size="13" />@item.AttachmentCount</button>
+                                        }
                                     </span>
                                     <span class="txn__meta">
                                         <span>@CategoryText(item)</span>
@@ -354,6 +358,7 @@ else
                     {
                         <button class="btn" @onclick="() => OpenSplit(item)">@(item.Splits is null ? "Dividir em categorias" : "Editar divisão")</button>
                     }
+                    <button class="btn" @onclick="() => { _pending = null; _attachmentsFor = item; }">@(item.AttachmentCount > 0 ? $"Comprovantes ({item.AttachmentCount})" : "Anexar comprovante")</button>
                     <button class="btn" @onclick="() => CancelAsync(item)">Cancelar lançamento</button>
                     <button class="btn btn--danger" @onclick="() => DeleteAsync(item)">Excluir</button>
                     @if (item.Type == TransactionType.Transfer)
@@ -411,7 +416,11 @@ else
 
 <InstallmentPlanDialog PlanId="_planId" OnClose="() => _planId = null" OnChanged="PlanChangedAsync" />
 
+<AttachmentsDialog TransactionId="_attachmentsFor?.Id" Description="@_attachmentsFor?.Description" OnClose="() => _attachmentsFor = null" OnChanged="LoadAsync" />
+
 @code {
+    private TransactionListItem? _attachmentsFor;
+
     private Guid? _planId;
 
     private async Task PlanChangedAsync(string message)

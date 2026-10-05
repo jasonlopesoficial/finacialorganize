@@ -223,6 +223,25 @@ internal sealed class TransactionSplitConfiguration : IEntityTypeConfiguration<F
     }
 }
 
+internal sealed class AttachmentConfiguration : IEntityTypeConfiguration<FinancialApp.Domain.Transactions.Attachment>
+{
+    public void Configure(EntityTypeBuilder<FinancialApp.Domain.Transactions.Attachment> builder)
+    {
+        builder.ToTable("attachments", Schemas.Ledger, t =>
+            t.HasCheckConstraint("ck_attachments_size", $"size_bytes BETWEEN 1 AND {FinancialApp.Domain.Transactions.Attachment.MaxSizeBytes}"));
+        builder.HasKey(x => x.Id);
+        builder.Property(x => x.FileName).HasMaxLength(FinancialApp.Domain.Transactions.Attachment.FileNameMaxLength);
+        builder.Property(x => x.ContentType).HasMaxLength(100);
+        builder.Property(x => x.StorageKey).HasMaxLength(300);
+        builder.HasIndex(x => x.StorageKey).IsUnique();
+        builder.HasOne<FinancialApp.Domain.Transactions.Transaction>().WithMany()
+            .HasForeignKey(x => new { x.WorkspaceId, x.TransactionId })
+            .HasPrincipalKey(t => new { t.WorkspaceId, t.Id })
+            .OnDelete(DeleteBehavior.Restrict);
+        builder.HasIndex(x => new { x.WorkspaceId, x.TransactionId });
+    }
+}
+
 internal sealed class TransactionTagConfiguration : IEntityTypeConfiguration<FinancialApp.Domain.Transactions.TransactionTag>
 {
     public void Configure(EntityTypeBuilder<FinancialApp.Domain.Transactions.TransactionTag> builder)

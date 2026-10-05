@@ -2,6 +2,7 @@ using FinancialApp.Application.Common.Messaging;
 using FinancialApp.Application.Transactions;
 using FinancialApp.Domain.Common;
 using FinancialApp.Domain.Transactions;
+using Microsoft.AspNetCore.Mvc;
 
 namespace FinancialApp.Web.Api.V1;
 
@@ -85,6 +86,38 @@ public static class TransactionsEndpoints
         transactions.MapPut("/{transactionId:guid}/split", async (Guid transactionId, IReadOnlyList<SplitPart> parts, ICommandHandler<SplitTransactionCommand, Result> handler, CancellationToken ct) =>
                 (await handler.Handle(new SplitTransactionCommand(transactionId, parts), ct)).ToHttpResult())
             .WithName("SplitTransaction");
+
+        // FIN-032: comprovantes. Upload multipart sem antiforgery: o cookie de sessão é SameSite=Lax (não vai em POST
+        // de outro site) e clientes da API não têm o token do formulário Blazor.
+        transactions.MapGet("/{transactionId:guid}/attachments", async (Guid transactionId, IQueryHandler<GetTransactionAttachmentsQuery, Result<TransactionAttachments>> handler, CancellationToken ct) =>
+                (await handler.Handle(new GetTransactionAttachmentsQuery(transactionId), ct)).ToHttpResult())
+            .WithName("ListTransactionAttachments");
+
+        transactions.MapPost("/{transactionId:guid}/attachments", async (Guid workspaceId, Guid transactionId, IFormFile file, ICommandHandler<UploadAttachmentCommand, Result<Guid>> handler, CancellationToken ct) =>
+            {
+                await using var content = file.OpenReadStream();
+                return (await handler.Handle(new UploadAttachmentCommand(transactionId, file.FileName, content), ct))
+                    .ToHttpResult(id => TypedResults.Created($"{ApiExtensions.V1}/workspaces/{workspaceId}/attachments/{id}", new CreatedResponse(id)));
+            })
+            .DisableAntiforgery()
+            .WithMetadata(new RequestSizeLimitAttribute(Attachment.MaxSizeBytes + (64 * 1024)))
+            .WithName("UploadTransactionAttachment");
+
+        var attachments = workspace.MapGroup("/attachments").WithTags("Transactions");
+
+        // Download autorizado pelo workspace da rota; sempre como "attachment" (nunca exibido inline) e com nosniff global.
+        attachments.MapGet("/{attachmentId:guid}", async (Guid attachmentId, IQueryHandler<DownloadAttachmentQuery, Result<AttachmentContent>> handler, CancellationToken ct) =>
+            {
+                var result = await handler.Handle(new DownloadAttachmentQuery(attachmentId), ct);
+                return result.IsSuccess
+                    ? Results.File(result.Value.Content, result.Value.ContentType, result.Value.FileName)
+                    : result.ToHttpResult();
+            })
+            .WithName("DownloadAttachment");
+
+        attachments.MapDelete("/{attachmentId:guid}", async (Guid attachmentId, ICommandHandler<DeleteAttachmentCommand, Result> handler, CancellationToken ct) =>
+                (await handler.Handle(new DeleteAttachmentCommand(attachmentId), ct)).ToHttpResult())
+            .WithName("DeleteAttachment");
 
         transactions.MapDelete("/{transactionId:guid}", async (Guid transactionId, ICommandHandler<DeleteTransactionCommand, Result> handler, CancellationToken ct) =>
                 (await handler.Handle(new DeleteTransactionCommand(transactionId), ct)).ToHttpResult())

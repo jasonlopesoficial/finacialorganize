@@ -201,7 +201,7 @@ Blazor Server: limitar `CircuitOptions.MaxRetainedDisconnectedCircuits`, `Discon
 | Tokens de acesso/refresh de provedores Open Finance | **Criptografados** com Data Protection (`IDataProtector` com purpose dedicado) | Alto impacto se vazados; nunca consultados por valor. |
 | Webhook secrets, API keys | **Nunca no banco**: secret manager/variáveis de ambiente | — |
 | Tokens/ids do gateway de pagamento (customer id, subscription id, payment method id) | Sem criptografia de coluna | Não permitem cobrança fora da conta do gateway; necessários para reconciliação e busca. |
-| Notas/anexos | Anexos em storage privado com criptografia do provedor (SSE) e URLs assinadas de curta duração | — |
+| Notas/anexos | Anexos em volume privado do servidor, servidos só pelo endpoint autorizado; backups cifrados (GPG AES-256) | Disco cifrado do VPS: **NEEDS VALIDATION** (ADR-017) |
 | CPF (se coletado) | **Criptografado** + hash (HMAC) para busca/anti-abuso | Identificador forte; minimizar exposição. Coleta depende de [13 §10](13-subscription-billing.md). |
 
 Data Protection: key ring persistido no PostgreSQL (`PersistKeysToDbContext`) e **protegido em repouso** com chave mestra externa (certificado ou KMS — **NEEDS DECISION** conforme cloud, ver ADR de deploy). Sem isso, múltiplas instâncias não compartilham cookies e tokens.
@@ -211,10 +211,10 @@ Data Protection: key ring persistido no PostgreSQL (`PersistKeysToDbContext`) e 
 | Regra | Anexos | Importação (CSV/OFX/XLSX) |
 |---|---|---|
 | Tamanho máximo | 10 MB | 5 MB |
-| Tipos permitidos | PDF, PNG, JPG, WEBP | `.csv`, `.ofx`, `.xlsx` |
+| Tipos permitidos | PDF, PNG, JPG, WEBP, HEIC (BR-TXN-013) | `.csv`, `.ofx`, `.xlsx` |
 | Validação de tipo | Extensão **e** assinatura de arquivo (magic bytes); nunca confiar em `Content-Type` | Idem; OFX validado pelo parser |
 | Nome do arquivo | Descartado; armazenado com nome gerado (Guid); nome original guardado só como metadado sanitizado | Idem |
-| Armazenamento | Fora do webroot; object storage privado (S3-compatível/Azure Blob — **NEEDS DECISION**); local em dev | Arquivo temporário apagado após importação (retenção máx. 7 dias) |
+| Armazenamento | Fora do webroot, em volume Docker próprio do servidor ([ADR-017](adr/ADR-017-attachment-storage-local-volume.md)); chave `{workspace}/{anexo}` gerada pela aplicação | Arquivo temporário apagado após importação (retenção máx. 7 dias) |
 | Download | Endpoint autorizado que verifica workspace + `Content-Disposition: attachment` + `X-Content-Type-Options: nosniff` | Não há download |
 | Antivírus | Futuro (ClamAV ou serviço do provedor de storage) | Futuro |
 | Parsing | — | XLSX: biblioteca sem execução de macros, limite de linhas (ex.: 20.000) e de células; proteção contra zip bomb (limitar tamanho descompactado); XML (OFX 2.x) com `DtdProcessing.Prohibit` (XXE) |

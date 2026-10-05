@@ -81,6 +81,8 @@ public sealed class PersonalDataExporter(AppDbContext db, IWorkspaceDirectory di
         var cards = await db.Set<CreditCard>().AsNoTracking().ToListAsync(ct);
         var cardNames = cards.ToDictionary(c => c.Id, c => c.Name);
         var transactions = await db.Set<Transaction>().AsNoTracking().OrderBy(t => t.Date).ToListAsync(ct);
+        var transactionNames = transactions.ToDictionary(t => t.Id, t => $"{t.Date:yyyy-MM-dd} {t.Description}");
+        var attachments = await db.Set<Attachment>().AsNoTracking().OrderBy(a => a.CreatedAt).ToListAsync(ct);
         var recurring = await db.Set<RecurringTransaction>().AsNoTracking().ToListAsync(ct);
         var debts = await db.Set<Debt>().AsNoTracking().Include(d => d.Payments).ToListAsync(ct);
         var plans = await db.Set<DebtPlan>().AsNoTracking().OrderBy(p => p.CreatedAt).ToListAsync(ct);
@@ -109,6 +111,8 @@ public sealed class PersonalDataExporter(AppDbContext db, IWorkspaceDirectory di
                     t.CategoryId is { } k ? names.GetValueOrDefault(k) : null,
                     t.Source, t.Notes, t.IsDeleted,
                 }))),
+            ("anexos.csv", Csv(["lancamento", "arquivo", "tipo", "tamanho_bytes", "enviado_em"],
+                attachments.Select(a => new object?[] { transactionNames.GetValueOrDefault(a.TransactionId), a.FileName, a.ContentType, a.SizeBytes, a.CreatedAt }))),
             ("recorrencias.csv", Csv(["descricao", "tipo", "valor", "frequencia", "intervalo", "inicio", "fim", "situacao", "categoria"],
                 recurring.Select(r => new object?[] { r.Description, r.Type, r.Amount.Amount, r.Frequency, r.Interval, r.StartDate, r.EndDate, r.Status, names.GetValueOrDefault(r.CategoryId) }))),
             ("dividas.csv", Csv(["credor", "tipo", "saldo", "data_saldo", "taxa", "periodo_taxa", "parcela", "minimo", "vencimento", "parcelas_restantes", "situacao"],
@@ -208,7 +212,8 @@ public sealed class PersonalDataExporter(AppDbContext db, IWorkspaceDirectory di
         titular.json            Seus dados de cadastro, consentimentos aceitos e espaços de que participa.
         espacos/<nome>/         Um diretório por espaço financeiro.
           - Espaços em que você é dono(a): contas, categorias, cartões, lançamentos, recorrências, dívidas,
-            orçamentos, regras de categorização, perfil financeiro e diagnósticos.
+            orçamentos, regras de categorização, perfil financeiro e diagnósticos. Os comprovantes anexados
+            aparecem em anexos.csv; os arquivos ficam disponíveis para download em cada lançamento.
           - Espaços de outras pessoas: os lançamentos que você criou.
 
         CSV: UTF-8, separador vírgula, ponto decimal, datas no formato AAAA-MM-DD.

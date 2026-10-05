@@ -24,7 +24,7 @@ namespace FinancialApp.Infrastructure.Privacy;
 /// único ponto, além dos diretórios, autorizado a ignorar o filtro <see cref="QueryFilters.SoftDelete"/> (nunca o de
 /// tenant). Cobrança (assinatura, pagamentos, histórico) é retida pelo prazo legal (NEEDS LEGAL VALIDATION).
 /// </summary>
-public sealed class WorkspaceDataPurger(AppDbContext db, ITenantContext tenant, TimeProvider clock)
+public sealed class WorkspaceDataPurger(AppDbContext db, ITenantContext tenant, TimeProvider clock, FinancialApp.Application.Transactions.IAttachmentStorage attachments)
 {
     public async Task<int> PurgeAsync(CancellationToken ct)
     {
@@ -32,6 +32,7 @@ public sealed class WorkspaceDataPurger(AppDbContext db, ITenantContext tenant, 
         var deleted = 0;
         deleted += await db.Set<TransactionTag>().ExecuteDeleteAsync(ct);
         deleted += await db.Set<TransactionSplit>().ExecuteDeleteAsync(ct);
+        deleted += await db.Set<Attachment>().ExecuteDeleteAsync(ct);
         deleted += await db.Set<FinancialApp.Domain.Wealth.AssetValuation>().ExecuteDeleteAsync(ct);
         deleted += await db.Set<FinancialApp.Domain.Wealth.Asset>().IgnoreQueryFilters(softDelete).ExecuteDeleteAsync(ct);
         deleted += await db.Set<FinancialApp.Domain.Wealth.Liability>().IgnoreQueryFilters(softDelete).ExecuteDeleteAsync(ct);
@@ -72,6 +73,9 @@ public sealed class WorkspaceDataPurger(AppDbContext db, ITenantContext tenant, 
         var workspace = await db.Set<Workspace>().SingleAsync(w => w.Id == tenant.WorkspaceId, ct);
         workspace.MarkDeleted();
         await db.SaveChangesAsync(ct);
+
+        // Arquivos depois do banco: se algo falhar antes, os registros ainda apontam para eles e o job tenta de novo.
+        await attachments.DeleteWorkspaceAsync(tenant.WorkspaceId, ct);
         return deleted;
     }
 

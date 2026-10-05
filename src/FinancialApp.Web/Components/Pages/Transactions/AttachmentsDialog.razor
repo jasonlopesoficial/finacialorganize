@@ -1,0 +1,185 @@
+@using FinancialApp.Application.Common.Abstractions
+@using FinancialApp.Application.Common.Messaging
+@using FinancialApp.Application.Transactions
+@using FinancialApp.Domain.Common
+@using FinancialApp.Domain.Transactions
+@using Syncfusion.Blazor.Popups
+@inject IQueryHandler<GetTransactionAttachmentsQuery, Result<TransactionAttachments>> GetAttachments
+@inject ICommandHandler<UploadAttachmentCommand, Result<Guid>> Upload
+@inject ICommandHandler<DeleteAttachmentCommand, Result> Delete
+@inject ITenantContext Tenant
+
+@* FIN-032: comprovantes do lançamento. Download pela API (cookie da sessão), sempre como arquivo. *@
+<SfDialog Width="min(520px, 94vw)" IsModal="true" ShowCloseIcon="true" CloseOnEscape="true" Visible="TransactionId is not null" VisibleChanged="OnVisibleChanged">
+    <DialogTemplates>
+        <Header>Anexos · @Description</Header>
+        <Content>
+            @if (_data is null)
+            {
+                <LoadingSkeleton Label="Carregando anexos…" />
+            }
+            else
+            {
+                <div class="form-stack">
+                    @if (_error is not null)
+                    {
+                        <div class="status-message status-message--error" role="alert">@_error</div>
+                    }
+                    @if (_data.Items.Count == 0)
+                    {
+                        <p class="field-hint">Nenhum comprovante anexado.</p>
+                    }
+                    else
+                    {
+                        <ul class="attachment-list">
+                            @foreach (var item in _data.Items)
+                            {
+                                <li class="attachment-list__item">
+                                    <span class="attachment-list__icon" aria-hidden="true"><Icon Name="@(item.ContentType == "application/pdf" ? "receipt" : "clip")" Size="18" /></span>
+                                    <span class="attachment-list__main">
+                                        <span class="attachment-list__name">@item.FileName</span>
+                                        <span class="attachment-list__meta">@SizeText(item.SizeBytes) · @item.CreatedAt.ToBrasilia().ToString("dd/MM/yyyy HH:mm")</span>
+                                    </span>
+                                    <a class="icon-button" href="@DownloadUrl(item.Id)" download="@item.FileName" aria-label="@($"Baixar {item.FileName}")" title="Baixar"><Icon Name="download" Size="18" /></a>
+                                    @if (_data.CanModify)
+                                    {
+                                        <button type="button" class="icon-button icon-button--danger" disabled="@_busy" @onclick="() => DeleteAsync(item)" aria-label="@($"Excluir {item.FileName}")" title="Excluir"><Icon Name="trash" Size="18" /></button>
+                                    }
+                                </li>
+                            }
+                        </ul>
+                    }
+
+                    @if (_data.CanModify && _data.Items.Count < Attachment.MaxPerTransaction)
+                    {
+                        <label class="dropzone attachment-drop" for="attachment-file">
+                            <Icon Name="upload" Size="22" />
+                            <span><strong>@(_busy ? "Enviando…" : "Escolher arquivo")</strong></span>
+                            <span class="field-hint">PDF, PNG, JPG, WEBP ou HEIC, até 10 MB. Restam @(Attachment.MaxPerTransaction - _data.Items.Count) de @Attachment.MaxPerTransaction.</span>
+                            <InputFile id="attachment-file" class="dropzone__input" accept="@AttachmentFileType.AcceptList" OnChange="OnFileAsync" disabled="@_busy" />
+                        </label>
+                    }
+                    else if (_data.CanModify)
+                    {
+                        <p class="field-hint">Limite de @Attachment.MaxPerTransaction anexos atingido. Exclua um para enviar outro.</p>
+                    }
+                </div>
+            }
+        </Content>
+    </DialogTemplates>
+</SfDialog>
+
+@code {
+    [Parameter] public Guid? TransactionId { get; set; }
+
+    [Parameter] public string? Description { get; set; }
+
+    [Parameter] public EventCallback OnClose { get; set; }
+
+    /// <summary>Avisa a lista para atualizar a contagem de anexos.</summary>
+    [Parameter] public EventCallback OnChanged { get; set; }
+
+    private TransactionAttachments? _data;
+    private Guid? _loaded;
+    private string? _error;
+    private bool _busy;
+    private bool _changed;
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (TransactionId is { } id && id != _loaded)
+        {
+            _loaded = id;
+            _data = null;
+            _error = null;
+            _changed = false;
+            await LoadAsync();
+        }
+        else if (TransactionId is null)
+        {
+            _loaded = null;
+        }
+    }
+
+    private async Task LoadAsync()
+    {
+        var result = await GetAttachments.Handle(new GetTransactionAttachmentsQuery(TransactionId!.Value), CancellationToken.None);
+        if (result.IsSuccess)
+        {
+            _data = result.Value;
+        }
+        else
+        {
+            _data = new TransactionAttachments([], false);
+            _error = result.Error.Message;
+        }
+    }
+
+    private async Task OnFileAsync(InputFileChangeEventArgs e)
+    {
+        _error = null;
+        if (e.File.Size > Attachment.MaxSizeBytes)
+        {
+            _error = AttachmentErrors.InvalidSize.Message;
+            return;
+        }
+
+        _busy = true;
+        try
+        {
+            await using var stream = e.File.OpenReadStream(Attachment.MaxSizeBytes);
+            var result = await Upload.Handle(new UploadAttachmentCommand(TransactionId!.Value, e.File.Name, stream), CancellationToken.None);
+            if (result.IsFailure)
+            {
+                _error = ErrorText(result.Error);
+                return;
+            }
+
+            _changed = true;
+            await LoadAsync();
+        }
+        catch (IOException)
+        {
+            _error = "Não foi possível ler o arquivo. Tente de novo.";
+        }
+        finally
+        {
+            _busy = false;
+        }
+    }
+
+    private async Task DeleteAsync(AttachmentView item)
+    {
+        _busy = true;
+        var result = await Delete.Handle(new DeleteAttachmentCommand(item.Id), CancellationToken.None);
+        _busy = false;
+        if (result.IsFailure)
+        {
+            _error = ErrorText(result.Error);
+            return;
+        }
+
+        _changed = true;
+        await LoadAsync();
+    }
+
+    private Task OnVisibleChanged(bool visible) => visible ? Task.CompletedTask : CloseAsync();
+
+    private async Task CloseAsync()
+    {
+        if (_changed)
+        {
+            await OnChanged.InvokeAsync();
+        }
+
+        await OnClose.InvokeAsync();
+    }
+
+    private string DownloadUrl(Guid id) => $"/api/v1/workspaces/{Tenant.WorkspaceId}/attachments/{id}";
+
+    private static string SizeText(long bytes) =>
+        bytes >= 1024 * 1024 ? $"{bytes / 1024d / 1024d:0.#} MB" : $"{Math.Max(1, bytes / 1024)} KB";
+
+    private static string ErrorText(Error error) =>
+        error is ValidationError validation ? string.Join(" ", validation.Errors.Select(e => e.Message)) : error.Message;
+}

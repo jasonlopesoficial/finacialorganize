@@ -62,6 +62,8 @@ services:
       OTEL_SERVICE_NAME: financialapp-web
     volumes:
       - ./secrets/dataprotection.pfx:/run/secrets/dataprotection.pfx:ro
+      # Comprovantes anexados (ADR-017): único caminho gravável além de /tmp; entra no backup.sh.
+      - attachments-data:/var/lib/financialapp/attachments
     read_only: true
     tmpfs:
       - /tmp
@@ -110,5 +112,6 @@ networks:
 
 volumes:
   postgres-data:
+  attachments-data:
   caddy-data:
   caddy-config:
