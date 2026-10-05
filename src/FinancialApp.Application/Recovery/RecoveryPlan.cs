@@ -122,8 +122,14 @@ public sealed class RecoveryPlanService(
             [.. discretionary.Select(d => new RecoverySpending(d.Name, d.AverageMonthly))],
             subscriptions,
             worth,
-            activePlan));
+            activePlan,
+            await HasFinancialDataAsync(cancellationToken)));
     }
+
+    /// <summary>Há lançamentos de receita/despesa (não automáticos) ou dívidas cadastradas?</summary>
+    private async Task<bool> HasFinancialDataAsync(CancellationToken cancellationToken) =>
+        await db.Set<Transaction>().AnyAsync(t => (t.Type == TransactionType.Income || t.Type == TransactionType.Expense) && t.Source != TransactionSource.System, cancellationToken)
+        || await db.Set<Debt>().AnyAsync(cancellationToken);
 
     /// <summary>Avalanche com os mínimos + a sobra média: mês em que as dívidas caras e as não aceitáveis terminam.</summary>
     private static (int? Expensive, int? All) PayoffEstimates(DateOnly today, List<(Debt Debt, RecoveryDebt View)> debts, decimal surplus)

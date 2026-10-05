@@ -129,4 +129,36 @@ public sealed class RecoveryPlanEngineTests
         result.CurrentStep.ShouldBe(RecoveryStep.BuildWealth);
         Step(result, RecoveryStep.BuildWealth).Progress.ShouldBe(1m, "poupança de 33% já passa de 10%");
     }
+
+    [Fact]
+    public void Empty_workspace_concludes_nothing_and_asks_for_the_first_records()
+    {
+        // Espaço recém-criado: sem lançamentos nem dívidas, "nada vencido" e "nenhuma dívida" não provam nada.
+        var result = Engine.Calculate(Healthy(i => i with
+        {
+            ClosedMonths = [],
+            CurrentMonthInflows = 0m,
+            CurrentMonthOutflows = 0m,
+            EssentialMonthly = 0m,
+            ReserveAccumulated = 0m,
+            NetWorthHistory = [0m],
+            HasFinancialData = false,
+        })).Value;
+
+        result.Steps.ShouldAllBe(s => s.Status != RecoveryStepStatus.Done && s.Progress == 0m);
+        result.CurrentStep.ShouldBe(RecoveryStep.StabilizeCashFlow);
+        result.RecoveryMode.ShouldBeFalse("sem dados não há o que alertar");
+        Step(result, RecoveryStep.StabilizeCashFlow).Actions.ShouldHaveSingleItem().ShouldStartWith("Registre suas contas");
+    }
+
+    [Fact]
+    public void Month_without_income_is_not_positive()
+    {
+        // Sem meses fechados e sem receita no mês: 0 ≥ 0 não mostra que a renda cobre as despesas (antes dava 50%).
+        var result = Engine.Calculate(Healthy(i => i with { ClosedMonths = [], CurrentMonthInflows = 0m, CurrentMonthOutflows = 0m })).Value;
+
+        var deficit = Step(result, RecoveryStep.EliminateDeficit);
+        deficit.Status.ShouldNotBe(RecoveryStepStatus.Done);
+        deficit.Progress.ShouldBe(0m);
+    }
 }

@@ -8,7 +8,6 @@ using FinancialApp.Domain.Accounts;
 using FinancialApp.Domain.Categories;
 using FinancialApp.Domain.Common;
 using FinancialApp.Domain.Engines.Health;
-using FinancialApp.Domain.Engines.Recovery;
 using FinancialApp.Domain.Onboarding;
 using FinancialApp.Domain.Transactions;
 using FinancialApp.Domain.Workspaces;
@@ -93,7 +92,8 @@ public sealed class RecoveryPlanTests(PostgresFixture db) : IAsyncLifetime
         await using (var foreign = ActingAs.Scope(_factory, stranger.Id, other.Id))
         {
             var theirs = (await QueryAsync(foreign, new GetRecoveryPlanQuery())).Value;
-            theirs.Steps[0].Status.ShouldBe(RecoveryStepStatus.Done, "a conta vencida da família não aparece aqui");
+            theirs.Steps[0].Actions.ShouldNotContain(a => a.Contains("conta vencida"), "a conta vencida da família não aparece aqui");
+            theirs.RecoveryMode.ShouldBeFalse("espaço vazio não entra em modo de recuperação");
             theirs.RecoveryModeHidden.ShouldBeFalse();
         }
 

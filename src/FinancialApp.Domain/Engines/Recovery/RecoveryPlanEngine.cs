@@ -22,7 +22,8 @@ public sealed record RecoverySpending(string Name, decimal AverageMonthly);
 /// <summary>
 /// Entrada do <see cref="RecoveryPlanEngine"/>, montada pela aplicação a partir dos outros motores: contas vencidas,
 /// déficit projetado em 30 dias, meses fechados, previsão do mês, reserva, dívidas, prazos simulados pelo
-/// <c>DebtEngine</c>, maiores gastos não essenciais, assinaturas e a evolução do patrimônio.
+/// <c>DebtEngine</c>, maiores gastos não essenciais, assinaturas e a evolução do patrimônio. <c>HasFinancialData</c>:
+/// o espaço já tem lançamentos ou dívidas; sem isso, "nada vencido" e "nenhuma dívida" não provam nada.
 /// </summary>
 public sealed record RecoveryInput(
     Guid WorkspaceId,
@@ -45,7 +46,8 @@ public sealed record RecoveryInput(
     IReadOnlyList<RecoverySpending> TopDiscretionary,
     IReadOnlyList<RecoverySpending> DiscretionaryRecurring,
     IReadOnlyList<decimal> NetWorthHistory,
-    string? ActiveDebtPlan) : EngineInput(WorkspaceId, AsOf, Currency);
+    string? ActiveDebtPlan,
+    bool HasFinancialData = true) : EngineInput(WorkspaceId, AsOf, Currency);
 
 public sealed record RecoveryIndicator(string Label, string Value);
 
@@ -74,7 +76,7 @@ public sealed class RecoveryPlanEngine : IFinancialEngine<RecoveryInput, Recover
     public const decimal CriticalDebtService = 0.30m;
     public const decimal WealthSavingsRate = 0.10m;
 
-    public static readonly EngineVersion CurrentVersion = new("RecoveryPlanEngine", 1, 0);
+    public static readonly EngineVersion CurrentVersion = new("RecoveryPlanEngine", 1, 1);
 
     private static readonly CultureInfo PtBr = CultureInfo.GetCultureInfo("pt-BR");
 
@@ -99,10 +101,22 @@ public sealed class RecoveryPlanEngine : IFinancialEngine<RecoveryInput, Recover
             BuildWealth(input, recent),
         ];
 
+        if (!input.HasFinancialData)
+        {
+            // Espaço sem lançamentos nem dívidas: ausência de dados não conclui etapa nenhuma.
+            steps = [.. steps.Select(s => s with { Status = RecoveryStepStatus.Pending, Progress = 0m, EstimatedMonths = null })];
+            steps[0] = steps[0] with
+            {
+                Actions = ["Registre suas contas e os lançamentos do mês, ou importe um extrato: o plano usa os seus números para mostrar onde você está."],
+                Link = "lancamentos",
+            };
+        }
+
         var current = steps.FirstOrDefault(s => s.Status != RecoveryStepStatus.Done)?.Step;
         steps = [.. steps.Select(s => s.Status == RecoveryStepStatus.Done ? s : s with { Status = s.Step == current ? RecoveryStepStatus.Current : RecoveryStepStatus.Pending })];
-        var recoveryMode = steps[0].Status != RecoveryStepStatus.Done || steps[1].Status != RecoveryStepStatus.Done
-            || (averageIncome > 0m && input.DebtServiceMonthly / averageIncome > CriticalDebtService);
+        var recoveryMode = input.HasFinancialData
+            && (steps[0].Status != RecoveryStepStatus.Done || steps[1].Status != RecoveryStepStatus.Done
+                || (averageIncome > 0m && input.DebtServiceMonthly / averageIncome > CriticalDebtService));
 
         var trace = new ExplanationTrace(
         [
@@ -171,7 +185,8 @@ public sealed class RecoveryPlanEngine : IFinancialEngine<RecoveryInput, Recover
     {
         var lastTwo = input.ClosedMonths.OrderByDescending(m => m.Month).Take(2).ToList();
         var positiveMonths = lastTwo.Count(m => m.Income >= m.Expenses);
-        var currentPositive = input.CurrentMonthInflows >= input.CurrentMonthOutflows;
+        // Mês sem receita não conta como positivo (0 ≥ 0 não mostra que a renda cobre as despesas).
+        var currentPositive = input.CurrentMonthInflows > 0m && input.CurrentMonthInflows >= input.CurrentMonthOutflows;
         var done = lastTwo.Count == 2 ? positiveMonths == 2 : positiveMonths == lastTwo.Count && currentPositive && input.CurrentMonthInflows > 0m;
         var actions = new List<string>();
         foreach (var spending in input.TopDiscretionary.Take(3))
