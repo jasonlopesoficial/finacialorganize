@@ -155,12 +155,6 @@ public sealed class ReportHandler(
             transactions = transactions.Where(t => t.AccountId == account);
         }
 
-        if (query.CategoryId is { } category)
-        {
-            var ids = await db.Set<Category>().Where(c => c.Id == category || c.ParentId == category).Select(c => c.Id).ToListAsync(cancellationToken);
-            transactions = transactions.Where(t => t.CategoryId != null && ids.Contains(t.CategoryId.Value));
-        }
-
         if (query.MemberId is { } member)
         {
             transactions = transactions.Where(t => t.ResponsibleMemberId == member);
@@ -172,7 +166,15 @@ public sealed class ReportHandler(
             transactions = transactions.Where(t => tagged.Contains(t.Id));
         }
 
-        var rows = await transactions.Select(t => new { t.CompetenceDate, t.Type, t.CategoryId, Amount = t.Amount.Amount }).ToListAsync(cancellationToken);
+        // Linhas por categoria: lançamentos divididos (FIN-033) entram com cada parte na sua categoria.
+        var lines = Transactions.CategoryLines.Expand(transactions);
+        if (query.CategoryId is { } category)
+        {
+            var ids = await db.Set<Category>().Where(c => c.Id == category || c.ParentId == category).Select(c => c.Id).ToListAsync(cancellationToken);
+            lines = lines.Where(l => l.CategoryId != null && ids.Contains(l.CategoryId.Value));
+        }
+
+        var rows = await lines.Select(l => new { l.CompetenceDate, l.Type, l.CategoryId, l.Amount }).ToListAsync(cancellationToken);
         return [.. rows.Select(r => new Row(new DateOnly(r.CompetenceDate.Year, r.CompetenceDate.Month, 1), r.Type, r.CategoryId, r.Amount))];
     }
 

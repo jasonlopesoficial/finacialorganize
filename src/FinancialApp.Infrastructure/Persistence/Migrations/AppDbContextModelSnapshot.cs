@@ -3130,6 +3130,57 @@ namespace FinancialApp.Infrastructure.Persistence.Migrations
                         });
                 });
 
+            modelBuilder.Entity("FinancialApp.Domain.Transactions.TransactionSplit", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<decimal>("Amount")
+                        .HasPrecision(19, 4)
+                        .HasColumnType("numeric(19,4)")
+                        .HasColumnName("amount");
+
+                    b.Property<Guid>("CategoryId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("category_id");
+
+                    b.Property<uint>("RowVersion")
+                        .IsConcurrencyToken()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("xid")
+                        .HasColumnName("xmin");
+
+                    b.Property<Guid>("TransactionId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("transaction_id");
+
+                    b.Property<Guid>("WorkspaceId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("workspace_id");
+
+                    b.HasKey("Id")
+                        .HasName("pk_transaction_splits");
+
+                    b.HasIndex("WorkspaceId")
+                        .HasDatabaseName("ix_transaction_splits_workspace_id");
+
+                    b.HasIndex("TransactionId", "CategoryId")
+                        .IsUnique()
+                        .HasDatabaseName("ix_transaction_splits_transaction_id_category_id");
+
+                    b.HasIndex("WorkspaceId", "CategoryId")
+                        .HasDatabaseName("ix_transaction_splits_workspace_id_category_id");
+
+                    b.HasIndex("WorkspaceId", "TransactionId")
+                        .HasDatabaseName("ix_transaction_splits_workspace_id_transaction_id");
+
+                    b.ToTable("transaction_splits", "ledger", t =>
+                        {
+                            t.HasCheckConstraint("ck_transaction_splits_amount", "amount > 0");
+                        });
+                });
+
             modelBuilder.Entity("FinancialApp.Domain.Transactions.TransactionTag", b =>
                 {
                     b.Property<Guid>("Id")
@@ -4790,6 +4841,25 @@ namespace FinancialApp.Infrastructure.Persistence.Migrations
                         .HasConstraintName("fk_transactions_workspace_member_workspace_id_responsible_memb");
                 });
 
+            modelBuilder.Entity("FinancialApp.Domain.Transactions.TransactionSplit", b =>
+                {
+                    b.HasOne("FinancialApp.Domain.Categories.Category", null)
+                        .WithMany()
+                        .HasForeignKey("WorkspaceId", "CategoryId")
+                        .HasPrincipalKey("WorkspaceId", "Id")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_transaction_splits_categories_workspace_id_category_id");
+
+                    b.HasOne("FinancialApp.Domain.Transactions.Transaction", null)
+                        .WithMany("Splits")
+                        .HasForeignKey("WorkspaceId", "TransactionId")
+                        .HasPrincipalKey("WorkspaceId", "Id")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_transaction_splits_transactions_workspace_id_transaction_id");
+                });
+
             modelBuilder.Entity("FinancialApp.Domain.Transactions.TransactionTag", b =>
                 {
                     b.HasOne("FinancialApp.Domain.Transactions.Tag", null)
@@ -5042,6 +5112,8 @@ namespace FinancialApp.Infrastructure.Persistence.Migrations
 
             modelBuilder.Entity("FinancialApp.Domain.Transactions.Transaction", b =>
                 {
+                    b.Navigation("Splits");
+
                     b.Navigation("Tags");
                 });
 

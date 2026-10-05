@@ -52,7 +52,10 @@ public sealed class Transaction : AggregateRoot, IWorkspaceOwned, IAuditable, IS
     public const int MaxTags = 10;
     public const decimal MaxAmount = 999_999_999_999m;
 
+    public const int MaxSplitParts = 10;
+
     private readonly List<TransactionTag> _tags = [];
+    private readonly List<TransactionSplit> _splits = [];
 
     private Transaction()
     {
@@ -116,6 +119,9 @@ public sealed class Transaction : AggregateRoot, IWorkspaceOwned, IAuditable, IS
     public Guid? ImportBatchId { get; private set; }
 
     public IReadOnlyCollection<TransactionTag> Tags => _tags.AsReadOnly();
+
+    /// <summary>Partes por categoria (FIN-033). Vazio: o lançamento inteiro é da <see cref="CategoryId"/>.</summary>
+    public IReadOnlyCollection<TransactionSplit> Splits => _splits.AsReadOnly();
 
     public DateTimeOffset CreatedAt { get; private set; }
 
@@ -406,6 +412,7 @@ public sealed class Transaction : AggregateRoot, IWorkspaceOwned, IAuditable, IS
             return applied.Error;
         }
 
+        ClearSplitIfChanged(before.Amount, categoryId);
         CategoryId = Guard.NotEmpty(categoryId);
         CreditCardInvoiceId = Guard.NotEmpty(invoiceId);
         RaiseExpenseRecorded();
@@ -453,6 +460,7 @@ public sealed class Transaction : AggregateRoot, IWorkspaceOwned, IAuditable, IS
             return applied.Error;
         }
 
+        ClearSplitIfChanged(before.Amount, categoryId);
         AccountId = Guard.NotEmpty(accountId);
         CategoryId = Guard.NotEmpty(categoryId);
         ResponsibleMemberId = responsibleMemberId;
@@ -544,7 +552,89 @@ public sealed class Transaction : AggregateRoot, IWorkspaceOwned, IAuditable, IS
         }
     }
 
+    /// <summary>
+    /// Arquivamento com remapeamento (BR-CAT-006) num lançamento dividido: partes das categorias arquivadas vão para o
+    /// destino, somando com a parte que já esteja nele; se sobrar uma só parte, a divisão deixa de existir.
+    /// </summary>
+    public void RemapSplit(IReadOnlySet<Guid> from, Guid to)
+    {
+        Guard.NotEmpty(to);
+        foreach (var part in _splits.Where(p => from.Contains(p.CategoryId)).ToList())
+        {
+            var existing = _splits.FirstOrDefault(p => p.CategoryId == to);
+            if (existing is null)
+            {
+                part.MoveTo(to);
+            }
+            else
+            {
+                existing.Add(part.Amount);
+                _splits.Remove(part);
+            }
+        }
+
+        CategoryId = _splits.Count == 0 ? (CategoryId is { } c && from.Contains(c) ? to : CategoryId) : _splits.OrderByDescending(p => p.Amount).First().CategoryId;
+        if (_splits.Count == 1)
+        {
+            _splits.Clear();
+        }
+
+        RaiseExpenseRecorded();
+    }
+
     /// <summary>BR-TXN-012: até 10 tags, sem repetição.</summary>
+    /// <summary>
+    /// FIN-033: divide o lançamento entre categorias. As partes (2 a 10, categorias distintas, valores positivos com até
+    /// 2 casas) precisam somar exatamente o total; a categoria principal passa a ser a da maior parte. Lista vazia
+    /// desfaz a divisão. Categorias já validadas pelo caso de uso.
+    /// </summary>
+    public Result SetSplit(IReadOnlyList<(Guid CategoryId, decimal Amount)> parts)
+    {
+        ArgumentNullException.ThrowIfNull(parts);
+        if (Type is not (TransactionType.Income or TransactionType.Expense) || Source == TransactionSource.System)
+        {
+            return TransactionErrors.SplitNotAllowed;
+        }
+
+        if (Status == TransactionStatus.Canceled)
+        {
+            return TransactionErrors.Canceled;
+        }
+
+        if (InstallmentPlanId is not null)
+        {
+            return TransactionErrors.SplitInstallment;
+        }
+
+        if (parts.Count == 0)
+        {
+            _splits.Clear();
+            return Result.Success();
+        }
+
+        if (parts.Count is < 2 or > MaxSplitParts || parts.Select(p => p.CategoryId).Distinct().Count() != parts.Count)
+        {
+            return TransactionErrors.InvalidSplitParts;
+        }
+
+        if (parts.Any(p => p.Amount <= 0m || decimal.Round(p.Amount, 2) != p.Amount))
+        {
+            return TransactionErrors.InvalidAmount;
+        }
+
+        var total = parts.Sum(p => p.Amount);
+        if (total != Amount.Amount)
+        {
+            return TransactionErrors.SplitMismatch(total, Amount.Amount);
+        }
+
+        _splits.Clear();
+        _splits.AddRange(parts.Select(p => new TransactionSplit(WorkspaceId, Id, Guard.NotEmpty(p.CategoryId), p.Amount)));
+        CategoryId = parts.OrderByDescending(p => p.Amount).First().CategoryId;
+        RaiseExpenseRecorded();
+        return Result.Success();
+    }
+
     public Result SetTags(IReadOnlyCollection<Guid> tagIds)
     {
         var distinct = tagIds.Distinct().ToList();
@@ -615,6 +705,15 @@ public sealed class Transaction : AggregateRoot, IWorkspaceOwned, IAuditable, IS
 
     private (decimal Amount, DateOnly Date, Guid? AccountId) Snapshot() => (Amount.Amount, Date, AccountId);
 
+    /// <summary>Mudou o valor ou a categoria principal: a divisão deixa de fechar e é desfeita.</summary>
+    private void ClearSplitIfChanged(decimal previousAmount, Guid newCategoryId)
+    {
+        if (_splits.Count > 0 && (Amount.Amount != previousAmount || CategoryId != newCategoryId))
+        {
+            _splits.Clear();
+        }
+    }
+
     private Result<IReadOnlyList<FieldChange>> ChangesSince((decimal Amount, DateOnly Date, Guid? AccountId) before)
     {
         if (Status != TransactionStatus.Paid)
@@ -650,6 +749,35 @@ public sealed class Transaction : AggregateRoot, IWorkspaceOwned, IAuditable, IS
 public sealed record ExpenseRecorded(Guid WorkspaceId, Guid TransactionId, DateOnly CompetenceMonth) : IWorkspaceEvent
 {
     public DateTimeOffset OccurredAt { get; init; }
+}
+
+/// <summary>Parte de um lançamento dividido entre categorias (FIN-033): mesma competência e status do lançamento.</summary>
+public sealed class TransactionSplit : Entity, IWorkspaceOwned
+{
+    private TransactionSplit()
+    {
+    }
+
+    internal TransactionSplit(Guid workspaceId, Guid transactionId, Guid categoryId, decimal amount)
+    {
+        WorkspaceId = workspaceId;
+        TransactionId = transactionId;
+        CategoryId = categoryId;
+        Amount = amount;
+    }
+
+    public Guid WorkspaceId { get; private set; }
+
+    public Guid TransactionId { get; private set; }
+
+    public Guid CategoryId { get; private set; }
+
+    public decimal Amount { get; private set; }
+
+    /// <summary>Remapeamento ao arquivar uma categoria movendo os lançamentos (BR-CAT-006).</summary>
+    public void MoveTo(Guid categoryId) => CategoryId = Guard.NotEmpty(categoryId);
+
+    internal void Add(decimal amount) => Amount += amount;
 }
 
 /// <summary>Vínculo transação ↔ tag (BR-TXN-012, BR-CAT-008).</summary>
@@ -710,6 +838,16 @@ public static class TransactionErrors
     public static readonly Error UnsupportedType = Error.Validation("Transaction.UnsupportedType", "Tipo de lançamento não suportado aqui.");
     public static readonly Error InvalidStatus = Error.Validation("Transaction.InvalidStatus", "Um lançamento novo é pendente ou pago.");
     public static readonly Error SameAccount = Error.Validation("Transaction.SameAccount", "Escolha contas de origem e destino diferentes.");
+    public static readonly Error SplitNotAllowed = Error.Validation("Transaction.SplitNotAllowed", "Só receitas e despesas podem ser divididas entre categorias.");
+    public static readonly Error SplitInstallment = Error.Validation("Transaction.SplitInstallment", "Parcelas de compras parceladas não podem ser divididas.");
+    public static readonly Error InvalidSplitParts = Error.Validation("Transaction.InvalidSplitParts", $"Divida em 2 a {Transaction.MaxSplitParts} partes, cada uma numa categoria diferente.");
+
+    public static Error SplitMismatch(decimal parts, decimal total)
+    {
+        var culture = System.Globalization.CultureInfo.GetCultureInfo("pt-BR");
+        return Error.Validation("Transaction.SplitMismatch", $"As partes somam {parts.ToString("C2", culture)}, mas o lançamento é de {total.ToString("C2", culture)}: diferença de {Math.Abs(total - parts).ToString("C2", culture)}.");
+    }
+
     public static readonly Error TooManyTags = Error.Validation("Transaction.TooManyTags", $"Use no máximo {Transaction.MaxTags} etiquetas por lançamento.");
     public static readonly Error InvalidTagName = Error.Validation("Transaction.InvalidTagName", $"Etiquetas têm de 1 a {Tag.NameMaxLength} caracteres.");
     public static readonly Error AccountNotFound = Error.Validation("Transaction.AccountNotFound", "Conta não encontrada ou arquivada.");

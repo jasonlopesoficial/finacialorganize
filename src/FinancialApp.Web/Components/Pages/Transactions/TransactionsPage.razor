@@ -25,6 +25,7 @@
 @inject ICommandHandler<FinancialApp.Application.CreditCards.UpdateCardPurchaseCommand, Result> UpdateCardPurchase
 @inject NavigationManager Navigation
 @inject ICommandHandler<FinancialApp.Application.Recurring.UpdateRecurringFromCommand, Result<Guid>> UpdateRecurringFrom
+@inject ICommandHandler<SplitTransactionCommand, Result> SplitTransaction
 
 <PageTitle>Lançamentos · FinancialApp</PageTitle>
 
@@ -345,6 +346,10 @@ else
                     {
                         <p class="field-hint">Cancelar ou excluir uma parcela vale para a compra inteira (todas as parcelas).</p>
                     }
+                    @if (item.Type is TransactionType.Income or TransactionType.Expense && item.Source != TransactionSource.System && item.InstallmentNumber is null)
+                    {
+                        <button class="btn" @onclick="() => OpenSplit(item)">@(item.Splits is null ? "Dividir em categorias" : "Editar divisão")</button>
+                    }
                     <button class="btn" @onclick="() => CancelAsync(item)">Cancelar lançamento</button>
                     <button class="btn btn--danger" @onclick="() => DeleteAsync(item)">Excluir</button>
                     @if (item.Type == TransactionType.Transfer)
@@ -357,7 +362,137 @@ else
     </DialogTemplates>
 </SfDialog>
 
+<SfDialog Width="min(560px, 94vw)" IsModal="true" ShowCloseIcon="true" CloseOnEscape="true" @bind-Visible="_splitOpen">
+    <DialogTemplates>
+        <Header>Dividir · @_split.Description</Header>
+        <Content>
+            <div class="form-stack">
+                <p class="field-hint">Separe o valor entre categorias, por exemplo mercado com itens de limpeza. As partes precisam somar <MoneyText Value="_split.Total" />.</p>
+                @if (_splitError is not null)
+                {
+                    <div class="status-message status-message--error" role="alert">@_splitError</div>
+                }
+                <ul class="split-parts">
+                    @for (var i = 0; i < _split.Parts.Count; i++)
+                    {
+                        var index = i;
+                        var part = _split.Parts[index];
+                        <li class="split-parts__row">
+                            <AppSelect TValue="string" Id="@($"split-cat-{index}")" @bind-Value="part.CategoryId" Options="SplitOptions" AriaLabel="@($"Categoria da parte {index + 1}")" />
+                            <MoneyInput Id="@($"split-amount-{index}")" @bind-Value="part.Amount" />
+                            <button type="button" class="icon-button" disabled="@(_split.Parts.Count <= 2)" @onclick="() => _split.Parts.RemoveAt(index)" aria-label="@($"Remover parte {index + 1}")" title="Remover"><Icon Name="trash" Size="18" /></button>
+                        </li>
+                    }
+                </ul>
+                @if (_split.Parts.Count < 10)
+                {
+                    <button type="button" class="btn-link" @onclick="() => _split.Parts.Add(new SplitRow())">+ Adicionar parte</button>
+                }
+                <div class="split-summary @(SplitDifference == 0m ? "split-summary--ok" : "split-summary--off")" role="status">
+                    <span>Soma das partes: <strong><MoneyText Value="SplitSum" /></strong></span>
+                    <span>@(SplitDifference == 0m ? "Fecha com o total." : SplitDifference > 0m ? $"Faltam {MoneyFormatter.Format(SplitDifference)}." : $"Passa {MoneyFormatter.Format(-SplitDifference)} do total.")</span>
+                </div>
+                <div class="row-actions">
+                    <button type="button" class="btn btn--primary" disabled="@_busy" @onclick="SaveSplitAsync">Salvar divisão</button>
+                    @if (_split.HadSplit)
+                    {
+                        <button type="button" class="btn" disabled="@_busy" @onclick="RemoveSplitAsync">Desfazer divisão</button>
+                    }
+                    <button type="button" class="btn" @onclick="() => _splitOpen = false">Cancelar</button>
+                </div>
+            </div>
+        </Content>
+    </DialogTemplates>
+</SfDialog>
+
 @code {
+    private bool _splitOpen;
+    private string? _splitError;
+    private SplitForm _split = new();
+
+    private List<SelectOption<string>> SplitOptions => _split.Kind == TransactionType.Income
+        ? Choices.Categories(_categories?.Incomes ?? [])
+        : Choices.Categories(_categories?.Expenses ?? []);
+
+    private decimal SplitSum => _split.Parts.Sum(p => MoneyFormatter.TryParse(p.Amount, out var v) ? v : 0m);
+
+    private decimal SplitDifference => _split.Total - SplitSum;
+
+    private void OpenSplit(TransactionListItem item)
+    {
+        _pending = null;
+        _split = new SplitForm
+        {
+            TransactionId = item.Id,
+            Description = item.Description,
+            Total = item.Amount,
+            Kind = item.Type,
+            HadSplit = item.Splits is not null,
+            Parts = item.Splits is { } parts
+                ? [.. parts.Select(p => new SplitRow { CategoryId = p.CategoryId.ToString(), Amount = MoneyFormatter.ToInput(p.Amount) })]
+                : [new SplitRow { CategoryId = item.CategoryId?.ToString() ?? string.Empty, Amount = MoneyFormatter.ToInput(item.Amount) }, new SplitRow()],
+        };
+        _splitError = null;
+        _splitOpen = true;
+    }
+
+    private async Task SaveSplitAsync()
+    {
+        var parts = new List<SplitPart>();
+        foreach (var row in _split.Parts)
+        {
+            if (!Guid.TryParse(row.CategoryId, out var category) || !MoneyFormatter.TryParse(row.Amount, out var amount) || amount <= 0m)
+            {
+                _splitError = "Escolha a categoria e o valor de cada parte.";
+                return;
+            }
+
+            parts.Add(new SplitPart(category, amount));
+        }
+
+        await ApplySplitAsync(parts, "Lançamento dividido entre categorias.");
+    }
+
+    private Task RemoveSplitAsync() => ApplySplitAsync([], "Divisão desfeita: o lançamento volta a ter uma categoria.");
+
+    private async Task ApplySplitAsync(IReadOnlyList<SplitPart> parts, string success)
+    {
+        _busy = true;
+        var result = await SplitTransaction.Handle(new SplitTransactionCommand(_split.TransactionId, parts), CancellationToken.None);
+        _busy = false;
+        if (result.IsFailure)
+        {
+            _splitError = result.Error is ValidationError v ? string.Join(" ", v.Errors.Select(e => e.Message)) : result.Error.Message;
+            return;
+        }
+
+        _splitOpen = false;
+        _message = StatusMessageContent.Success(success);
+        await LoadAsync();
+    }
+
+    private sealed class SplitForm
+    {
+        public Guid TransactionId { get; set; }
+
+        public string Description { get; set; } = string.Empty;
+
+        public decimal Total { get; set; }
+
+        public TransactionType Kind { get; set; }
+
+        public bool HadSplit { get; set; }
+
+        public List<SplitRow> Parts { get; set; } = [];
+    }
+
+    private sealed class SplitRow
+    {
+        public string CategoryId { get; set; } = string.Empty;
+
+        public string Amount { get; set; } = string.Empty;
+    }
+
     private enum FormKind { Expense, Income, Transfer }
 
     private static readonly (TransactionView View, string Label)[] Views =
@@ -803,6 +938,7 @@ else
     {
         TransactionType.Transfer => item.SignedAmount < 0 ? $"Para {item.CounterpartAccountName}" : $"De {item.CounterpartAccountName}",
         TransactionType.CardPayment => "Pagamento de fatura",
+        _ when item.Splits is { Count: > 0 } parts => $"Dividido: {string.Join(", ", parts.Take(2).Select(p => p.CategoryName))}{(parts.Count > 2 ? $" +{parts.Count - 2}" : string.Empty)}",
         _ when item.CategoryName is null => "Sem categoria",
         _ => item.CategoryParentName is null ? item.CategoryName : $"{item.CategoryParentName} › {item.CategoryName}",
     };

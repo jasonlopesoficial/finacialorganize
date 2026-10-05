@@ -58,7 +58,11 @@ public sealed record TransactionListItem(
     int? InstallmentNumber = null,
     int? InstallmentCount = null,
     Guid? RecurringTransactionId = null,
-    DateOnly? OccurrenceDate = null);
+    DateOnly? OccurrenceDate = null,
+    IReadOnlyList<SplitPartView>? Splits = null);
+
+/// <summary>Parte de um lançamento dividido (FIN-033).</summary>
+public sealed record SplitPartView(Guid CategoryId, string CategoryName, string? Color, decimal Amount);
 
 /// <param name="Income">Receitas do recorte (sem transferências, canceladas e ajustes de saldo).</param>
 /// <param name="Expense">Despesas do recorte (sem transferências, canceladas e ajustes de saldo).</param>
@@ -129,7 +133,7 @@ public sealed class TransactionQueryHandlers(IAppDbContext db, TransactionSuppor
         var ordered = pendingFirst
             ? filtered.OrderBy(t => t.Date).ThenBy(t => t.CreatedAt)
             : filtered.OrderByDescending(t => t.Date).ThenByDescending(t => t.CreatedAt);
-        var rows = await ordered.Include(t => t.Tags).Skip((page - 1) * pageSize).Take(pageSize).AsNoTracking().ToListAsync(cancellationToken);
+        var rows = await ordered.Include(t => t.Tags).Include(t => t.Splits).Skip((page - 1) * pageSize).Take(pageSize).AsNoTracking().ToListAsync(cancellationToken);
 
         var items = await ToItemsAsync(rows, today, cancellationToken);
         var canCreate = membership.Role is { } role && RolePermissions.Allows(role, Permission.TransactionsWrite);
@@ -138,7 +142,7 @@ public sealed class TransactionQueryHandlers(IAppDbContext db, TransactionSuppor
 
     public async Task<Result<TransactionListItem>> Handle(GetTransactionQuery query, CancellationToken cancellationToken)
     {
-        var transaction = await db.Set<Transaction>().Include(t => t.Tags).AsNoTracking().SingleOrDefaultAsync(t => t.Id == query.TransactionId, cancellationToken);
+        var transaction = await db.Set<Transaction>().Include(t => t.Tags).Include(t => t.Splits).AsNoTracking().SingleOrDefaultAsync(t => t.Id == query.TransactionId, cancellationToken);
         if (transaction is null)
         {
             return TransactionErrors.NotFound;
@@ -209,7 +213,7 @@ public sealed class TransactionQueryHandlers(IAppDbContext db, TransactionSuppor
         {
             // Categoria principal inclui as subcategorias.
             var ids = await db.Set<Category>().Where(c => c.Id == categoryId || c.ParentId == categoryId).Select(c => c.Id).ToListAsync(cancellationToken);
-            q = q.Where(t => t.CategoryId != null && ids.Contains(t.CategoryId.Value));
+            q = q.Where(t => (t.CategoryId != null && ids.Contains(t.CategoryId.Value)) || t.Splits.Any(s => ids.Contains(s.CategoryId)));
         }
 
         if (query.TagId is { } tagId)
@@ -281,7 +285,8 @@ public sealed class TransactionQueryHandlers(IAppDbContext db, TransactionSuppor
                 t.InstallmentNumber,
                 t.InstallmentPlanId is { } pid2 ? plans.GetValueOrDefault(pid2) : null,
                 t.RecurringTransactionId,
-                t.OccurrenceDate);
+                t.OccurrenceDate,
+                t.Splits.Count == 0 ? null : [.. t.Splits.OrderByDescending(p => p.Amount).Select(p => new SplitPartView(p.CategoryId, categories.GetValueOrDefault(p.CategoryId)?.Name ?? "Categoria", categories.GetValueOrDefault(p.CategoryId)?.Color, p.Amount))]);
         })];
     }
 }

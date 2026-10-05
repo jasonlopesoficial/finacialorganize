@@ -91,10 +91,14 @@ public sealed class InsightService(
         var from = monthStart.AddMonths(-6);
         var categories = await db.Set<Category>().AsNoTracking().Select(c => new { c.Id, c.ParentId, c.Name, c.Kind }).ToListAsync(cancellationToken);
         var byId = categories.ToDictionary(c => c.Id);
-        var rows = await db.Set<Transaction>().AsNoTracking()
+        var expenses = db.Set<Transaction>().AsNoTracking()
             .Where(t => t.Type == TransactionType.Expense && t.Status != TransactionStatus.Canceled && t.Source != TransactionSource.System
-                && t.CompetenceDate >= from && t.CompetenceDate <= today)
-            .Select(t => new { t.CompetenceDate, t.Date, t.CategoryId, Amount = t.Amount.Amount, t.Description, t.DescriptionNormalized, t.InstallmentPlanId })
+                && t.CompetenceDate >= from && t.CompetenceDate <= today);
+        var rows = await FinancialApp.Application.Transactions.CategoryLines.Expand(expenses)
+            .Select(l => new { l.CompetenceDate, l.CategoryId, l.Amount })
+            .ToListAsync(cancellationToken);
+        var chargeRows = await expenses.Where(t => t.InstallmentPlanId == null)
+            .Select(t => new { t.Date, Amount = t.Amount.Amount, t.Description, t.DescriptionNormalized })
             .ToListAsync(cancellationToken);
 
         var closed = await history.ClosedMonthsAsync(today, 6, cancellationToken);
@@ -108,8 +112,7 @@ public sealed class InsightService(
                 g.Where(r => r.CompetenceDate >= monthStart).Sum(r => r.Amount)))
             .ToList();
 
-        var charges = rows.Where(r => r.InstallmentPlanId == null)
-            .Select(r => new ExpenseCharge(r.DescriptionNormalized, r.Description, r.Date, r.Amount)).ToList();
+        var charges = chargeRows.Select(r => new ExpenseCharge(r.DescriptionNormalized, r.Description, r.Date, r.Amount)).ToList();
 
         var (cashInput, _) = await cashFlow.BuildAsync(tenant.WorkspaceId, today, today.AddDays(DeficitHorizonDays), cancellationToken);
         var deficit = new CashFlowEngine().Calculate(cashInput).Value.Deficits.FirstOrDefault();

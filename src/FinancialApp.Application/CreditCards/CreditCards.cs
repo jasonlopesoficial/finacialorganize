@@ -423,7 +423,7 @@ public sealed class CardPurchaseHandlers(
 
     public async Task<Result> Handle(UpdateCardPurchaseCommand command, CancellationToken cancellationToken)
     {
-        var transaction = await db.Set<Transaction>().Include(t => t.Tags).SingleOrDefaultAsync(t => t.Id == command.TransactionId, cancellationToken);
+        var transaction = await db.Set<Transaction>().Include(t => t.Tags).Include(t => t.Splits).SingleOrDefaultAsync(t => t.Id == command.TransactionId, cancellationToken);
         if (transaction is null || transaction.CreditCardId is null)
         {
             return TransactionErrors.NotFound;

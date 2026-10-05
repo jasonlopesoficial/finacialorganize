@@ -82,6 +82,10 @@ public static class TransactionsEndpoints
                 (await handler.Handle(new UpdateTransactionCommand(transactionId, body.Description, body.Amount, body.Date, body.AccountId, body.CategoryId, body.CompetenceDate, body.ResponsibleMemberId, body.Notes, body.Tags), ct)).ToHttpResult())
             .WithName("UpdateTransaction");
 
+        transactions.MapPut("/{transactionId:guid}/split", async (Guid transactionId, IReadOnlyList<SplitPart> parts, ICommandHandler<SplitTransactionCommand, Result> handler, CancellationToken ct) =>
+                (await handler.Handle(new SplitTransactionCommand(transactionId, parts), ct)).ToHttpResult())
+            .WithName("SplitTransaction");
+
         transactions.MapDelete("/{transactionId:guid}", async (Guid transactionId, ICommandHandler<DeleteTransactionCommand, Result> handler, CancellationToken ct) =>
                 (await handler.Handle(new DeleteTransactionCommand(transactionId), ct)).ToHttpResult())
             .WithName("DeleteTransaction");

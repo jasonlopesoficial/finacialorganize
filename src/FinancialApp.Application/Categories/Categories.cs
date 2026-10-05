@@ -191,12 +191,20 @@ public sealed class CategoryCommandHandlers(IAppDbContext db, ITenantContext ten
         var moved = 0;
         if (target is not null)
         {
-            var transactions = await db.Set<Transaction>()
-                .Where(t => t.CategoryId != null && archivedIds.Contains(t.CategoryId.Value))
+            var transactions = await db.Set<Transaction>().Include(t => t.Splits)
+                .Where(t => (t.CategoryId != null && archivedIds.Contains(t.CategoryId.Value)) || t.Splits.Any(s => archivedIds.Contains(s.CategoryId)))
                 .ToListAsync(cancellationToken);
+            var archivedSet = archivedIds.ToHashSet();
             foreach (var transaction in transactions)
             {
-                transaction.Recategorize(target.Id);
+                if (transaction.Splits.Count > 0)
+                {
+                    transaction.RemapSplit(archivedSet, target.Id);
+                }
+                else
+                {
+                    transaction.Recategorize(target.Id);
+                }
             }
 
             moved = transactions.Count;

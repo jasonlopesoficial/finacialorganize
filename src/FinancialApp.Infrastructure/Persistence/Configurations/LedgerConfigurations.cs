@@ -165,6 +165,11 @@ internal sealed class TransactionConfiguration : IEntityTypeConfiguration<Financ
             .HasPrincipalKey(x => new { x.WorkspaceId, x.Id })
             .OnDelete(DeleteBehavior.Cascade);
         builder.Navigation(x => x.Tags).UsePropertyAccessMode(PropertyAccessMode.Field);
+        builder.HasMany(x => x.Splits).WithOne()
+            .HasForeignKey(l => new { l.WorkspaceId, l.TransactionId })
+            .HasPrincipalKey(x => new { x.WorkspaceId, x.Id })
+            .OnDelete(DeleteBehavior.Cascade);
+        builder.Navigation(x => x.Splits).UsePropertyAccessMode(PropertyAccessMode.Field);
 
         // Índices parciais da docs/09 §5.4 (listagem, saldo, relatórios, a pagar/receber, transferência).
         builder.Property(x => x.ExternalId).HasMaxLength(FinancialApp.Domain.Transactions.Transaction.ExternalIdMaxLength);
@@ -199,6 +204,22 @@ internal sealed class TagConfiguration : IEntityTypeConfiguration<FinancialApp.D
 
         // BR-CAT-008: nome único por workspace, sem diferenciar maiúsculas nem acentos.
         builder.HasIndex(x => new { x.WorkspaceId, x.NameNormalized }).IsUnique();
+    }
+}
+
+/// <summary><c>ledger.transaction_splits</c> (FIN-033): partes por categoria; FK composta impede categoria de outro espaço.</summary>
+internal sealed class TransactionSplitConfiguration : IEntityTypeConfiguration<FinancialApp.Domain.Transactions.TransactionSplit>
+{
+    public void Configure(EntityTypeBuilder<FinancialApp.Domain.Transactions.TransactionSplit> builder)
+    {
+        builder.ToTable("transaction_splits", Schemas.Ledger, t => t.HasCheckConstraint("ck_transaction_splits_amount", "amount > 0"));
+        builder.HasKey(x => x.Id);
+        builder.HasOne<FinancialApp.Domain.Categories.Category>().WithMany()
+            .HasForeignKey(x => new { x.WorkspaceId, x.CategoryId })
+            .HasPrincipalKey(c => new { c.WorkspaceId, c.Id })
+            .OnDelete(DeleteBehavior.Restrict);
+        builder.HasIndex(x => new { x.TransactionId, x.CategoryId }).IsUnique();
+        builder.HasIndex(x => new { x.WorkspaceId, x.CategoryId });
     }
 }
 

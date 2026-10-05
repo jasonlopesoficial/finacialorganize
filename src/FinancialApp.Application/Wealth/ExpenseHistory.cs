@@ -23,11 +23,11 @@ public sealed class ExpenseHistory(IAppDbContext db)
         var from = monthStart.AddMonths(-months);
         var categories = await db.Set<Category>().AsNoTracking().Select(c => new { c.Id, c.ParentId, c.ExpenseClass, c.Name }).ToListAsync(cancellationToken);
         var byId = categories.ToDictionary(c => c.Id);
-        var rows = await db.Set<Transaction>().AsNoTracking()
-            .Where(t => t.Status != TransactionStatus.Canceled && t.Source != TransactionSource.System
-                && (t.Type == TransactionType.Income || t.Type == TransactionType.Expense)
-                && t.CompetenceDate >= from && t.CompetenceDate < monthStart)
-            .Select(t => new { t.CompetenceDate, t.Type, t.CategoryId, Amount = t.Amount.Amount })
+        var rows = await FinancialApp.Application.Transactions.CategoryLines.Expand(db.Set<Transaction>().AsNoTracking()
+                .Where(t => t.Status != TransactionStatus.Canceled && t.Source != TransactionSource.System
+                    && (t.Type == TransactionType.Income || t.Type == TransactionType.Expense)
+                    && t.CompetenceDate >= from && t.CompetenceDate < monthStart))
+            .Select(l => new { l.CompetenceDate, l.Type, l.CategoryId, l.Amount })
             .ToListAsync(cancellationToken);
         var monthCount = rows.Select(r => (r.CompetenceDate.Year, r.CompetenceDate.Month)).Distinct().Count();
         if (monthCount == 0)
@@ -59,11 +59,11 @@ public sealed class ExpenseHistory(IAppDbContext db)
             ? c.ExpenseClass ?? (c.ParentId is { } parent && byId.TryGetValue(parent, out var p) ? p.ExpenseClass : null)
             : null;
 
-        var rows = await db.Set<Transaction>().AsNoTracking()
-            .Where(t => t.Status != TransactionStatus.Canceled && t.Source != TransactionSource.System
-                && (t.Type == TransactionType.Income || t.Type == TransactionType.Expense)
-                && t.CompetenceDate >= from && t.CompetenceDate < monthStart)
-            .Select(t => new { t.CompetenceDate, t.Type, t.CategoryId, Amount = t.Amount.Amount })
+        var rows = await FinancialApp.Application.Transactions.CategoryLines.Expand(db.Set<Transaction>().AsNoTracking()
+                .Where(t => t.Status != TransactionStatus.Canceled && t.Source != TransactionSource.System
+                    && (t.Type == TransactionType.Income || t.Type == TransactionType.Expense)
+                    && t.CompetenceDate >= from && t.CompetenceDate < monthStart))
+            .Select(l => new { l.CompetenceDate, l.Type, l.CategoryId, l.Amount })
             .ToListAsync(cancellationToken);
 
         return [.. rows.GroupBy(r => new DateOnly(r.CompetenceDate.Year, r.CompetenceDate.Month, 1))

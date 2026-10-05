@@ -26,16 +26,17 @@ public sealed class BudgetCalculator(IAppDbContext db)
     {
         var start = new DateOnly(month.Year, month.Month, 1);
         var end = start.AddMonths(1).AddDays(-1);
-        var rows = await db.Set<Transaction>()
-            .Where(t => (t.Type == TransactionType.Expense || t.Type == TransactionType.Refund)
-                && t.Status != TransactionStatus.Canceled
-                && t.CategoryId != null
-                && t.CompetenceDate >= start && t.CompetenceDate <= end)
-            .GroupBy(t => t.CategoryId!.Value)
+        // BR-BUD-002: partes de lançamentos divididos contam cada uma na sua categoria.
+        var rows = await FinancialApp.Application.Transactions.CategoryLines.Expand(db.Set<Transaction>()
+                .Where(t => (t.Type == TransactionType.Expense || t.Type == TransactionType.Refund)
+                    && t.Status != TransactionStatus.Canceled
+                    && t.CompetenceDate >= start && t.CompetenceDate <= end))
+            .Where(l => l.CategoryId != null)
+            .GroupBy(l => l.CategoryId!.Value)
             .Select(g => new
             {
                 CategoryId = g.Key,
-                Amount = g.Sum(t => t.Type == TransactionType.Expense ? t.Amount.Amount : -t.Amount.Amount),
+                Amount = g.Sum(l => l.Type == TransactionType.Expense ? l.Amount : -l.Amount),
                 Count = g.Count(),
             })
             .ToListAsync(cancellationToken);

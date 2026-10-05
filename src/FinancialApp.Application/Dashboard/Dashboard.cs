@@ -208,11 +208,11 @@ public sealed class DashboardQueryHandler(
 
     private async Task<IReadOnlyList<SpendingSlice>> SpendingByCategoryAsync(DateOnly monthStart, DateOnly monthEnd, CancellationToken cancellationToken)
     {
-        var totals = await db.Set<Transaction>()
-            .Where(t => t.Status != TransactionStatus.Canceled && t.Source != TransactionSource.System
-                && t.Type == TransactionType.Expense && t.CompetenceDate >= monthStart && t.CompetenceDate <= monthEnd)
-            .GroupBy(t => t.CategoryId)
-            .Select(g => new { CategoryId = g.Key, Amount = g.Sum(t => t.Amount.Amount) })
+        var totals = await FinancialApp.Application.Transactions.CategoryLines.Expand(db.Set<Transaction>()
+                .Where(t => t.Status != TransactionStatus.Canceled && t.Source != TransactionSource.System
+                    && t.Type == TransactionType.Expense && t.CompetenceDate >= monthStart && t.CompetenceDate <= monthEnd))
+            .GroupBy(l => l.CategoryId)
+            .Select(g => new { CategoryId = g.Key, Amount = g.Sum(l => l.Amount) })
             .ToListAsync(cancellationToken);
         if (totals.Count == 0)
         {
