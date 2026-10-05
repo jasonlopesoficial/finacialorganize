@@ -1,0 +1,275 @@
+@page "/relatorios"
+@using System.Globalization
+@using FinancialApp.Application.Accounts
+@using FinancialApp.Application.Categories
+@using FinancialApp.Application.Common.Messaging
+@using FinancialApp.Application.Reports
+@using FinancialApp.Application.Transactions
+@using FinancialApp.Application.Workspaces
+@using FinancialApp.Domain.Common
+@using Syncfusion.Blazor.Charts
+@inject IQueryHandler<GetReportQuery, Result<ReportView>> GetReport
+@inject IQueryHandler<GetAccountsQuery, Result<AccountsOverview>> GetAccounts
+@inject IQueryHandler<GetCategoriesQuery, Result<CategoriesOverview>> GetCategories
+@inject IQueryHandler<GetMembersQuery, Result<MembersOverview>> GetMembers
+@inject IQueryHandler<GetTagsQuery, Result<IReadOnlyList<TagView>>> GetTags
+@inject IConfiguration Configuration
+
+<PageTitle>Relatórios · FinancialApp</PageTitle>
+
+<div class="row-between page-heading">
+    <PageHeader Title="Relatórios" Subtitle="Para onde vai o dinheiro e como as coisas evoluem" />
+</div>
+
+<PageMessage Content="_message" />
+
+<section class="card report-filters" aria-label="Filtros">
+    <div class="form-grid">
+        <div class="form-field">
+            <label for="report-kind">Relatório</label>
+            <AppSelect TValue="ReportKind" Id="report-kind" Value="_kind" ValueChanged="ChangeKindAsync" Options="KindOptions" />
+        </div>
+        <div class="form-field">
+            <label for="report-from">De</label>
+            <SfDatePicker TValue="DateOnly?" ID="report-from" @bind-Value="_from" Start="CalendarView.Year" Depth="CalendarView.Year" Format="MM/yyyy" Placeholder="mm/aaaa" CssClass="date-input" />
+        </div>
+        <div class="form-field">
+            <label for="report-to">Até</label>
+            <SfDatePicker TValue="DateOnly?" ID="report-to" @bind-Value="_to" Start="CalendarView.Year" Depth="CalendarView.Year" Format="MM/yyyy" Placeholder="mm/aaaa" CssClass="date-input" />
+        </div>
+    </div>
+    @if (UsesFilters)
+    {
+        <div class="form-grid">
+            <div class="form-field">
+                <label for="report-account">Conta</label>
+                <AppSelect TValue="string" Id="report-account" @bind-Value="_account" Options="@Choices.With("Todas", _accounts)" />
+            </div>
+            <div class="form-field">
+                <label for="report-category">Categoria</label>
+                <AppSelect TValue="string" Id="report-category" @bind-Value="_category" Options="@Choices.With("Todas", _categories)" />
+            </div>
+            <div class="form-field">
+                <label for="report-member">Responsável</label>
+                <AppSelect TValue="string" Id="report-member" @bind-Value="_member" Options="@Choices.With("Todos", _members)" />
+            </div>
+            <div class="form-field">
+                <label for="report-tag">Etiqueta</label>
+                <AppSelect TValue="string" Id="report-tag" @bind-Value="_tag" Options="@Choices.With("Todas", _tags)" />
+            </div>
+        </div>
+    }
+    <div class="row-actions">
+        <button class="btn btn--primary" disabled="@_busy" @onclick="LoadAsync">Gerar</button>
+    </div>
+</section>
+
+@if (_view is { } view)
+{
+    <section class="card cash-flow__section" aria-labelledby="report-title">
+        <div class="panel-head">
+            <h2 id="report-title">@view.Title</h2>
+            <span class="panel-head__hint">@view.Period</span>
+        </div>
+        @if (view.IsEmpty)
+        {
+            <EmptyState Title="Nada no período" Description="Não há dados para este relatório com o período e os filtros escolhidos." />
+        }
+        else
+        {
+            @if (_chartLicensed)
+            {
+                <div class="report-chart" role="img" aria-label="@($"Gráfico: {view.Title}. Os valores estão na tabela abaixo.")">
+                    @if (view.Chart == ReportChart.Doughnut)
+                    {
+                        <SfAccumulationChart Height="340px" Width="100%" Background="transparent" EnableAnimation="true">
+                            <AccumulationChartTooltipSettings Enable="true" Format="${point.x}: <b>${point.y}</b>" />
+                            <AccumulationChartLegendSettings Visible="true" Position="LegendPosition.Right" />
+                            <AccumulationChartSeriesCollection>
+                                <AccumulationChartSeries DataSource="@Slices(view)" XName="@nameof(Point.Label)" YName="@nameof(Point.Value)" PointColorMapping="@nameof(Point.Color)" InnerRadius="60%" Radius="90%">
+                                    <AccumulationDataLabelSettings Visible="true" Name="@nameof(Point.Text)" Position="AccumulationLabelPosition.Outside" />
+                                </AccumulationChartSeries>
+                            </AccumulationChartSeriesCollection>
+                        </SfAccumulationChart>
+                    }
+                    else
+                    {
+                        <SfChart Height="340px" Width="100%" Background="transparent" IsTransposed="@(view.Chart == ReportChart.Bars)">
+                            <ChartArea><ChartAreaBorder Width="0" /></ChartArea>
+                            <ChartPrimaryXAxis ValueType="Syncfusion.Blazor.Charts.ValueType.Category" LabelIntersectAction="LabelIntersectAction.Rotate45">
+                                <ChartAxisMajorGridLines Width="0" />
+                                <ChartAxisMajorTickLines Width="0" />
+                            </ChartPrimaryXAxis>
+                            <ChartPrimaryYAxis LabelFormat="C0" RangePadding="ChartRangePadding.Round">
+                                <ChartAxisMajorGridLines Width="1" DashArray="4,4" />
+                                <ChartAxisLineStyle Width="0" />
+                                <ChartAxisMajorTickLines Width="0" />
+                            </ChartPrimaryYAxis>
+                            <ChartTooltipSettings Enable="true" Shared="true" Format="${series.name}: <b>${point.y}</b>" />
+                            <ChartLegendSettings Visible="@(view.Series.Count > 1)" Position="LegendPosition.Bottom" />
+                            <ChartSeriesCollection>
+                                @foreach (var series in view.Series)
+                                {
+                                    <ChartSeries DataSource="@Points(view, series)" XName="@nameof(Point.Label)" YName="@nameof(Point.Value)" Name="@series.Name" Fill="@series.Color"
+                                                 Type="@SeriesType(view.Chart, series)" Width="3" ColumnWidth="0.7">
+                                        @if (series.AsLine || view.Chart == ReportChart.Lines)
+                                        {
+                                            <ChartMarker Visible="true" Width="7" Height="7" />
+                                        }
+                                    </ChartSeries>
+                                }
+                            </ChartSeriesCollection>
+                        </SfChart>
+                    }
+                </div>
+            }
+
+            <div class="table-scroll report-table">
+                <table class="data-table">
+                    <caption class="visually-hidden">@view.Title, @view.Period</caption>
+                    <thead>
+                        <tr>
+                            <th scope="col">@(view.Kind is ReportKind.ExpensesByCategory ? "Categoria" : view.Kind is ReportKind.Goals ? "Meta" : "Mês")</th>
+                            @foreach (var column in view.Columns)
+                            {
+                                <th scope="col" class="num">@column.Header</th>
+                            }
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var row in view.Rows)
+                        {
+                            <tr class="@(row.IsTotal ? "report-table__total" : null)">
+                                <th scope="row">@row.Label</th>
+                                @for (var i = 0; i < row.Cells.Count; i++)
+                                {
+                                    <td class="num">@Format(row.Cells[i], view.Columns[i].Format)</td>
+                                }
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        }
+        <ul class="assumptions">
+            @foreach (var note in view.Notes)
+            {
+                <li>@note</li>
+            }
+            @if (!view.UsesFilters && HasFilters)
+            {
+                <li>Os filtros de conta, categoria, responsável e etiqueta não se aplicam a este relatório.</li>
+            }
+        </ul>
+    </section>
+}
+
+@code {
+    private static readonly CultureInfo PtBr = CultureInfo.GetCultureInfo("pt-BR");
+    private static readonly string[] Palette = ["#4fb07e", "#6fa8dc", "#e0a458", "#b48ead", "#e07a63", "#8cc2a8", "#94a3b8", "#d08770", "#a3be8c", "#5e81ac"];
+
+    private static readonly List<SelectOption<ReportKind>> KindOptions =
+    [
+        new(ReportKind.IncomeVsExpense, "Receitas × despesas", "Essenciais"),
+        new(ReportKind.ExpensesByCategory, "Despesas por categoria", "Essenciais"),
+        new(ReportKind.MonthlyFlow, "Fluxo mensal", "Essenciais"),
+        new(ReportKind.SpendingTrend, "Evolução de gastos", "Evolução"),
+        new(ReportKind.Budget, "Orçamento", "Evolução"),
+        new(ReportKind.Debts, "Dívidas", "Evolução"),
+        new(ReportKind.NetWorth, "Patrimônio", "Evolução"),
+        new(ReportKind.Goals, "Metas", "Evolução"),
+    ];
+
+    private ReportView? _view;
+    private StatusMessageContent? _message;
+    private ReportKind _kind = ReportKind.ExpensesByCategory;
+    private DateOnly? _from;
+    private DateOnly? _to;
+    private string _account = string.Empty;
+    private string _category = string.Empty;
+    private string _member = string.Empty;
+    private string _tag = string.Empty;
+    private List<SelectOption<string>> _accounts = [];
+    private List<SelectOption<string>> _categories = [];
+    private List<SelectOption<string>> _members = [];
+    private List<SelectOption<string>> _tags = [];
+    private bool _busy;
+    private bool _chartLicensed;
+
+    private bool UsesFilters => _kind is ReportKind.IncomeVsExpense or ReportKind.ExpensesByCategory or ReportKind.MonthlyFlow or ReportKind.SpendingTrend;
+
+    private bool HasFilters => !string.IsNullOrEmpty(_account) || !string.IsNullOrEmpty(_category) || !string.IsNullOrEmpty(_member) || !string.IsNullOrEmpty(_tag);
+
+    protected override async Task OnInitializedAsync()
+    {
+        _chartLicensed = !string.IsNullOrWhiteSpace(Configuration["SYNCFUSION_LICENSE_KEY"]);
+        var accounts = await GetAccounts.Handle(new GetAccountsQuery(), CancellationToken.None);
+        _accounts = accounts.IsSuccess ? Choices.Accounts(accounts.Value.Accounts) : [];
+        var categories = await GetCategories.Handle(new GetCategoriesQuery(), CancellationToken.None);
+        _categories = categories.IsSuccess ? Choices.Categories(categories.Value.Expenses.Concat(categories.Value.Incomes)) : [];
+        var members = await GetMembers.Handle(new GetMembersQuery(), CancellationToken.None);
+        _members = members.IsSuccess ? [.. members.Value.Members.Select(m => new SelectOption<string>(m.MemberId.ToString(), m.DisplayName))] : [];
+        var tags = await GetTags.Handle(new GetTagsQuery(), CancellationToken.None);
+        _tags = tags.IsSuccess ? [.. tags.Value.Select(t => new SelectOption<string>(t.Id.ToString(), t.Name))] : [];
+        await LoadAsync();
+    }
+
+    private async Task ChangeKindAsync(ReportKind kind)
+    {
+        _kind = kind;
+        _from = null;
+        _to = null;
+        await LoadAsync();
+    }
+
+    private async Task LoadAsync()
+    {
+        _busy = true;
+        var result = await GetReport.Handle(new GetReportQuery(
+            _kind,
+            _from,
+            _to,
+            UsesFilters && Guid.TryParse(_account, out var account) ? account : null,
+            UsesFilters && Guid.TryParse(_category, out var category) ? category : null,
+            UsesFilters && Guid.TryParse(_member, out var member) ? member : null,
+            UsesFilters && Guid.TryParse(_tag, out var tag) ? tag : null), CancellationToken.None);
+        _busy = false;
+        if (result.IsFailure)
+        {
+            _message = StatusMessageContent.Error(result.Error is ValidationError v ? string.Join(" ", v.Errors.Select(e => e.Message)) : result.Error.Message);
+            return;
+        }
+
+        _message = null;
+        _view = result.Value;
+    }
+
+    private static string Format(ReportCell cell, ReportFormat format) => cell.Value is not { } value
+        ? cell.Text ?? "—"
+        : format switch
+        {
+            ReportFormat.Percent => value.ToString("0.0", PtBr) + "%",
+            ReportFormat.Money => (value < 0m ? "−" : string.Empty) + Math.Abs(value).ToString("C2", PtBr),
+            _ => value.ToString(PtBr),
+        };
+
+    private static ChartSeriesType SeriesType(ReportChart chart, ReportSeries series) => series.AsLine || chart == ReportChart.Lines
+        ? ChartSeriesType.Line
+        : chart switch
+        {
+            ReportChart.StackedColumns => ChartSeriesType.StackingColumn,
+            ReportChart.Bars => ChartSeriesType.Column,
+            _ => ChartSeriesType.Column,
+        };
+
+    private static List<Point> Points(ReportView view, ReportSeries series) =>
+        [.. view.Labels.Select((label, i) => new Point(label, (double)series.Values[i], series.Color, string.Empty))];
+
+    private static List<Point> Slices(ReportView view)
+    {
+        var shares = view.Rows.Where(r => !r.IsTotal).Select(r => r.Cells[1].Value ?? 0m).ToList();
+        return [.. view.Labels.Select((label, i) => new Point(label, (double)view.Series[0].Values[i], Palette[i % Palette.Length], $"{shares[i].ToString("0.#", PtBr)}%"))];
+    }
+
+    private sealed record Point(string Label, double Value, string Color, string Text);
+}

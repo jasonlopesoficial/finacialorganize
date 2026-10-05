@@ -305,7 +305,7 @@ Legenda de papel mínimo: **O** Owner · **A** Admin · **M** Member · **V** Vi
 | GET | `/workspaces/{wid}/recovery-plan` | V | Etapas, objetivos, ações, progresso, premissas (V1). |
 | GET | `/workspaces/{wid}/insights` | V | `?status=new`. |
 | POST | `/workspaces/{wid}/insights/{id}/dismiss` · `/acted-on` | V | Feedback do usuário. |
-| GET | `/workspaces/{wid}/reports/{report}` | V | `report ∈ income-vs-expense, expenses-by-category, monthly-flow, spending-trend, net-worth, debts, cards, budget, goals, financial-health, cash-flow-forecast`; filtros comuns `from, to, accountId, categoryId, memberId, tagId, basis=competence\|cash`. |
+| GET | `/workspaces/{wid}/reports/{report}` | V | **Implementado (2026-10, T-208):** `income-vs-expense, expenses-by-category, monthly-flow, spending-trend, budget, debts, net-worth, goals` com `from, to, accountId, categoryId, memberId, tagId` (competência; `basis=cash`, `cards` e `financial-health`/`cash-flow-forecast` ainda não). Planejado: `report ∈ income-vs-expense, expenses-by-category, monthly-flow, spending-trend, net-worth, debts, cards, budget, goals, financial-health, cash-flow-forecast`; filtros comuns `from, to, accountId, categoryId, memberId, tagId, basis=competence\|cash`. |
 | POST | `/workspaces/{wid}/exports` ★ | A | (V1) `{ report, format: "csv"\|"xlsx"\|"pdf", filters }` → job assíncrono; `GET /exports/{id}` para status/link temporário. |
 
 ### 8.13 Importação e categorização

@@ -2840,3 +2840,28 @@
 .insight .row-actions {
   margin-top: auto;
 }
+
+/* ---------- Relatórios (T-208) ---------- */
+.report-filters .form-grid {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr));
+}
+
+.report-chart {
+  margin-bottom: var(--space-4);
+}
+
+.report-table .num {
+  text-align: right;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.report-table th[scope="row"] {
+  text-align: left;
+}
+
+.report-table__total th,
+.report-table__total td {
+  font-weight: var(--font-weight-bold);
+  border-top: 2px solid var(--color-border-strong);
+}
