@@ -25,9 +25,25 @@ public sealed record InvoicePaymentRequest(Guid AccountId, decimal Amount, DateO
 /// <summary>Cartões, compras e faturas (docs/10-api-design.md §8.7). Mês de referência no formato <c>yyyy-MM</c>.</summary>
 public static class CardsEndpoints
 {
+    public sealed record AnticipateRequest(int Count, decimal? Discount);
+
+    public sealed record RefundPlanRequest(bool RefundBilled);
+
     public static RouteGroupBuilder MapCardsEndpoints(this RouteGroupBuilder v1)
     {
         var cards = v1.MapGroup("/workspaces/{workspaceId:guid}/credit-cards").RequireAuthorization().WithTags("CreditCards");
+
+        // FIN-043: compras parceladas — situação das parcelas, antecipação e estorno.
+        var plans = v1.MapGroup("/workspaces/{workspaceId:guid}/installment-plans").RequireAuthorization().WithTags("CreditCards");
+        plans.MapGet("/{planId:guid}", async (Guid planId, IQueryHandler<GetInstallmentPlanQuery, Result<InstallmentPlanView>> handler, CancellationToken ct) =>
+                (await handler.Handle(new GetInstallmentPlanQuery(planId), ct)).ToHttpResult())
+            .WithName("GetInstallmentPlan");
+        plans.MapPost("/{planId:guid}/anticipate", async (Guid planId, AnticipateRequest body, ICommandHandler<AnticipateInstallmentsCommand, Result> handler, CancellationToken ct) =>
+                (await handler.Handle(new AnticipateInstallmentsCommand(planId, body.Count, body.Discount ?? 0m), ct)).ToHttpResult())
+            .WithName("AnticipateInstallments");
+        plans.MapPost("/{planId:guid}/refund", async (Guid planId, RefundPlanRequest body, ICommandHandler<RefundInstallmentPlanCommand, Result> handler, CancellationToken ct) =>
+                (await handler.Handle(new RefundInstallmentPlanCommand(planId, body.RefundBilled), ct)).ToHttpResult())
+            .WithName("RefundInstallmentPlan");
 
         cards.MapGet("/", async (bool? includeArchived, IQueryHandler<GetCreditCardsQuery, Result<CreditCardsOverview>> handler, CancellationToken ct) =>
                 (await handler.Handle(new GetCreditCardsQuery(includeArchived ?? false), ct)).ToHttpResult())

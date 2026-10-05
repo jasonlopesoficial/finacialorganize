@@ -59,7 +59,8 @@ public sealed record TransactionListItem(
     int? InstallmentCount = null,
     Guid? RecurringTransactionId = null,
     DateOnly? OccurrenceDate = null,
-    IReadOnlyList<SplitPartView>? Splits = null);
+    IReadOnlyList<SplitPartView>? Splits = null,
+    Guid? InstallmentPlanId = null);
 
 /// <summary>Parte de um lançamento dividido (FIN-033).</summary>
 public sealed record SplitPartView(Guid CategoryId, string CategoryName, string? Color, decimal Amount);
@@ -286,7 +287,8 @@ public sealed class TransactionQueryHandlers(IAppDbContext db, TransactionSuppor
                 t.InstallmentPlanId is { } pid2 ? plans.GetValueOrDefault(pid2) : null,
                 t.RecurringTransactionId,
                 t.OccurrenceDate,
-                t.Splits.Count == 0 ? null : [.. t.Splits.OrderByDescending(p => p.Amount).Select(p => new SplitPartView(p.CategoryId, categories.GetValueOrDefault(p.CategoryId)?.Name ?? "Categoria", categories.GetValueOrDefault(p.CategoryId)?.Color, p.Amount))]);
+                t.Splits.Count == 0 ? null : [.. t.Splits.OrderByDescending(p => p.Amount).Select(p => new SplitPartView(p.CategoryId, categories.GetValueOrDefault(p.CategoryId)?.Name ?? "Categoria", categories.GetValueOrDefault(p.CategoryId)?.Color, p.Amount))],
+                t.InstallmentPlanId);
         })];
     }
 }

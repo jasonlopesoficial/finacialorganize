@@ -1,0 +1,184 @@
+@using FinancialApp.Application.Common.Messaging
+@using FinancialApp.Application.CreditCards
+@using FinancialApp.Domain.Common
+@using Syncfusion.Blazor.Popups
+@inject IQueryHandler<GetInstallmentPlanQuery, Result<InstallmentPlanView>> GetPlan
+@inject ICommandHandler<AnticipateInstallmentsCommand, Result> Anticipate
+@inject ICommandHandler<RefundInstallmentPlanCommand, Result> Refund
+
+@* FIN-043: situação das parcelas, antecipação (com desconto) e estorno da compra. *@
+<SfDialog Width="min(620px, 94vw)" IsModal="true" ShowCloseIcon="true" CloseOnEscape="true" Visible="PlanId is not null" VisibleChanged="v => { if (!v) OnClose.InvokeAsync(); }">
+    <DialogTemplates>
+        <Header>Parcelas · @_plan?.Description</Header>
+        <Content>
+            @if (_plan is null)
+            {
+                <LoadingSkeleton Label="Carregando parcelas…" />
+            }
+            else
+            {
+                <div class="form-stack">
+                    @if (_error is not null)
+                    {
+                        <div class="status-message status-message--error" role="alert">@_error</div>
+                    }
+                    <p class="field-hint">@_plan.InstallmentCount parcelas de <MoneyText Value="_plan.Total / _plan.InstallmentCount" /> no @_plan.CardName. Fatura atual: @_plan.CurrentInvoiceMonth.ToString("MM/yyyy").</p>
+                    <ol class="installment-strip" aria-label="Parcelas">
+                        @foreach (var line in _plan.Lines)
+                        {
+                            <li class="installment-strip__item installment-strip__item--@line.Stage.ToString().ToLowerInvariant()" title="@($"{line.Number}ª · {line.ReferenceMonth:MM/yyyy} · {StageText(line.Stage)}")">
+                                <span>@line.Number</span>
+                            </li>
+                        }
+                    </ol>
+                    <p class="field-hint installment-strip__legend">
+                        <span class="installment-strip__key installment-strip__key--billed"></span> faturada
+                        <span class="installment-strip__key installment-strip__key--current"></span> fatura atual
+                        <span class="installment-strip__key installment-strip__key--future"></span> futura
+                        <span class="installment-strip__key installment-strip__key--canceled"></span> cancelada
+                    </p>
+
+                    @if (_plan.IsCanceled)
+                    {
+                        <p>Esta compra foi estornada.</p>
+                    }
+                    else if (_plan.FutureCount > 0)
+                    {
+                        <section class="installment-action" aria-labelledby="anticipate-title">
+                            <h3 id="anticipate-title">Antecipar parcelas</h3>
+                            <p class="field-hint">As últimas parcelas passam para a fatura atual. Se a loja ou o banco deu desconto, informe: ele entra como crédito na mesma fatura.</p>
+                            <div class="form-grid">
+                                <div class="form-field">
+                                    <label for="anticipate-count">Quantas (de @_plan.FutureCount futuras)</label>
+                                    <InputNumber id="anticipate-count" @bind-Value="_count" min="1" max="@_plan.FutureCount" />
+                                </div>
+                                <div class="form-field">
+                                    <label for="anticipate-discount">Desconto</label>
+                                    <MoneyInput Id="anticipate-discount" @bind-Value="_discount" Placeholder="0,00" />
+                                </div>
+                            </div>
+                            <p class="installment-action__preview">A fatura atual recebe <strong><MoneyText Value="AnticipatedNet" /></strong> e restam @(Math.Max(0, _plan.FutureCount - (_count ?? 0))) parcelas futuras.</p>
+                            <button type="button" class="btn btn--primary" disabled="@_busy" @onclick="AnticipateAsync">Antecipar</button>
+                        </section>
+                    }
+
+                    @if (!_plan.IsCanceled)
+                    {
+                        <section class="installment-action" aria-labelledby="refund-title">
+                            <h3 id="refund-title">Estornar a compra</h3>
+                            <p class="field-hint">Para devolução ou cancelamento: as @_plan.FutureCount parcelas futuras (<MoneyText Value="_plan.FutureTotal" />) são canceladas.</p>
+                            @if (_plan.BilledTotal > 0m)
+                            {
+                                <label class="check-row">
+                                    <input type="checkbox" @bind="_refundBilled" />
+                                    <span class="check-row__label">Também creditar na fatura atual o que já foi cobrado (<MoneyText Value="_plan.BilledTotal" />)</span>
+                                </label>
+                            }
+                            @if (_confirmRefund)
+                            {
+                                <div class="row-actions">
+                                    <button type="button" class="btn btn--danger" disabled="@_busy" @onclick="RefundAsync">Confirmar estorno</button>
+                                    <button type="button" class="btn" @onclick="() => _confirmRefund = false">Voltar</button>
+                                </div>
+                            }
+                            else
+                            {
+                                <button type="button" class="btn" @onclick="() => _confirmRefund = true">Estornar…</button>
+                            }
+                        </section>
+                    }
+                </div>
+            }
+        </Content>
+    </DialogTemplates>
+</SfDialog>
+
+@code {
+    [Parameter] public Guid? PlanId { get; set; }
+
+    [Parameter] public EventCallback OnClose { get; set; }
+
+    [Parameter] public EventCallback<string> OnChanged { get; set; }
+
+    private InstallmentPlanView? _plan;
+    private Guid? _loaded;
+    private int? _count = 1;
+    private string _discount = string.Empty;
+    private bool _refundBilled;
+    private bool _confirmRefund;
+    private bool _busy;
+    private string? _error;
+
+    private decimal AnticipatedNet
+    {
+        get
+        {
+            var lines = _plan!.Lines.Where(l => l.Stage == InstallmentStage.Future).OrderByDescending(l => l.Number).Take(_count ?? 0).Sum(l => l.Amount);
+            return lines - (MoneyFormatter.TryParse(_discount, out var d) ? d : 0m);
+        }
+    }
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (PlanId is { } id && id != _loaded)
+        {
+            _loaded = id;
+            _plan = null;
+            _count = 1;
+            _discount = string.Empty;
+            _refundBilled = false;
+            _confirmRefund = false;
+            _error = null;
+            var result = await GetPlan.Handle(new GetInstallmentPlanQuery(id), CancellationToken.None);
+            _plan = result.IsSuccess ? result.Value : null;
+            _error = result.IsFailure ? result.Error.Message : null;
+        }
+        else if (PlanId is null)
+        {
+            _loaded = null;
+        }
+    }
+
+    private async Task AnticipateAsync()
+    {
+        decimal discount = 0m;
+        if (!string.IsNullOrWhiteSpace(_discount) && !MoneyFormatter.TryParse(_discount, out discount))
+        {
+            _error = "Informe o desconto no formato 30,00.";
+            return;
+        }
+
+        _busy = true;
+        var result = await Anticipate.Handle(new AnticipateInstallmentsCommand(PlanId!.Value, _count ?? 0, discount), CancellationToken.None);
+        _busy = false;
+        if (result.IsFailure)
+        {
+            _error = result.Error.Message;
+            return;
+        }
+
+        await OnChanged.InvokeAsync($"{_count} parcela(s) antecipada(s) para a fatura atual.");
+    }
+
+    private async Task RefundAsync()
+    {
+        _busy = true;
+        var result = await Refund.Handle(new RefundInstallmentPlanCommand(PlanId!.Value, _refundBilled), CancellationToken.None);
+        _busy = false;
+        if (result.IsFailure)
+        {
+            _error = result.Error.Message;
+            return;
+        }
+
+        await OnChanged.InvokeAsync(_refundBilled ? "Compra estornada: parcelas futuras canceladas e o já cobrado creditado na fatura atual." : "Compra estornada: parcelas futuras canceladas.");
+    }
+
+    private static string StageText(InstallmentStage stage) => stage switch
+    {
+        InstallmentStage.Billed => "faturada",
+        InstallmentStage.Current => "na fatura atual",
+        InstallmentStage.Future => "futura",
+        _ => "cancelada",
+    };
+}

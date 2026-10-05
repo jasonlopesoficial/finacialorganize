@@ -316,6 +316,56 @@ public sealed class Transaction : AggregateRoot, IWorkspaceOwned, IAuditable, IS
     }
 
     /// <summary>
+    /// Estorno no cartão (BR-INST-009, FIN-043): crédito na fatura informada, na categoria da compra; abate do limite
+    /// usado, da fatura e do realizado do orçamento no mês de competência.
+    /// </summary>
+    public static Result<Transaction> CreateCardRefund(
+        Guid workspaceId,
+        Guid creditCardId,
+        Guid invoiceId,
+        string description,
+        decimal amount,
+        DateOnly date,
+        DateOnly competenceDate,
+        Guid categoryId,
+        Guid? responsibleMemberId)
+    {
+        // Sem vínculo com o plano: plano e número da parcela andam juntos (o estorno não é uma parcela).
+        var transaction = new Transaction
+        {
+            WorkspaceId = Guard.NotEmpty(workspaceId),
+            Type = TransactionType.Refund,
+            Status = TransactionStatus.Paid,
+            Source = TransactionSource.Installment,
+            CreditCardId = Guard.NotEmpty(creditCardId),
+            CreditCardInvoiceId = Guard.NotEmpty(invoiceId),
+            CategoryId = Guard.NotEmpty(categoryId),
+            ResponsibleMemberId = responsibleMemberId,
+        };
+        var applied = transaction.ApplyCommon(description, amount, date, competenceDate, null);
+        return applied.IsFailure ? applied.Error : transaction;
+    }
+
+    /// <summary>FIN-043: parcela antecipada passa para a fatura atual (e para a competência dela).</summary>
+    public Result AnticipateTo(Guid invoiceId, DateOnly competenceMonth)
+    {
+        if (InstallmentPlanId is null || !IsCardPurchase)
+        {
+            return TransactionErrors.NotACardPurchase;
+        }
+
+        if (Status == TransactionStatus.Canceled)
+        {
+            return TransactionErrors.Canceled;
+        }
+
+        CreditCardInvoiceId = Guard.NotEmpty(invoiceId);
+        CompetenceDate = competenceMonth;
+        RaiseExpenseRecorded();
+        return Result.Success();
+    }
+
+    /// <summary>
     /// Ocorrência materializada de uma recorrência em conta: pendente, com data = data prevista (BR-REC-003).
     /// </summary>
     public static Result<Transaction> CreateOccurrence(

@@ -307,6 +307,9 @@ public sealed class InstallmentPlan : Entity, IWorkspaceOwned, IAuditable, ISoft
         DeletedAt = deletedAt;
         Status = InstallmentPlanStatus.Canceled;
     }
+
+    /// <summary>Estorno da compra (FIN-043): o plano deixa de ter parcelas futuras.</summary>
+    public void Cancel() => Status = InstallmentPlanStatus.Canceled;
 }
 
 public static class CreditCardErrors
@@ -324,5 +327,9 @@ public static class CreditCardErrors
     public static readonly Error NotArchived = Error.Conflict("CreditCard.NotArchived", "O cartão não está arquivado.");
     public static readonly Error HasTransactions = Error.Conflict("CreditCard.HasTransactions", "O cartão tem lançamentos e não pode ser excluído. Arquive-o para preservar o histórico.");
     public static readonly Error InvoiceNotFound = Error.NotFound("CreditCard.InvoiceNotFound", "Fatura não encontrada.");
+    public static readonly Error PlanNotFound = Error.NotFound("CreditCard.PlanNotFound", "Compra parcelada não encontrada.");
+    public static readonly Error NothingToAnticipate = Error.Validation("CreditCard.NothingToAnticipate", "Não há parcelas futuras nessa quantidade para antecipar.");
+    public static readonly Error InvalidDiscount = Error.Validation("CreditCard.InvalidDiscount", "O desconto precisa ser de zero até menos que o valor antecipado, com até 2 casas decimais.");
+    public static readonly Error PlanCanceled = Error.Validation("CreditCard.PlanCanceled", "Essa compra já foi estornada.");
     public static readonly Error InvalidInstallments = Error.Validation("CreditCard.InvalidInstallments", "Parcelas de 1 a 24 no cartão, e o valor de cada uma precisa ser de pelo menos R$ 0,01.");
 }

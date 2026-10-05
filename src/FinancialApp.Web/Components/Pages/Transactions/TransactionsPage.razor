@@ -186,7 +186,7 @@ else
                                         {
                                             <button class="btn btn--small btn--primary" @onclick="() => PayAsync(item)" aria-label="@($"Marcar {item.Description} como pago")">@(item.SignedAmount > 0 ? "Receber" : "Pagar")</button>
                                         }
-                                        @if (item.Source != TransactionSource.System && item.Type != TransactionType.CardPayment)
+                                        @if (item.Source != TransactionSource.System && item.Type is not (TransactionType.CardPayment or TransactionType.Refund))
                                         {
                                             <button class="icon-button" @onclick="() => OpenEdit(item)" aria-label="@($"Editar {item.Description}")" title="Editar"><Icon Name="edit" Size="18" /></button>
                                         }
@@ -344,6 +344,10 @@ else
                     }
                     @if (item.InstallmentNumber is not null)
                     {
+                        @if (item.InstallmentPlanId is { } planId)
+                        {
+                            <button class="btn" @onclick="() => { _pending = null; _planId = planId; }">Antecipar ou estornar parcelas</button>
+                        }
                         <p class="field-hint">Cancelar ou excluir uma parcela vale para a compra inteira (todas as parcelas).</p>
                     }
                     @if (item.Type is TransactionType.Income or TransactionType.Expense && item.Source != TransactionSource.System && item.InstallmentNumber is null)
@@ -405,7 +409,18 @@ else
     </DialogTemplates>
 </SfDialog>
 
+<InstallmentPlanDialog PlanId="_planId" OnClose="() => _planId = null" OnChanged="PlanChangedAsync" />
+
 @code {
+    private Guid? _planId;
+
+    private async Task PlanChangedAsync(string message)
+    {
+        _planId = null;
+        _message = StatusMessageContent.Success(message);
+        await LoadAsync();
+    }
+
     private bool _splitOpen;
     private string? _splitError;
     private SplitForm _split = new();
