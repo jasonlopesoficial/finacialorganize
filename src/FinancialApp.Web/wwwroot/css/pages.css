@@ -2756,3 +2756,21 @@
 .recovery-banner__main p {
   margin: 0;
 }
+
+/* ---------- Posso comprar? (T-206) ---------- */
+.purchase-table {
+  min-width: 44rem;
+}
+
+.purchase-table th[scope="row"] {
+  text-align: left;
+  white-space: nowrap;
+}
+
+.purchase-table td {
+  font-variant-numeric: tabular-nums;
+}
+
+.purchase-table__alert {
+  box-shadow: inset 3px 0 0 var(--color-negative);
+}

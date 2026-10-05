@@ -1,0 +1,253 @@
+@page "/posso-comprar"
+@using FinancialApp.Application.Categories
+@using FinancialApp.Application.Common.Messaging
+@using FinancialApp.Application.CreditCards
+@using FinancialApp.Application.Simulation
+@using FinancialApp.Domain.Common
+@using FinancialApp.Domain.Engines.Simulation
+@inject IQueryHandler<GetPurchaseSimulationQuery, Result<PurchaseSimulationView>> Simulate
+@inject IQueryHandler<GetCategoriesQuery, Result<CategoriesOverview>> GetCategories
+@inject IQueryHandler<GetCreditCardsQuery, Result<CreditCardsOverview>> GetCards
+@inject TimeProvider Clock
+
+<PageTitle>Posso comprar? · FinancialApp</PageTitle>
+
+<div class="row-between page-heading">
+    <PageHeader Title="Posso comprar?" Subtitle="Veja o impacto de uma compra antes de fazê-la. Nada é lançado." />
+</div>
+
+<PageMessage Content="_message" />
+
+<section class="card" aria-labelledby="purchase-form">
+    <h2 id="purchase-form">A compra</h2>
+    <EditForm Model="_form" OnValidSubmit="RunAsync" class="form-stack" FormName="purchase-form">
+        <div class="form-grid">
+            <div class="form-field">
+                <label for="purchase-name">O que você quer comprar?</label>
+                <InputText id="purchase-name" @bind-Value="_form.Description" maxlength="80" placeholder="Ex.: Notebook" />
+            </div>
+            <div class="form-field">
+                <label for="purchase-amount">Valor total</label>
+                <MoneyInput Id="purchase-amount" @bind-Value="_form.Amount" />
+            </div>
+        </div>
+        <div class="form-grid">
+            <div class="form-field">
+                <label for="purchase-date">Quando</label>
+                <SfDatePicker TValue="DateOnly" ID="purchase-date" @bind-Value="_form.Date" Min="@Today" Max="@Today.AddMonths(12)" Format="dd/MM/yyyy" ShowClearButton="false" CssClass="date-input" DayHeaderFormat="DayHeaderFormats.Narrow" />
+            </div>
+            <div class="form-field">
+                <label for="purchase-category">Categoria (para o orçamento)</label>
+                <AppSelect TValue="string" Id="purchase-category" @bind-Value="_form.CategoryId" Options="@Choices.With("Sem categoria", _categories)" />
+            </div>
+        </div>
+        <div class="form-grid">
+            <div class="form-field">
+                <label for="purchase-card">Parcelar no cartão</label>
+                <AppSelect TValue="string" Id="purchase-card" @bind-Value="_form.CardId" Options="@Choices.With("Não comparar parcelado", _cards)" />
+            </div>
+            <div class="form-field">
+                <label for="purchase-installments">Número de parcelas</label>
+                <InputNumber id="purchase-installments" @bind-Value="_form.Installments" min="1" max="24" disabled="@string.IsNullOrEmpty(_form.CardId)" />
+            </div>
+            <div class="form-field">
+                <label for="purchase-delay">Comparar com comprar daqui a (meses)</label>
+                <InputNumber id="purchase-delay" @bind-Value="_form.DelayMonths" min="1" max="12" />
+            </div>
+        </div>
+        <div class="row-actions">
+            <button type="submit" class="btn btn--primary" disabled="@_busy">Simular</button>
+        </div>
+    </EditForm>
+</section>
+
+@if (_view is { } view)
+{
+    var result = view.Result;
+    <section class="card cash-flow__section" aria-labelledby="purchase-compare">
+        <h2 id="purchase-compare">@view.Description: <MoneyText Value="view.Amount" /></h2>
+        <p class="field-hint">Não existe resposta certa: compare os cenários e decida. Projeção até @view.HorizonEnd.ToString("dd/MM/yyyy") com o que está cadastrado.</p>
+        <div class="table-scroll">
+            <table class="data-table purchase-table">
+                <thead>
+                    <tr>
+                        <th scope="col">Indicador</th>
+                        <th scope="col">Sem a compra</th>
+                        @foreach (var scenario in result.Scenarios)
+                        {
+                            <th scope="col">@scenario.Label</th>
+                        }
+                    </tr>
+                </thead>
+                <tbody>
+                    <tr>
+                        <th scope="row">Pagamento</th>
+                        <td>—</td>
+                        @foreach (var s in result.Scenarios)
+                        {
+                            <td>@if (s.PaymentMonths > 1) { <span>@s.PaymentMonths × até <MoneyText Value="s.LargestMonthlyPayment" /><br /><span class="field-hint">@s.FirstPayment.ToString("MM/yy") a @s.LastPayment.ToString("MM/yy")</span></span> } else { <span><MoneyText Value="s.TotalPaid" /> em @s.FirstPayment.ToString("dd/MM/yy")</span> }</td>
+                        }
+                    </tr>
+                    <tr>
+                        <th scope="row">Menor saldo</th>
+                        <td><MoneyText Value="result.BaseLowestBalance" ShowTone="true" /><br /><span class="field-hint">@result.BaseLowestBalanceDate.ToString("dd/MM/yy")</span></td>
+                        @foreach (var s in result.Scenarios)
+                        {
+                            <td><MoneyText Value="s.LowestBalance" ShowTone="true" /><br /><span class="field-hint">@s.LowestBalanceDate.ToString("dd/MM/yy")</span></td>
+                        }
+                    </tr>
+                    <tr>
+                        <th scope="row">Saldo negativo</th>
+                        <td>@DeficitText(result.BaseFirstDeficit)</td>
+                        @foreach (var s in result.Scenarios)
+                        {
+                            <td class="@(s.CreatesOrDeepensDeficit ? "purchase-table__alert" : null)">@DeficitText(s.FirstDeficit)</td>
+                        }
+                    </tr>
+                    <tr>
+                        <th scope="row">Saldo no fim</th>
+                        <td><MoneyText Value="result.BaseEndBalance" ShowTone="true" /></td>
+                        @foreach (var s in result.Scenarios)
+                        {
+                            <td><MoneyText Value="s.EndBalance" ShowTone="true" /></td>
+                        }
+                    </tr>
+                    <tr>
+                        <th scope="row">Parcelas na renda</th>
+                        <td>@Percent(result.BaseCommitment)</td>
+                        @foreach (var s in result.Scenarios)
+                        {
+                            <td>@Percent(s.CommitmentAfter)</td>
+                        }
+                    </tr>
+                    <tr>
+                        <th scope="row">Orçamento da categoria</th>
+                        <td>—</td>
+                        @foreach (var s in result.Scenarios)
+                        {
+                            <td class="@(s.WorstBudgetUsage > 1m ? "purchase-table__alert" : null)">@(s.WorstBudgetUsage is { } usage ? $"{Percent(usage)} em {s.WorstBudgetMonth!.Value.ToString("MMM/yy", PtBr)}" : "Sem orçamento")</td>
+                        }
+                    </tr>
+                    <tr>
+                        <th scope="row">Metas e plano de dívidas</th>
+                        <td>—</td>
+                        @foreach (var s in result.Scenarios)
+                        {
+                            <td class="@(s.PlansDelayMonths > 0 ? "purchase-table__alert" : null)">@(s.PlansDelayMonths == 0 ? "Sem atraso" : s.PlansDelayMonths == 1 ? "Atrasam ~1 mês" : $"Atrasam ~{s.PlansDelayMonths} meses")</td>
+                        }
+                    </tr>
+                </tbody>
+            </table>
+        </div>
+    </section>
+
+    <div class="networth-columns">
+        @foreach (var s in result.Scenarios.Where(s => s.Notes.Count > 0))
+        {
+            <section class="card" aria-label="@s.Label">
+                <h3 class="networth-group">@s.Label</h3>
+                <ul class="recovery-actions">
+                    @foreach (var note in s.Notes)
+                    {
+                        <li>@note</li>
+                    }
+                </ul>
+            </section>
+        }
+    </div>
+
+    <section class="card cash-flow__section" aria-labelledby="purchase-how">
+        <h2 id="purchase-how">Premissas</h2>
+        <ul class="assumptions">
+            @foreach (var assumption in view.Assumptions)
+            {
+                <li>@assumption</li>
+            }
+        </ul>
+        <p class="field-hint">Simulação educacional, não recomendação. Motor @view.EngineVersion.</p>
+    </section>
+}
+
+@code {
+    private static readonly System.Globalization.CultureInfo PtBr = System.Globalization.CultureInfo.GetCultureInfo("pt-BR");
+
+    private PurchaseSimulationView? _view;
+    private StatusMessageContent? _message;
+    private List<SelectOption<string>> _categories = [];
+    private List<SelectOption<string>> _cards = [];
+    private PurchaseForm _form = new();
+    private bool _busy;
+    private DateOnly _today = DateOnly.MinValue;
+
+    private DateTime Today => _today.ToDateTime(TimeOnly.MinValue);
+
+    protected override async Task OnInitializedAsync()
+    {
+        _today = DateOnly.FromDateTime(Clock.GetUtcNow().UtcDateTime);
+        var categories = await GetCategories.Handle(new GetCategoriesQuery(), CancellationToken.None);
+        _categories = categories.IsSuccess ? Choices.Categories(categories.Value.Expenses) : [];
+        var cards = await GetCards.Handle(new GetCreditCardsQuery(), CancellationToken.None);
+        if (cards.IsSuccess)
+        {
+            _today = cards.Value.Today;
+            _cards = [.. cards.Value.Cards.Select(c => new SelectOption<string>(c.Id.ToString(), c.Name))];
+        }
+
+        _form.Date = _today;
+        _form.CardId = _cards.FirstOrDefault()?.Value ?? string.Empty;
+    }
+
+    private async Task RunAsync()
+    {
+        if (!MoneyFormatter.TryParse(_form.Amount, out var amount) || amount <= 0m)
+        {
+            _message = StatusMessageContent.Error("Informe o valor da compra, no formato 5.000,00.");
+            return;
+        }
+
+        _busy = true;
+        var result = await Simulate.Handle(new GetPurchaseSimulationQuery(
+            _form.Description,
+            amount,
+            Guid.TryParse(_form.CategoryId, out var category) ? category : null,
+            Guid.TryParse(_form.CardId, out var card) ? card : null,
+            _form.Installments ?? 1,
+            _form.Date,
+            _form.DelayMonths ?? 3), CancellationToken.None);
+        _busy = false;
+        if (result.IsFailure)
+        {
+            _message = StatusMessageContent.Error(result.Error is ValidationError v ? string.Join(" ", v.Errors.Select(e => e.Message)) : result.Error.Message);
+            return;
+        }
+
+        _message = null;
+        _view = result.Value;
+    }
+
+    private static string Percent(decimal? fraction) => fraction is { } f ? Math.Round(f * 100m, 0, MidpointRounding.AwayFromZero).ToString("0", PtBr) + "%" : "—";
+
+    private static string DeficitText(DeficitSummary? deficit) =>
+        deficit is null
+            ? "Não"
+            : $"Em {deficit.Date.ToString("dd/MM/yy", PtBr)}: {Money(deficit.Balance)}" + (deficit.Lowest < deficit.Balance ? $" (mínimo {Money(deficit.Lowest)})" : string.Empty);
+
+    private static string Money(decimal value) => (value < 0m ? "−" : string.Empty) + Math.Abs(value).ToString("C0", PtBr);
+
+    private sealed class PurchaseForm
+    {
+        public string Description { get; set; } = string.Empty;
+
+        public string Amount { get; set; } = string.Empty;
+
+        public DateOnly Date { get; set; }
+
+        public string CategoryId { get; set; } = string.Empty;
+
+        public string CardId { get; set; } = string.Empty;
+
+        public int? Installments { get; set; } = 10;
+
+        public int? DelayMonths { get; set; } = 3;
+    }
+}
