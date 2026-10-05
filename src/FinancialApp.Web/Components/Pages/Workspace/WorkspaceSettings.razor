@@ -41,7 +41,8 @@ else
             <EditForm Model="_form" OnValidSubmit="DeleteAsync" FormName="delete-workspace" class="form-stack">
                 <div class="form-field">
                     <label for="delete-name">Digite o nome do espaço: <strong>@view.WorkspaceName</strong></label>
-                    <InputText id="delete-name" @bind-Value="_form.ConfirmationName" autocomplete="off" />
+                    @* Atualiza a cada tecla: o botão libera assim que o nome confere, sem precisar sair do campo. *@
+                    <input id="delete-name" type="text" @bind="_form.ConfirmationName" @bind:event="oninput" autocomplete="off" />
                 </div>
                 <div class="form-field">
                     <label for="delete-password">Sua senha</label>
