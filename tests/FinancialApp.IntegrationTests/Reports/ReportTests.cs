@@ -2,6 +2,7 @@ using FinancialApp.Application.Accounts;
 using FinancialApp.Application.Categories;
 using FinancialApp.Application.Common.Messaging;
 using FinancialApp.Application.Reports;
+using FinancialApp.Application.Reports.Export;
 using FinancialApp.Application.Transactions;
 using FinancialApp.Domain.Accounts;
 using FinancialApp.Domain.Categories;
@@ -94,6 +95,48 @@ public sealed class ReportTests(PostgresFixture db) : IAsyncLifetime
         var other = await TestWorkspaces.CreateAsync(db, stranger.Id, "Outra casa");
         await using var foreign = ActingAs.Scope(_factory, stranger.Id, other.Id);
         (await QueryAsync(foreign, new GetReportQuery(ReportKind.ExpensesByCategory, october, october))).Value.IsEmpty.ShouldBeTrue();
+    }
+
+    [Fact]
+    public async Task Fin078_viewer_exports_only_this_workspace_and_each_export_is_audited()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var october = new DateOnly(2026, 10, 1);
+        await Paid(TransactionType.Expense, 1800m, new DateOnly(2026, 10, 6), "expense.moradia.aluguel", _itau);
+        await Paid(TransactionType.Expense, 300m, new DateOnly(2026, 10, 9), "expense.alimentacao.delivery", _nubank);
+
+        // Outro espaço com um valor inconfundível, que não pode aparecer no arquivo.
+        var stranger = await CreateAsync(_factory, "outra@exemplo.com", withWorkspace: false);
+        var other = await TestWorkspaces.CreateAsync(db, stranger.Id, "Outra casa");
+        await using (var foreign = ActingAs.Scope(_factory, stranger.Id, other.Id))
+        {
+            await foreign.HandleAsync<RestoreDefaultCategoriesCommand, Result<int>>(new RestoreDefaultCategoriesCommand());
+            var account = (await foreign.HandleAsync<CreateAccountCommand, Result<Guid>>(new CreateAccountCommand("Caixa", AccountType.Checking, 0m, october))).Value;
+            Guid rent;
+            await using (var read = db.CreateContext(other.Id))
+            {
+                rent = await read.Set<Category>().Where(c => c.SystemKey == "expense.moradia.aluguel").Select(c => c.Id).SingleAsync(ct);
+            }
+
+            (await foreign.HandleAsync<CreateTransactionCommand, Result<Guid>>(new CreateTransactionCommand(TransactionType.Expense, "x", 7777m, new DateOnly(2026, 10, 9), true, account, rent))).IsSuccess.ShouldBeTrue();
+        }
+
+        await using var viewer = As(_viewer);
+        var report = new GetReportQuery(ReportKind.ExpensesByCategory, october, october, AccountId: _itau);
+        var csv = (await QueryAsync(viewer, new ExportReportQuery(report, ReportFileFormat.Csv))).Value;
+        csv.FileName.ShouldBe("relatorio-despesas-por-categoria-2026-10.csv");
+        var text = System.Text.Encoding.UTF8.GetString(csv.Content);
+        text.ShouldContain("Filtro;Conta: Itaú");
+        text.ShouldContain("Moradia;1800;100");
+        text.ShouldNotContain("7777");
+        text.ShouldNotContain("Alimentação", customMessage: "o filtro de conta vale no arquivo como na tela");
+
+        (await QueryAsync(viewer, new ExportReportQuery(report, ReportFileFormat.Excel))).Value.ContentType.ShouldBe("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
+        var pdf = (await QueryAsync(viewer, new ExportReportQuery(report, ReportFileFormat.Pdf))).Value;
+        System.Text.Encoding.ASCII.GetString(pdf.Content, 0, 8).ShouldBe("%PDF-1.4");
+
+        await using var audit = db.CreateContext(_family.Id);
+        (await audit.AuditLogs.CountAsync(a => a.Action == "reports.exported" && a.ActorUserId == _viewer.Id && a.WorkspaceId == _family.Id, ct)).ShouldBe(3);
     }
 
     private async Task Paid(TransactionType type, decimal amount, DateOnly date, string category, Guid account)

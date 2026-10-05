@@ -4,6 +4,7 @@
 @using FinancialApp.Application.Categories
 @using FinancialApp.Application.Common.Messaging
 @using FinancialApp.Application.Reports
+@using FinancialApp.Application.Reports.Export
 @using FinancialApp.Application.Transactions
 @using FinancialApp.Application.Workspaces
 @using FinancialApp.Domain.Common
@@ -14,6 +15,7 @@
 @inject IQueryHandler<GetMembersQuery, Result<MembersOverview>> GetMembers
 @inject IQueryHandler<GetTagsQuery, Result<IReadOnlyList<TagView>>> GetTags
 @inject IConfiguration Configuration
+@inject FinancialApp.Application.Common.Abstractions.ITenantContext Tenant
 
 <PageTitle>Relatórios · FinancialApp</PageTitle>
 
@@ -75,9 +77,20 @@
 @if (_view is { } view)
 {
     <section class="card cash-flow__section" aria-labelledby="report-title">
-        <div class="panel-head">
-            <h2 id="report-title">@view.Title</h2>
-            <span class="panel-head__hint">@view.Period</span>
+        <div class="panel-head report-head">
+            <div>
+                <h2 id="report-title">@view.Title</h2>
+                <span class="panel-head__hint">@view.Period</span>
+            </div>
+            @if (!view.IsEmpty && _loaded is not null)
+            {
+                <div class="report-export" role="group" aria-label="Exportar relatório">
+                    <span class="report-export__label"><Icon Name="download" Size="16" />Exportar</span>
+                    <a class="btn btn--small" href="@ExportUrl("csv")" download aria-label="Exportar em CSV">CSV</a>
+                    <a class="btn btn--small" href="@ExportUrl("xlsx")" download aria-label="Exportar em Excel">Excel</a>
+                    <a class="btn btn--small" href="@ExportUrl("pdf")" download aria-label="Exportar em PDF">PDF</a>
+                </div>
+            }
         </div>
         @if (view.IsEmpty)
         {
@@ -137,7 +150,7 @@
                     <caption class="visually-hidden">@view.Title, @view.Period</caption>
                     <thead>
                         <tr>
-                            <th scope="col">@(view.Kind is ReportKind.ExpensesByCategory ? "Categoria" : view.Kind is ReportKind.Goals ? "Meta" : "Mês")</th>
+                            <th scope="col">@ReportText.FirstColumn(view.Kind)</th>
                             @foreach (var column in view.Columns)
                             {
                                 <th scope="col" class="num">@column.Header</th>
@@ -151,7 +164,7 @@
                                 <th scope="row">@row.Label</th>
                                 @for (var i = 0; i < row.Cells.Count; i++)
                                 {
-                                    <td class="num">@Format(row.Cells[i], view.Columns[i].Format)</td>
+                                    <td class="num">@ReportText.Format(row.Cells[i], view.Columns[i].Format)</td>
                                 }
                             </tr>
                         }
@@ -189,6 +202,7 @@
     ];
 
     private ReportView? _view;
+    private GetReportQuery? _loaded;
     private StatusMessageContent? _message;
     private ReportKind _kind = ReportKind.ExpensesByCategory;
     private DateOnly? _from;
@@ -233,14 +247,15 @@
     private async Task LoadAsync()
     {
         _busy = true;
-        var result = await GetReport.Handle(new GetReportQuery(
+        var query = new GetReportQuery(
             _kind,
             _from,
             _to,
             UsesFilters && Guid.TryParse(_account, out var account) ? account : null,
             UsesFilters && Guid.TryParse(_category, out var category) ? category : null,
             UsesFilters && Guid.TryParse(_member, out var member) ? member : null,
-            UsesFilters && Guid.TryParse(_tag, out var tag) ? tag : null), CancellationToken.None);
+            UsesFilters && Guid.TryParse(_tag, out var tag) ? tag : null);
+        var result = await GetReport.Handle(query, CancellationToken.None);
         _busy = false;
         if (result.IsFailure)
         {
@@ -250,6 +265,7 @@
 
         _message = null;
         _view = result.Value;
+        _loaded = query;
         _from = _view.FromMonth;
         _to = _view.ToMonth;
     }
@@ -260,14 +276,27 @@
         await LoadAsync();
     }
 
-    private static string Format(ReportCell cell, ReportFormat format) => cell.Value is not { } value
-        ? cell.Text ?? "—"
-        : format switch
+    /// <summary>FIN-078: o arquivo sai com os mesmos parâmetros do relatório gerado na tela.</summary>
+    private string ExportUrl(string format)
+    {
+        var q = _loaded!;
+        var parts = new List<string> { $"format={format}" };
+        void Add(string name, object? value)
         {
-            ReportFormat.Percent => value.ToString("0.0", PtBr) + "%",
-            ReportFormat.Money => (value < 0m ? "−" : string.Empty) + Math.Abs(value).ToString("C2", PtBr),
-            _ => value.ToString(PtBr),
-        };
+            if (value is not null)
+            {
+                parts.Add($"{name}={Uri.EscapeDataString(Convert.ToString(value, CultureInfo.InvariantCulture)!)}");
+            }
+        }
+
+        Add("from", _view?.FromMonth?.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture));
+        Add("to", _view?.ToMonth?.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture));
+        Add("accountId", q.AccountId);
+        Add("categoryId", q.CategoryId);
+        Add("memberId", q.MemberId);
+        Add("tagId", q.TagId);
+        return $"/api/v1/workspaces/{Tenant.WorkspaceId}/reports/{FinancialApp.Web.Api.V1.ReportEndpoints.Slug(q.Kind)}/export?{string.Join('&', parts)}";
+    }
 
     private static ChartSeriesType SeriesType(ReportChart chart, ReportSeries series) => series.AsLine || chart == ReportChart.Lines
         ? ChartSeriesType.Line

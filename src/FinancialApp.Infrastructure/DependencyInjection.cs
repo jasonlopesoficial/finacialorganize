@@ -60,6 +60,9 @@ public static class DependencyInjection
         services.AddScoped<FinancialApp.Infrastructure.Privacy.PersonalDataExporter>();
         services.AddScoped<FinancialApp.Infrastructure.Privacy.PrivacyService>();
         services.AddScoped<FinancialApp.Infrastructure.Privacy.WorkspaceDataPurger>();
+        services.AddSingleton<FinancialApp.Application.Reports.Export.IReportFileWriter, FinancialApp.Infrastructure.Reports.CsvReportWriter>();
+        services.AddSingleton<FinancialApp.Application.Reports.Export.IReportFileWriter, FinancialApp.Infrastructure.Reports.XlsxReportWriter>();
+        services.AddSingleton<FinancialApp.Application.Reports.Export.IReportFileWriter, FinancialApp.Infrastructure.Reports.PdfReportWriter>();
         services.AddOptions<FinancialApp.Infrastructure.Attachments.AttachmentStorageOptions>()
             .Bind(configuration.GetSection(FinancialApp.Infrastructure.Attachments.AttachmentStorageOptions.SectionName));
         services.AddSingleton<FinancialApp.Application.Transactions.IAttachmentStorage, FinancialApp.Infrastructure.Attachments.LocalAttachmentStorage>();

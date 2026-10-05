@@ -11,7 +11,11 @@ public sealed class WorkspaceClock(IAppDbContext db, ITenantContext tenant, Time
 {
     private TimeZoneInfo? _zone;
 
-    public async Task<DateOnly> TodayAsync(CancellationToken cancellationToken)
+    public async Task<DateOnly> TodayAsync(CancellationToken cancellationToken) =>
+        DateOnly.FromDateTime((await NowAsync(cancellationToken)).DateTime);
+
+    /// <summary>Instante atual no fuso do workspace (para exibir, por exemplo, a hora de geração de um arquivo).</summary>
+    public async Task<DateTimeOffset> NowAsync(CancellationToken cancellationToken)
     {
         if (_zone is null)
         {
@@ -22,6 +26,6 @@ public sealed class WorkspaceClock(IAppDbContext db, ITenantContext tenant, Time
             _zone = TimeZoneInfo.FindSystemTimeZoneById(zoneId);
         }
 
-        return DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(clock.GetUtcNow(), _zone).DateTime);
+        return TimeZoneInfo.ConvertTime(clock.GetUtcNow(), _zone);
     }
 }

@@ -3223,3 +3223,24 @@
   padding: var(--space-5);
   cursor: pointer;
 }
+
+/* FIN-078: exportação de relatórios */
+.report-head {
+  flex-wrap: wrap;
+  gap: var(--space-3);
+}
+
+.report-export {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.report-export__label {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  color: var(--color-text-muted);
+  font-size: var(--font-size-sm);
+}
