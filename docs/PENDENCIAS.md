@@ -1,6 +1,6 @@
 # Pendências e dependências para o lançamento
 
-> Atualizado em 2026-10-03, ao fim da Fase F15. Tudo o que o desenvolvimento não consegue resolver sozinho: decisões do responsável pelo produto, revisões externas e validações com dados reais.
+> Atualizado em 2026-10-05 (V1 e V2 sem dependência externa concluídas; ver `IMPLEMENTATION-PLAN.md`). Tudo o que o desenvolvimento não consegue resolver sozinho: decisões do responsável pelo produto, revisões externas e validações com dados reais.
 
 ## 1. Decisões de negócio e fornecedores
 
@@ -33,10 +33,9 @@
 
 - Testes de componente (bUnit) e de ponta a ponta automatizados (Playwright) das telas; hoje a UI é validada manualmente no contêiner a cada fase.
 - Exportação de dados não inclui registros já excluídos logicamente (só os ativos).
-- Importação: só extrato de conta (fatura de cartão em OFX e Excel na V1).
-- Plano de dívidas salvo, estratégia personalizada e acompanhamento (V1, T-200).
-- Transferência de propriedade de espaço familiar (hoje o dono precisa remover os membros para excluir a conta).
+- Importação: extrato de conta em OFX, CSV e Excel; fatura de cartão importada por arquivo ainda não.
 - Teste de intrusão externo antes do lançamento público (ver `docs/SECURITY-REVIEW.md`).
+- Disco cifrado no VPS para os anexos (ADR-017, NEEDS VALIDATION) e, se a Stripe exigir, cliente próprio do novo dono após transferência de propriedade (FIN-013, NEEDS VALIDATION).
 
 ## 5. Marco MVP-β (T-160)
 
