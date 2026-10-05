@@ -44,6 +44,7 @@ builder.Services.AddScoped<CurrentWorkspace>();
 builder.Services.AddScoped<WorkspaceSelector>();
 builder.Services.AddScoped<FinancialApp.Application.Workspaces.IInvitationNotifier, InvitationNotifier>();
 builder.Services.AddScoped<FinancialApp.Application.Billing.IBillingNotifier, BillingEmails>();
+builder.Services.AddScoped<FinancialApp.Application.Notifications.IAlertEmailNotifier, FinancialApp.Web.Notifications.AlertEmails>();
 builder.Services.TryAddEnumerable(ServiceDescriptor.Scoped<CircuitHandler, TenantCircuitHandler>());
 builder.Services.AddScoped<FinancialApp.Web.Components.Account.IdentityRedirectManager>();
 

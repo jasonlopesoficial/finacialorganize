@@ -1,0 +1,97 @@
+@page "/notificacoes"
+@using FinancialApp.Application.Common.Messaging
+@using FinancialApp.Application.Notifications
+@using FinancialApp.Domain.Common
+@using FinancialApp.Domain.Notifications
+@inject IQueryHandler<GetNotificationPreferencesQuery, Result<NotificationPreferencesView>> GetPreferences
+@inject ICommandHandler<SetNotificationPreferenceCommand, Result> SetPreference
+
+<PageTitle>Avisos · FinancialApp</PageTitle>
+
+<div class="row-between page-heading">
+    <PageHeader Title="Avisos" Subtitle="Escolha o que você quer receber no app e por e-mail" />
+</div>
+
+<PageMessage Content="_message" />
+
+@if (_view is null)
+{
+    <LoadingSkeleton Label="Carregando preferências…" />
+}
+else
+{
+    @if (!_view.EmailConfirmed)
+    {
+        <div class="status-message" role="status">Confirme seu e-mail para receber os avisos por e-mail.</div>
+    }
+
+    <section class="card" aria-labelledby="prefs-title">
+        <h2 id="prefs-title" class="visually-hidden">Preferências</h2>
+        <div class="table-scroll">
+            <table class="data-table prefs-table">
+                <thead>
+                    <tr>
+                        <th scope="col">Aviso</th>
+                        <th scope="col" class="prefs-table__channel">No app</th>
+                        <th scope="col" class="prefs-table__channel">Por e-mail</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var item in _view.Items)
+                    {
+                        <tr>
+                            <th scope="row">
+                                <strong>@item.Label</strong>
+                                <span class="field-hint">@item.Description</span>
+                            </th>
+                            <td class="prefs-table__channel">
+                                <input type="checkbox" class="switch" checked="@item.InApp" aria-label="@($"{item.Label} no app")" @onchange="e => SaveAsync(item, NotificationChannel.InApp, e.Value is true)" />
+                            </td>
+                            <td class="prefs-table__channel">
+                                <input type="checkbox" class="switch" checked="@item.Email" aria-label="@($"{item.Label} por e-mail")" @onchange="e => SaveAsync(item, NotificationChannel.Email, e.Value is true)" />
+                            </td>
+                        </tr>
+                    }
+                    <tr>
+                        <th scope="row">
+                            <strong>Segurança da conta e assinatura</strong>
+                            <span class="field-hint">Confirmação de e-mail, troca de senha, novos acessos e cobranças. Sempre enviados.</span>
+                        </th>
+                        <td class="prefs-table__channel">—</td>
+                        <td class="prefs-table__channel"><span class="status-badge status-badge--muted">Sempre</span></td>
+                    </tr>
+                </tbody>
+            </table>
+        </div>
+        <p class="field-hint">Vale para todos os seus espaços@(_view.Email is { } email ? $". E-mails vão para {email}" : null). O assunto dos e-mails nunca traz valores.</p>
+    </section>
+}
+
+@code {
+    private NotificationPreferencesView? _view;
+    private StatusMessageContent? _message;
+
+    protected override Task OnInitializedAsync() => LoadAsync();
+
+    private async Task LoadAsync()
+    {
+        var result = await GetPreferences.Handle(new GetNotificationPreferencesQuery(), CancellationToken.None);
+        if (result.IsSuccess)
+        {
+            _view = result.Value;
+        }
+        else
+        {
+            _message = StatusMessageContent.Error(result.Error.Message);
+        }
+    }
+
+    private async Task SaveAsync(NotificationPreferenceView item, NotificationChannel channel, bool enabled)
+    {
+        var result = await SetPreference.Handle(new SetNotificationPreferenceCommand(item.Type, channel, enabled), CancellationToken.None);
+        _message = result.IsFailure
+            ? StatusMessageContent.Error(result.Error.Message)
+            : StatusMessageContent.Success($"{item.Label}: {(channel == NotificationChannel.Email ? "e-mail" : "aviso no app")} {(enabled ? "ligado" : "desligado")}.");
+        await LoadAsync();
+    }
+}

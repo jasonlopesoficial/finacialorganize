@@ -131,6 +131,20 @@ internal sealed class NotificationConfiguration : IEntityTypeConfiguration<Finan
     }
 }
 
+/// <summary><c>notifications.notification_preferences</c>: um registro por (usuário, tipo, canal).</summary>
+internal sealed class NotificationPreferenceConfiguration : IEntityTypeConfiguration<FinancialApp.Domain.Notifications.NotificationPreference>
+{
+    public void Configure(EntityTypeBuilder<FinancialApp.Domain.Notifications.NotificationPreference> builder)
+    {
+        builder.ToTable("notification_preferences", Schemas.Notifications, t => t.HasCheckConstraint("ck_notification_preferences_channel", "channel IN ('InApp','Email')"));
+        builder.HasKey(x => x.Id);
+        builder.Property(x => x.NotificationType).HasMaxLength(FinancialApp.Domain.Notifications.NotificationPreference.TypeMaxLength);
+        builder.Property(x => x.Channel).HasMaxLength(10);
+        builder.HasOne<FinancialApp.Infrastructure.Identity.ApplicationUser>().WithMany().HasForeignKey(x => x.UserId).OnDelete(DeleteBehavior.Cascade);
+        builder.HasIndex(x => new { x.UserId, x.NotificationType, x.Channel }).IsUnique();
+    }
+}
+
 /// <summary>Escolhas do checklist de primeiro acesso: uma linha por workspace.</summary>
 internal sealed class OnboardingChecklistConfiguration : IEntityTypeConfiguration<FinancialApp.Domain.Onboarding.OnboardingChecklist>
 {

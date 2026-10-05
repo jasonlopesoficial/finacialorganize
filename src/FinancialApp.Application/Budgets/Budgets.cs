@@ -285,7 +285,7 @@ public sealed class BudgetCommandHandlers(
 /// membros (in-app). Um registro por (item, limiar): enviado ou suprimido num salto, nunca repetido no mês.
 /// Roda pelo outbox, no tenant do evento; tolera repetição (dedup por item/limiar e por chave da notificação).
 /// </summary>
-public sealed class BudgetAlertHandler(IAppDbContext db, BudgetCalculator calculator, WorkspaceClock workspaceClock, TimeProvider clock)
+public sealed class BudgetAlertHandler(IAppDbContext db, BudgetCalculator calculator, WorkspaceClock workspaceClock, TimeProvider clock, FinancialApp.Application.Notifications.NotificationDispatcher dispatcher)
     : IDomainEventHandler<ExpenseRecorded>
 {
     private static readonly CultureInfo PtBr = CultureInfo.GetCultureInfo("pt-BR");
@@ -338,19 +338,22 @@ public sealed class BudgetAlertHandler(IAppDbContext db, BudgetCalculator calcul
                 ? $"{Money(item.Actual)} de {Money(item.Planned)} · restam {Money(item.Remaining)}."
                 : $"{Money(item.Actual)} de {Money(item.Planned)} · {Money(-item.Remaining)} acima do planejado.";
             var severity = alert.Threshold switch { >= 100 => NotificationSeverity.High, >= 90 => NotificationSeverity.Medium, _ => NotificationSeverity.Low };
-            foreach (var userId in recipients)
-            {
-                db.Set<Notification>().Add(Notification.Create(
-                    userId,
-                    budget.WorkspaceId,
-                    "BudgetThresholdReached",
-                    severity,
+            await dispatcher.DispatchAsync(
+                recipients,
+                budget.WorkspaceId,
+                FinancialApp.Application.Notifications.NotificationCatalog.BudgetThreshold,
+                severity,
+                title,
+                body,
+                $"orcamento?mes={monthKey}",
+                $"budget-threshold:{alert.ItemId}:{monthKey}:{alert.Threshold}",
+                new FinancialApp.Application.Notifications.AlertEmailContent(
+                    alert.Threshold >= 100 ? "Uma categoria passou do orçamento" : "Uma categoria se aproxima do limite do orçamento",
                     title,
-                    body,
-                    $"orcamento?mes={monthKey}",
-                    $"budget-threshold:{alert.ItemId}:{monthKey}:{alert.Threshold}",
-                    now));
-            }
+                    "Abra o orçamento do mês para ver os detalhes e decidir se ajusta o planejado ou os gastos.",
+                    "Ver orçamento"),
+                now,
+                cancellationToken);
         }
 
         await db.SaveChangesAsync(cancellationToken);

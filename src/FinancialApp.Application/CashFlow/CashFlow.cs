@@ -349,7 +349,8 @@ public sealed class CashFlowAlertService(
     ITenantContext tenant,
     CashFlowInputBuilder builder,
     WorkspaceClock workspaceClock,
-    TimeProvider clock)
+    TimeProvider clock,
+    FinancialApp.Application.Notifications.NotificationDispatcher dispatcher)
 {
     public const int HorizonDays = 30;
     private static readonly CashFlowEngine Engine = new();
@@ -372,11 +373,6 @@ public sealed class CashFlowAlertService(
                 && (m.Role == FinancialApp.Domain.Workspaces.WorkspaceRole.Owner || m.Role == FinancialApp.Domain.Workspaces.WorkspaceRole.Admin))
             .Select(m => m.UserId!.Value)
             .ToListAsync(cancellationToken);
-        var already = await db.Set<FinancialApp.Domain.Notifications.Notification>()
-            .Where(n => n.DedupKey == dedup && recipients.Contains(n.UserId))
-            .Select(n => n.UserId)
-            .ToListAsync(cancellationToken);
-
         var title = deficit.StartDate == today && deficit.TriggerEvent.Amount == 0m
             ? "Seu saldo disponível está negativo hoje"
             : $"Seu saldo poderá ficar negativo em {deficit.StartDate.ToString("dd/MM/yyyy", PtBr)}";
@@ -384,16 +380,22 @@ public sealed class CashFlowAlertService(
             ? $" O evento que provoca isso é {deficit.TriggerEvent.Description} ({deficit.TriggerEvent.Amount.ToString("C", PtBr)})."
             : string.Empty;
         var body = $"Saldo previsto de {deficit.BalanceAtStart.ToString("C", PtBr)}.{trigger} Projeção baseada nos lançamentos e recorrências cadastrados.";
-        var now = clock.GetUtcNow();
-        var created = 0;
-        foreach (var userId in recipients.Except(already))
-        {
-            db.Set<FinancialApp.Domain.Notifications.Notification>().Add(FinancialApp.Domain.Notifications.Notification.Create(
-                userId, tenant.WorkspaceId, "FutureNegativeBalance", FinancialApp.Domain.Notifications.NotificationSeverity.High, title, body, "fluxo-de-caixa", dedup, now));
-            created++;
-        }
-
-        await db.SaveChangesAsync(cancellationToken);
+        var created = await dispatcher.DispatchAsync(
+            recipients,
+            tenant.WorkspaceId,
+            FinancialApp.Application.Notifications.NotificationCatalog.FutureNegativeBalance,
+            FinancialApp.Domain.Notifications.NotificationSeverity.High,
+            title,
+            body,
+            "fluxo-de-caixa",
+            dedup,
+            new FinancialApp.Application.Notifications.AlertEmailContent(
+                "Seu saldo pode ficar negativo",
+                deficit.StartDate == today ? "Seu saldo disponível está negativo hoje" : $"Seu saldo pode ficar negativo em {deficit.StartDate.ToString("dd/MM/yyyy", PtBr)}",
+                "A projeção do fluxo de caixa mostra o saldo das suas contas abaixo de zero. Veja no app o que provoca isso e o que dá para ajustar. É uma projeção, não uma certeza.",
+                "Ver fluxo de caixa"),
+            clock.GetUtcNow(),
+            cancellationToken);
         return created;
     }
 }

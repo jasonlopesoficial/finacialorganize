@@ -44,10 +44,17 @@ public sealed class Notification : Entity
 
     public DateTimeOffset? ReadAt { get; private set; }
 
+    /// <summary>Aparece na central. Falso quando a pessoa desligou o canal in-app e o registro só garante o e-mail único.</summary>
+    public bool InApp { get; private set; } = true;
+
+    /// <summary>Quando o e-mail deste aviso foi enviado (nulo: não enviado).</summary>
+    public DateTimeOffset? EmailedAt { get; private set; }
+
     public bool IsRead => ReadAt is not null;
 
-    public static Notification Create(Guid userId, Guid? workspaceId, string type, NotificationSeverity severity, string title, string body, string? link, string dedupKey, DateTimeOffset now) => new()
+    public static Notification Create(Guid userId, Guid? workspaceId, string type, NotificationSeverity severity, string title, string body, string? link, string dedupKey, DateTimeOffset now, bool inApp = true) => new()
     {
+        InApp = inApp,
         UserId = Guard.NotEmpty(userId),
         WorkspaceId = workspaceId,
         Type = Guard.NotNullOrWhiteSpace(type),
@@ -60,6 +67,8 @@ public sealed class Notification : Entity
     };
 
     public void MarkRead(DateTimeOffset now) => ReadAt ??= now;
+
+    public void MarkEmailed(DateTimeOffset now) => EmailedAt ??= now;
 
     private static string Truncate(string value, int max) => value.Length <= max ? value : value[..(max - 1)] + "…";
 }
